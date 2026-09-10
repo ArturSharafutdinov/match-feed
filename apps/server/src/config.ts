@@ -35,6 +35,7 @@ const schema = z.object({
   TG_SESSION: z.string().default(''),
   TG_BOT_TOKEN: z.string().default(''),
   PORT: z.coerce.number().int().positive().default(3001),
+  HOST: z.string().default('127.0.0.1'),
   DB_PATH: z.string().default('./data/app.db'),
 });
 

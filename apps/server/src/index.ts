@@ -12,8 +12,8 @@ async function main(): Promise<void> {
   getDb();
 
   const app = await buildApp();
-  await app.listen({ port: config.PORT, host: '127.0.0.1' });
-  console.log(`[api] http://127.0.0.1:${config.PORT}`);
+  await app.listen({ port: config.PORT, host: config.HOST });
+  console.log(`[api] http://${config.HOST}:${config.PORT}`);
 
   if (hasSession()) {
     startScheduler();
