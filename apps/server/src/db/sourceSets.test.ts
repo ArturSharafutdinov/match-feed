@@ -142,22 +142,64 @@ describe('наборы источников', () => {
     expect(remaining[0].username).toBe('beta');
   });
 
-  it('источники, добавленные в подписку вручную, набор не трогает', async () => {
+  /**
+   * Ручная связь не должна «присваиваться» набору при его подключении: иначе
+   * отключение набора унесло бы её вместе с совпадениями и ключевыми словами.
+   */
+  it('источник, добавленный вручную, переживает подключение и отключение набора', async () => {
     const staging = await subscriptionOf(1, 'Заготовка');
-    const set = await setWith(1, 'б/у товары', [seedSource(staging, 'alpha')]);
+    const shared = seedSource(staging, 'общий');
+    const set = await setWith(1, 'б/у товары', [shared]);
+
     const target = await subscriptionOf(1, 'Цель');
-    const manual = seedSource(target, 'ручной');
+    // Тот же самый источник пользователь уже добавил в подписку руками.
+    getDb()
+      .prepare('INSERT INTO group_sources (subscription_id, source_id, created_at) VALUES (?, ?, 0)')
+      .run(target, shared);
+    getDb()
+      .prepare(
+        `INSERT INTO matches (subscription_id, source_id, tg_message_id, text, text_hash,
+                              message_date, link, created_at)
+         VALUES (?, ?, 1, 'находка', 'h', 0, 'https://t.me/x/1', 0)`,
+      )
+      .run(target, shared);
 
     await as(1)({
       method: 'POST',
       url: `/api/subscriptions/${target}/source-sets`,
       payload: { source_set_id: set },
     });
-    await as(1)({ method: 'DELETE', url: `/api/source-sets/${set}/sources/${set}` });
 
-    const usernames = (await sourcesOf(target)).map((s: { username: string }) => s.username);
-    expect(usernames).toContain('ручной');
-    void manual;
+    // Подключение набора не должно присваивать себе уже существующую связь.
+    expect(
+      getDb()
+        .prepare('SELECT from_source_set_id AS s FROM group_sources WHERE subscription_id = ?')
+        .get(target),
+    ).toEqual({ s: null });
+
+    await as(1)({ method: 'DELETE', url: `/api/subscriptions/${target}/source-sets/${set}` });
+
+    expect(await sourcesOf(target)).toHaveLength(1);
+    expect(getDb().prepare('SELECT COUNT(*) AS n FROM matches').get()).toEqual({ n: 1 });
+  });
+
+  it('удаление источника из набора не трогает ручную связь в другой подписке', async () => {
+    const staging = await subscriptionOf(1, 'Заготовка');
+    const shared = seedSource(staging, 'общий');
+    const set = await setWith(1, 'б/у товары', [shared]);
+    const target = await subscriptionOf(1, 'Цель');
+    await as(1)({
+      method: 'POST',
+      url: `/api/subscriptions/${target}/source-sets`,
+      payload: { source_set_id: set },
+    });
+
+    await as(1)({ method: 'DELETE', url: `/api/source-sets/${set}/sources/${shared}` });
+
+    // В «Цель» источник пришёл из набора и уходит вместе с ним, а в «Заготовке»
+    // он был добавлен вручную и остаётся.
+    expect(await sourcesOf(target)).toHaveLength(0);
+    expect(await sourcesOf(staging)).toHaveLength(1);
   });
 
   it('отключение набора убирает пришедшие из него источники', async () => {

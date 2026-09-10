@@ -145,12 +145,15 @@ export function syncSubscription(subscriptionId: number): void {
     const expectedIds = new Set(expected.map((row) => row.source_id));
 
     for (const row of expected) {
+      // DO NOTHING, а не DO UPDATE: пометку «пришёл из набора» получает только
+      // связь, которую мы сейчас создали. Присваивать набору уже существующую
+      // связь нельзя — она могла быть добавлена вручную, и тогда отключение
+      // набора унесло бы её вместе с совпадениями и словами.
       db.prepare(
         `INSERT INTO group_sources (subscription_id, source_id, from_source_set_id,
                                     backfill_pending, created_at)
          VALUES (?, ?, ?, 1, ?)
-         ON CONFLICT (subscription_id, source_id)
-         DO UPDATE SET from_source_set_id = COALESCE(group_sources.from_source_set_id, excluded.from_source_set_id)`,
+         ON CONFLICT (subscription_id, source_id) DO NOTHING`,
       ).run(subscriptionId, row.source_id, row.set_id, nowSec());
     }
 
