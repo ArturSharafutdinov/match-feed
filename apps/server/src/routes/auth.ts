@@ -14,6 +14,13 @@ import { createInvite, listInvites, listUsers, revokeInvite } from '../auth/user
 const pollQuery = z.object({ code: z.string().trim().min(4).max(10) });
 
 export async function authRoutes(app: FastifyInstance): Promise<void> {
+  /**
+   * Проверка живости для Docker. Намеренно отдельный открытый маршрут:
+   * раньше проверка стучалась в /api/stats, и после появления входа контейнер
+   * стал считаться нездоровым, потому что получал в ответ 401.
+   */
+  app.get('/api/health', async () => ({ ok: true }));
+
   /** Браузер запрашивает код, который пользователь подтвердит в боте. */
   app.post('/api/auth/login-code', async () => {
     const { code, expiresAt } = createLoginCode();

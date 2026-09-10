@@ -22,7 +22,7 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
 
   return (
     <nav className="sidebar">
-      <h1>TG Watcher</h1>
+      <h1>Match Feed</h1>
 
       <NavLink to="/" end className={({ isActive }) => (isActive ? 'nav-item active' : 'nav-item')}>
         <span>Все новые</span>

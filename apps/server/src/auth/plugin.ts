@@ -10,6 +10,7 @@ declare module 'fastify' {
 
 /** Пути, доступные без сессии: сам вход и отдача статики. */
 const PUBLIC_API = new Set([
+  '/api/health',
   '/api/auth/login-code',
   '/api/auth/poll',
   '/api/auth/me',

@@ -1,5 +1,5 @@
 {
-  "name": "tg-watcher",
+  "name": "match-feed",
   "private": true,
   "type": "module",
   "scripts": {

@@ -46,7 +46,7 @@ export function LoginPage({ onLoggedIn }: { onLoggedIn: () => void }): JSX.Eleme
 
   return (
     <div className="login">
-      <h1>TG Watcher</h1>
+      <h1>Match Feed</h1>
 
       {error && <p className="error">{error}</p>}
 

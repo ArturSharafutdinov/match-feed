@@ -7,4 +7,4 @@ import { join } from 'node:path';
 process.env.TG_API_ID = '1';
 process.env.TG_API_HASH = 'test';
 process.env.TG_SESSION = '';
-process.env.DB_PATH = join(mkdtempSync(join(tmpdir(), 'tg-watcher-')), 'test.db');
+process.env.DB_PATH = join(mkdtempSync(join(tmpdir(), 'match-feed-')), 'test.db');

@@ -291,3 +291,11 @@ describe('вход и приглашения', () => {
     expect(user).toMatchObject({ id: 1, is_admin: 1, telegram_user_id: 'tg1' });
   });
 });
+
+describe('проверка живости', () => {
+  it('открыта без сессии — иначе контейнер считается нездоровым', async () => {
+    const response = await anonymous({ method: 'GET', url: '/api/health' });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ ok: true });
+  });
+});
