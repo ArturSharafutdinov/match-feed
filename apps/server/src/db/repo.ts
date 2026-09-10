@@ -4,24 +4,24 @@ import {
   type BoundSource,
   type KeywordRow,
   type MatchRow,
-  type SearchGroupRow,
+  type SubscriptionRow,
   type SourceRow,
 } from './types.js';
 
 /** Все группы поиска всех пользователей — только для поллера и обслуживания. */
-export function listAllSearchGroups(db: DB = getDb()): SearchGroupRow[] {
-  return db.prepare('SELECT * FROM search_groups ORDER BY created_at').all() as SearchGroupRow[];
+export function listAllSubscriptions(db: DB = getDb()): SubscriptionRow[] {
+  return db.prepare('SELECT * FROM subscriptions ORDER BY created_at').all() as SubscriptionRow[];
 }
 
-export function listSearchGroups(userId: number, db: DB = getDb()): SearchGroupRow[] {
+export function listSubscriptions(userId: number, db: DB = getDb()): SubscriptionRow[] {
   return db
-    .prepare('SELECT * FROM search_groups WHERE user_id = ? ORDER BY created_at')
-    .all(userId) as SearchGroupRow[];
+    .prepare('SELECT * FROM subscriptions WHERE user_id = ? ORDER BY created_at')
+    .all(userId) as SubscriptionRow[];
 }
 
-export function getSearchGroup(id: number, db: DB = getDb()): SearchGroupRow | undefined {
-  return db.prepare('SELECT * FROM search_groups WHERE id = ?').get(id) as
-    | SearchGroupRow
+export function getSubscription(id: number, db: DB = getDb()): SubscriptionRow | undefined {
+  return db.prepare('SELECT * FROM subscriptions WHERE id = ?').get(id) as
+    | SubscriptionRow
     | undefined;
 }
 
@@ -31,14 +31,14 @@ export function getSearchGroup(id: number, db: DB = getDb()): SearchGroupRow | u
  * Единственная точка проверки владения в HTTP-слое: всё остальное (источники,
  * слова, совпадения) висит на группе, поэтому проверять достаточно её.
  */
-export function getOwnedSearchGroup(
+export function getOwnedSubscription(
   id: number,
   userId: number,
   db: DB = getDb(),
-): SearchGroupRow | undefined {
+): SubscriptionRow | undefined {
   return db
-    .prepare('SELECT * FROM search_groups WHERE id = ? AND user_id = ?')
-    .get(id, userId) as SearchGroupRow | undefined;
+    .prepare('SELECT * FROM subscriptions WHERE id = ? AND user_id = ?')
+    .get(id, userId) as SubscriptionRow | undefined;
 }
 
 /** Связь источника с группой, если группа принадлежит этому пользователю. */
@@ -52,7 +52,7 @@ export function getOwnedBinding(
       `SELECT ${BOUND_SOURCE_COLUMNS}
          FROM group_sources gs
          JOIN sources s ON s.id = gs.source_id
-         JOIN search_groups g ON g.id = gs.search_group_id
+         JOIN subscriptions g ON g.id = gs.subscription_id
         WHERE gs.id = ? AND g.user_id = ?`,
     )
     .get(bindingId, userId) as BoundSource | undefined;
@@ -61,23 +61,23 @@ export function getOwnedBinding(
 const BOUND_SOURCE_COLUMNS = `
   s.*,
   gs.id AS binding_id,
-  gs.search_group_id AS search_group_id,
+  gs.subscription_id AS subscription_id,
   gs.source_id AS source_id,
   gs.enabled AS enabled,
   gs.use_own_keywords_only AS use_own_keywords_only,
   gs.backfill_pending AS backfill_pending`;
 
 /** Источники, привязанные к группе поиска, вместе с настройками привязки. */
-export function listSources(searchGroupId: number, db: DB = getDb()): BoundSource[] {
+export function listSources(subscriptionId: number, db: DB = getDb()): BoundSource[] {
   return db
     .prepare(
       `SELECT ${BOUND_SOURCE_COLUMNS}
          FROM group_sources gs
          JOIN sources s ON s.id = gs.source_id
-        WHERE gs.search_group_id = ?
+        WHERE gs.subscription_id = ?
         ORDER BY gs.created_at`,
     )
-    .all(searchGroupId) as BoundSource[];
+    .all(subscriptionId) as BoundSource[];
 }
 
 /**
@@ -96,7 +96,7 @@ export function listUserSources(
               COALESCE(GROUP_CONCAT(g.name, ', '), '') AS group_names
          FROM sources s
          JOIN group_sources gs ON gs.source_id = s.id
-         JOIN search_groups g ON g.id = gs.search_group_id
+         JOIN subscriptions g ON g.id = gs.subscription_id
         WHERE g.user_id = ?
         GROUP BY s.id
         ORDER BY s.created_at`,
@@ -109,7 +109,7 @@ export function userCanUseSource(userId: number, sourceId: number, db: DB = getD
   const row = db
     .prepare(
       `SELECT 1 AS ok FROM group_sources gs
-         JOIN search_groups g ON g.id = gs.search_group_id
+         JOIN subscriptions g ON g.id = gs.subscription_id
         WHERE gs.source_id = ? AND g.user_id = ?
         LIMIT 1`,
     )
@@ -142,7 +142,7 @@ export function activeBindings(sourceId: number, db: DB = getDb()): BoundSource[
       `SELECT ${BOUND_SOURCE_COLUMNS}
          FROM group_sources gs
          JOIN sources s ON s.id = gs.source_id
-         JOIN search_groups g ON g.id = gs.search_group_id
+         JOIN subscriptions g ON g.id = gs.subscription_id
         WHERE gs.source_id = ? AND gs.enabled = 1 AND g.enabled = 1`,
     )
     .all(sourceId) as BoundSource[];
@@ -156,24 +156,24 @@ export function findSourceByUsername(username: string, db: DB = getDb()): Source
 }
 
 export function linkSource(
-  searchGroupId: number,
+  subscriptionId: number,
   sourceId: number,
   options: { backfill: boolean },
   db: DB = getDb(),
 ): number {
   const info = db
     .prepare(
-      `INSERT INTO group_sources (search_group_id, source_id, backfill_pending, created_at)
+      `INSERT INTO group_sources (subscription_id, source_id, backfill_pending, created_at)
        VALUES (?, ?, ?, ?)
-       ON CONFLICT (search_group_id, source_id) DO NOTHING`,
+       ON CONFLICT (subscription_id, source_id) DO NOTHING`,
     )
-    .run(searchGroupId, sourceId, options.backfill ? 1 : 0, nowSec());
+    .run(subscriptionId, sourceId, options.backfill ? 1 : 0, nowSec());
 
   if (info.changes > 0) return Number(info.lastInsertRowid);
 
   const existing = db
-    .prepare('SELECT id FROM group_sources WHERE search_group_id = ? AND source_id = ?')
-    .get(searchGroupId, sourceId) as { id: number };
+    .prepare('SELECT id FROM group_sources WHERE subscription_id = ? AND source_id = ?')
+    .get(subscriptionId, sourceId) as { id: number };
   return existing.id;
 }
 
@@ -184,17 +184,17 @@ export function linkSource(
  */
 export function unlinkSource(bindingId: number, db: DB = getDb()): void {
   const binding = db
-    .prepare('SELECT search_group_id, source_id FROM group_sources WHERE id = ?')
-    .get(bindingId) as { search_group_id: number; source_id: number } | undefined;
+    .prepare('SELECT subscription_id, source_id FROM group_sources WHERE id = ?')
+    .get(bindingId) as { subscription_id: number; source_id: number } | undefined;
   if (!binding) return;
 
   const run = db.transaction(() => {
-    db.prepare('DELETE FROM matches WHERE search_group_id = ? AND source_id = ?').run(
-      binding.search_group_id,
+    db.prepare('DELETE FROM matches WHERE subscription_id = ? AND source_id = ?').run(
+      binding.subscription_id,
       binding.source_id,
     );
-    db.prepare('DELETE FROM keywords WHERE search_group_id = ? AND source_id = ?').run(
-      binding.search_group_id,
+    db.prepare('DELETE FROM keywords WHERE subscription_id = ? AND source_id = ?').run(
+      binding.subscription_id,
       binding.source_id,
     );
     db.prepare('DELETE FROM group_sources WHERE id = ?').run(bindingId);
@@ -224,7 +224,7 @@ export function dueSources(db: DB = getDb()): SourceRow[] {
     .prepare(
       `SELECT DISTINCT s.* FROM sources s
          JOIN group_sources gs ON gs.source_id = s.id
-         JOIN search_groups g ON g.id = gs.search_group_id
+         JOIN subscriptions g ON g.id = gs.subscription_id
         WHERE gs.enabled = 1
           AND g.enabled = 1
           AND s.status = 'ok'
@@ -245,17 +245,17 @@ export function pollIntervalFor(sourceId: number, db: DB = getDb()): number | nu
     .prepare(
       `SELECT MIN(g.poll_interval_sec) AS interval
          FROM group_sources gs
-         JOIN search_groups g ON g.id = gs.search_group_id
+         JOIN subscriptions g ON g.id = gs.subscription_id
         WHERE gs.source_id = ? AND gs.enabled = 1 AND g.enabled = 1`,
     )
     .get(sourceId) as { interval: number | null };
   return row.interval;
 }
 
-export function listKeywords(searchGroupId: number, db: DB = getDb()): KeywordRow[] {
+export function listKeywords(subscriptionId: number, db: DB = getDb()): KeywordRow[] {
   return db
-    .prepare('SELECT * FROM keywords WHERE search_group_id = ? ORDER BY created_at')
-    .all(searchGroupId) as KeywordRow[];
+    .prepare('SELECT * FROM keywords WHERE subscription_id = ? ORDER BY created_at')
+    .all(subscriptionId) as KeywordRow[];
 }
 
 export function scheduleNextCheck(source: SourceRow, intervalSec: number, db: DB = getDb()): void {
@@ -279,7 +279,7 @@ export function advanceLastSeen(id: number, messageId: number, db: DB = getDb())
 }
 
 export interface MatchInsert {
-  searchGroupId: number;
+  subscriptionId: number;
   sourceId: number;
   tgMessageId: number;
   text: string;
@@ -297,13 +297,13 @@ export function insertMatch(input: MatchInsert, db: DB = getDb()): number | null
   const result = db
     .prepare(
       `INSERT INTO matches
-         (search_group_id, source_id, tg_message_id, text, text_hash, message_date, link,
+         (subscription_id, source_id, tg_message_id, text, text_hash, message_date, link,
           matched_terms, sender_title, has_media, dup_of_match_id, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (search_group_id, source_id, tg_message_id) DO NOTHING`,
+       ON CONFLICT (subscription_id, source_id, tg_message_id) DO NOTHING`,
     )
     .run(
-      input.searchGroupId,
+      input.subscriptionId,
       input.sourceId,
       input.tgMessageId,
       input.text,
@@ -325,7 +325,7 @@ export function insertMatch(input: MatchInsert, db: DB = getDb()): number | null
  * Так одна новость из десяти каналов даёт одну карточку, а не десять.
  */
 export function findCrossPostOriginal(
-  searchGroupId: number,
+  subscriptionId: number,
   textHash: string,
   windowHours: number,
   db: DB = getDb(),
@@ -334,14 +334,14 @@ export function findCrossPostOriginal(
   return db
     .prepare(
       `SELECT * FROM matches
-        WHERE search_group_id = ?
+        WHERE subscription_id = ?
           AND text_hash = ?
           AND dup_of_match_id IS NULL
           AND created_at >= ?
         ORDER BY created_at
         LIMIT 1`,
     )
-    .get(searchGroupId, textHash, nowSec() - windowHours * 3600) as MatchRow | undefined;
+    .get(subscriptionId, textHash, nowSec() - windowHours * 3600) as MatchRow | undefined;
 }
 
 export function getMatch(id: number, db: DB = getDb()): MatchRow | undefined {

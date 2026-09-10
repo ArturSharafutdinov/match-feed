@@ -8,8 +8,9 @@ import { ZodError } from 'zod';
 import { repoRoot } from './config.js';
 import { registerAuth } from './auth/plugin.js';
 import { authRoutes } from './routes/auth.js';
-import { searchGroupRoutes } from './routes/searchGroups.js';
+import { subscriptionRoutes } from './routes/subscriptions.js';
 import { sourceRoutes } from './routes/sources.js';
+import { sourceSetRoutes } from './routes/sourceSets.js';
 import { keywordRoutes } from './routes/keywords.js';
 import { matchRoutes } from './routes/matches.js';
 import { eventRoutes } from './routes/events.js';
@@ -35,8 +36,9 @@ export async function buildApp(): Promise<FastifyInstance> {
   });
 
   await app.register(authRoutes);
-  await app.register(searchGroupRoutes);
+  await app.register(subscriptionRoutes);
   await app.register(sourceRoutes);
+  await app.register(sourceSetRoutes);
   await app.register(keywordRoutes);
   await app.register(matchRoutes);
   await app.register(eventRoutes);

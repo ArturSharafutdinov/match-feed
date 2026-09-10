@@ -1,0 +1,192 @@
+import { getDb } from './index.js';
+import { nowSec } from './types.js';
+import type { SourceRow } from './types.js';
+
+/**
+ * Наборы источников: именованный список каналов, который подключается к
+ * подписке живой связью.
+ *
+ * Живая — значит источник, добавленный в набор позже, сам появляется во всех
+ * подписках, где набор используется. Ради этого наборы и существуют: иначе
+ * новую барахолку пришлось бы вручную добавлять в каждую подписку.
+ */
+
+export interface SourceSetRow {
+  id: number;
+  user_id: number;
+  name: string;
+  created_at: number;
+}
+
+export interface SourceSetView extends SourceSetRow {
+  source_count: number;
+  subscription_count: number;
+}
+
+export function listSourceSets(userId: number): SourceSetView[] {
+  return getDb()
+    .prepare(
+      `SELECT s.*,
+              (SELECT COUNT(*) FROM source_set_items i WHERE i.source_set_id = s.id)
+                AS source_count,
+              (SELECT COUNT(*) FROM subscription_source_sets ss WHERE ss.source_set_id = s.id)
+                AS subscription_count
+         FROM source_sets s
+        WHERE s.user_id = ?
+        ORDER BY s.created_at`,
+    )
+    .all(userId) as SourceSetView[];
+}
+
+export function getOwnedSourceSet(id: number, userId: number): SourceSetRow | undefined {
+  return getDb()
+    .prepare('SELECT * FROM source_sets WHERE id = ? AND user_id = ?')
+    .get(id, userId) as SourceSetRow | undefined;
+}
+
+export function createSourceSet(userId: number, name: string): SourceSetRow {
+  const info = getDb()
+    .prepare('INSERT INTO source_sets (user_id, name, created_at) VALUES (?, ?, ?)')
+    .run(userId, name, nowSec());
+  return getDb()
+    .prepare('SELECT * FROM source_sets WHERE id = ?')
+    .get(Number(info.lastInsertRowid)) as SourceSetRow;
+}
+
+export function renameSourceSet(id: number, name: string): void {
+  getDb().prepare('UPDATE source_sets SET name = ? WHERE id = ?').run(name, id);
+}
+
+export function deleteSourceSet(id: number): void {
+  // Связи с подписками уходят каскадом; сами источники остаются на месте,
+  // включая те, что попали в подписки из этого набора.
+  getDb().prepare('DELETE FROM source_sets WHERE id = ?').run(id);
+}
+
+export function sourcesInSet(sourceSetId: number): SourceRow[] {
+  return getDb()
+    .prepare(
+      `SELECT s.* FROM source_set_items i
+         JOIN sources s ON s.id = i.source_id
+        WHERE i.source_set_id = ?
+        ORDER BY i.created_at`,
+    )
+    .all(sourceSetId) as SourceRow[];
+}
+
+export function addSourceToSet(sourceSetId: number, sourceId: number): void {
+  getDb()
+    .prepare(
+      `INSERT INTO source_set_items (source_set_id, source_id, created_at) VALUES (?, ?, ?)
+       ON CONFLICT (source_set_id, source_id) DO NOTHING`,
+    )
+    .run(sourceSetId, sourceId, nowSec());
+  syncSet(sourceSetId);
+}
+
+export function removeSourceFromSet(sourceSetId: number, sourceId: number): void {
+  getDb()
+    .prepare('DELETE FROM source_set_items WHERE source_set_id = ? AND source_id = ?')
+    .run(sourceSetId, sourceId);
+  syncSet(sourceSetId);
+}
+
+export function listSetsOfSubscription(subscriptionId: number): SourceSetRow[] {
+  return getDb()
+    .prepare(
+      `SELECT s.* FROM subscription_source_sets ss
+         JOIN source_sets s ON s.id = ss.source_set_id
+        WHERE ss.subscription_id = ?
+        ORDER BY ss.created_at`,
+    )
+    .all(subscriptionId) as SourceSetRow[];
+}
+
+export function attachSet(subscriptionId: number, sourceSetId: number): void {
+  getDb()
+    .prepare(
+      `INSERT INTO subscription_source_sets (subscription_id, source_set_id, created_at)
+       VALUES (?, ?, ?) ON CONFLICT (subscription_id, source_set_id) DO NOTHING`,
+    )
+    .run(subscriptionId, sourceSetId, nowSec());
+  syncSubscription(subscriptionId);
+}
+
+export function detachSet(subscriptionId: number, sourceSetId: number): void {
+  const db = getDb();
+  db.prepare(
+    'DELETE FROM subscription_source_sets WHERE subscription_id = ? AND source_set_id = ?',
+  ).run(subscriptionId, sourceSetId);
+  syncSubscription(subscriptionId);
+}
+
+/**
+ * Приводит связи подписки в соответствие с подключёнными наборами.
+ *
+ * Добавляет недостающие источники и убирает те, что пришли из набора и больше
+ * в нём не состоят. Источники, добавленные в подписку вручную, не трогаются:
+ * у них `from_source_set_id` пуст.
+ */
+export function syncSubscription(subscriptionId: number): void {
+  const db = getDb();
+
+  const run = db.transaction(() => {
+    // Что должно быть: объединение источников всех подключённых наборов.
+    const expected = db
+      .prepare(
+        `SELECT DISTINCT i.source_id AS source_id, MIN(i.source_set_id) AS set_id
+           FROM subscription_source_sets ss
+           JOIN source_set_items i ON i.source_set_id = ss.source_set_id
+          WHERE ss.subscription_id = ?
+          GROUP BY i.source_id`,
+      )
+      .all(subscriptionId) as { source_id: number; set_id: number }[];
+
+    const expectedIds = new Set(expected.map((row) => row.source_id));
+
+    for (const row of expected) {
+      db.prepare(
+        `INSERT INTO group_sources (subscription_id, source_id, from_source_set_id,
+                                    backfill_pending, created_at)
+         VALUES (?, ?, ?, 1, ?)
+         ON CONFLICT (subscription_id, source_id)
+         DO UPDATE SET from_source_set_id = COALESCE(group_sources.from_source_set_id, excluded.from_source_set_id)`,
+      ).run(subscriptionId, row.source_id, row.set_id, nowSec());
+    }
+
+    // Пришедшие из набора и выбывшие из него — убираем вместе с их
+    // совпадениями и локальными словами, как при обычной отвязке.
+    const orphans = db
+      .prepare(
+        `SELECT source_id FROM group_sources
+          WHERE subscription_id = ? AND from_source_set_id IS NOT NULL`,
+      )
+      .all(subscriptionId) as { source_id: number }[];
+
+    for (const orphan of orphans) {
+      if (expectedIds.has(orphan.source_id)) continue;
+      db.prepare('DELETE FROM matches WHERE subscription_id = ? AND source_id = ?').run(
+        subscriptionId,
+        orphan.source_id,
+      );
+      db.prepare('DELETE FROM keywords WHERE subscription_id = ? AND source_id = ?').run(
+        subscriptionId,
+        orphan.source_id,
+      );
+      db.prepare(
+        'DELETE FROM group_sources WHERE subscription_id = ? AND source_id = ?',
+      ).run(subscriptionId, orphan.source_id);
+    }
+  });
+
+  run();
+}
+
+/** Пересобирает все подписки, где используется этот набор. */
+export function syncSet(sourceSetId: number): void {
+  const subscriptions = getDb()
+    .prepare('SELECT subscription_id AS id FROM subscription_source_sets WHERE source_set_id = ?')
+    .all(sourceSetId) as { id: number }[];
+
+  for (const subscription of subscriptions) syncSubscription(subscription.id);
+}

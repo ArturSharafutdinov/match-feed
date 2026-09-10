@@ -1,6 +1,6 @@
 import { Bot, type Context } from 'grammy';
 import { getConfig } from '../config.js';
-import { getMatch, getSearchGroup } from '../db/repo.js';
+import { getMatch, getSubscription } from '../db/repo.js';
 import { chatIdForGroup, registerWithInvite, resolveUser, type Identity } from '../auth/users.js';
 import { claimLoginCode } from '../auth/session.js';
 import type { MatchRow } from '../db/types.js';
@@ -141,19 +141,19 @@ async function handleEvent({ event }: AddressedEvent): Promise<void> {
       const match = getMatch(event.matchId);
       // Адресат определяется владельцем группы поиска, а не глобальной
       // настройкой: у каждого пользователя свой чат.
-      const chatId = match ? chatIdForGroup(match.search_group_id) : null;
+      const chatId = match ? chatIdForGroup(match.subscription_id) : null;
       if (match && chatId) await send(chatId, formatMatch(match));
       return;
     }
 
     if (event.type === 'digest') {
-      const chatId = chatIdForGroup(event.searchGroupId);
+      const chatId = chatIdForGroup(event.subscriptionId);
       if (!chatId) return;
 
       const matches = event.matchIds
         .map((id) => getMatch(id))
         .filter((match): match is MatchRow => match !== undefined);
-      if (matches.length > 0) await send(chatId, formatDigest(event.searchGroupId, matches));
+      if (matches.length > 0) await send(chatId, formatDigest(event.subscriptionId, matches));
     }
   } catch (error) {
     // Проблемы с ботом не должны ронять поллер: он и есть основная работа.
@@ -168,7 +168,7 @@ async function send(chatId: string, text: string): Promise<void> {
 }
 
 function formatMatch(match: MatchRow): string {
-  const group = getSearchGroup(match.search_group_id);
+  const group = getSubscription(match.subscription_id);
   const terms = (JSON.parse(match.matched_terms) as string[]).join(', ');
 
   return [
@@ -183,8 +183,8 @@ function formatMatch(match: MatchRow): string {
     .join('\n');
 }
 
-function formatDigest(searchGroupId: number, matches: MatchRow[]): string {
-  const group = getSearchGroup(searchGroupId);
+function formatDigest(subscriptionId: number, matches: MatchRow[]): string {
+  const group = getSubscription(subscriptionId);
   const header = `📋 ${group?.name ?? 'Группа поиска'}: ${matches.length} новых`;
   const lines = matches.map((match, index) => `${index + 1}. ${trim(match.text, 160)}\n${match.link}`);
   return [header, '', ...lines].join('\n\n');

@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { getDb } from '../db/index.js';
-import { getOwnedSearchGroup, getSearchGroup, listSearchGroups } from '../db/repo.js';
+import { getOwnedSubscription, getSubscription, listSubscriptions } from '../db/repo.js';
 import { currentUser } from '../auth/plugin.js';
 import { nowSec } from '../db/types.js';
 import { unreadStats } from '../db/matchesQuery.js';
@@ -23,28 +23,28 @@ const updateBody = z.object({
   retention_days: z.number().int().min(0).max(3650).optional(),
 });
 
-export async function searchGroupRoutes(app: FastifyInstance): Promise<void> {
-  app.get('/api/search-groups', async (request) => {
+export async function subscriptionRoutes(app: FastifyInstance): Promise<void> {
+  app.get('/api/subscriptions', async (request) => {
     const user = currentUser(request);
     const stats = unreadStats(user.id);
-    return listSearchGroups(user.id).map((group) => ({
+    return listSubscriptions(user.id).map((group) => ({
       ...group,
       unread: stats.unreadByGroup[group.id] ?? 0,
     }));
   });
 
-  app.post('/api/search-groups', async (request, reply) => {
+  app.post('/api/subscriptions', async (request, reply) => {
     const body = createBody.parse(request.body);
     const info = getDb()
-      .prepare('INSERT INTO search_groups (user_id, name, created_at) VALUES (?, ?, ?)')
+      .prepare('INSERT INTO subscriptions (user_id, name, created_at) VALUES (?, ?, ?)')
       .run(currentUser(request).id, body.name, nowSec());
     reply.code(201);
-    return getSearchGroup(Number(info.lastInsertRowid));
+    return getSubscription(Number(info.lastInsertRowid));
   });
 
-  app.patch<{ Params: { id: string } }>('/api/search-groups/:id', async (request, reply) => {
+  app.patch<{ Params: { id: string } }>('/api/subscriptions/:id', async (request, reply) => {
     const id = Number(request.params.id);
-    if (!getOwnedSearchGroup(id, currentUser(request).id)) {
+    if (!getOwnedSubscription(id, currentUser(request).id)) {
       return reply.code(404).send({ error: 'Группа поиска не найдена' });
     }
 
@@ -62,15 +62,15 @@ export async function searchGroupRoutes(app: FastifyInstance): Promise<void> {
 
     if (fields.length > 0) {
       getDb()
-        .prepare(`UPDATE search_groups SET ${fields.join(', ')} WHERE id = ?`)
+        .prepare(`UPDATE subscriptions SET ${fields.join(', ')} WHERE id = ?`)
         .run(...values, id);
     }
-    return getSearchGroup(id);
+    return getSubscription(id);
   });
 
-  app.delete<{ Params: { id: string } }>('/api/search-groups/:id', async (request, reply) => {
+  app.delete<{ Params: { id: string } }>('/api/subscriptions/:id', async (request, reply) => {
     getDb()
-      .prepare('DELETE FROM search_groups WHERE id = ? AND user_id = ?')
+      .prepare('DELETE FROM subscriptions WHERE id = ? AND user_id = ?')
       .run(Number(request.params.id), currentUser(request).id);
     reply.code(204);
   });

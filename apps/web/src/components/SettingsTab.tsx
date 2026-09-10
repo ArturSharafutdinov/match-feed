@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { api, type DeliveryMode, type SearchGroup } from '../api';
+import { api, type DeliveryMode, type Subscription } from '../api';
 
 const DELIVERY_HINT: Record<DeliveryMode, string> = {
   instant: 'Уведомление приходит сразу. Подходит для объявлений, где важна каждая находка.',
@@ -9,7 +9,7 @@ const DELIVERY_HINT: Record<DeliveryMode, string> = {
   silent: 'Уведомлений нет, всё просто копится в ленте и архиве.',
 };
 
-export function SettingsTab({ group }: { group: SearchGroup }): JSX.Element {
+export function SettingsTab({ group }: { group: Subscription }): JSX.Element {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [saved, setSaved] = useState(false);
@@ -148,14 +148,14 @@ export function SettingsTab({ group }: { group: SearchGroup }): JSX.Element {
       <button
         className="ghost"
         onClick={() => {
-          if (!confirm(`Удалить группу поиска «${group.name}» вместе со всеми совпадениями?`)) return;
+          if (!confirm(`Удалить подписку «${group.name}» вместе со всеми совпадениями?`)) return;
           void api.deleteGroup(group.id).then(() => {
             void queryClient.invalidateQueries({ queryKey: ['groups'] });
             navigate('/');
           });
         }}
       >
-        Удалить группу поиска
+        Удалить подписку
       </button>
     </>
   );

@@ -28,7 +28,7 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
     const query = listQuery.parse(request.query);
     return queryMatches({
       userId: currentUser(request).id,
-      searchGroupId: query.groupId,
+      subscriptionId: query.groupId,
       sourceId: query.sourceId,
       unreadOnly: query.unread === '1',
       query: query.q,

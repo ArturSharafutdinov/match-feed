@@ -36,7 +36,7 @@ afterAll(async () => {
 beforeEach(() => {
   const db = getDb();
   db.exec(
-    'DELETE FROM matches; DELETE FROM keywords; DELETE FROM group_sources; DELETE FROM sources; DELETE FROM search_groups; DELETE FROM sessions; DELETE FROM login_codes; DELETE FROM invites; DELETE FROM users;',
+    'DELETE FROM matches; DELETE FROM keywords; DELETE FROM group_sources; DELETE FROM sources; DELETE FROM subscriptions; DELETE FROM sessions; DELETE FROM login_codes; DELETE FROM invites; DELETE FROM users;',
   );
   for (const id of [1, 2]) {
     db.prepare(
@@ -50,7 +50,7 @@ beforeEach(() => {
 async function groupOf(userId: number, name: string): Promise<number> {
   const response = await as(userId)({
     method: 'POST',
-    url: '/api/search-groups',
+    url: '/api/subscriptions',
     payload: { name },
   });
   return response.json().id as number;
@@ -67,14 +67,14 @@ function seedSource(groupId: number, username: string): number {
       .run(`t.me/${username}`, username, username).lastInsertRowid,
   );
   db.prepare(
-    'INSERT INTO group_sources (search_group_id, source_id, created_at) VALUES (?, ?, 0)',
+    'INSERT INTO group_sources (subscription_id, source_id, created_at) VALUES (?, ?, 0)',
   ).run(groupId, sourceId);
   return sourceId;
 }
 
 describe('доступ без сессии', () => {
   it('закрыт для рабочих запросов', async () => {
-    for (const url of ['/api/search-groups', '/api/matches', '/api/stats', '/api/sources']) {
+    for (const url of ['/api/subscriptions', '/api/matches', '/api/stats', '/api/sources']) {
       expect((await anonymous({ method: 'GET', url })).statusCode).toBe(401);
     }
   });
@@ -91,7 +91,7 @@ describe('изоляция групп поиска', () => {
     await groupOf(1, 'Моя');
     await groupOf(2, 'Чужая');
 
-    const mine = await as(1)({ method: 'GET', url: '/api/search-groups' });
+    const mine = await as(1)({ method: 'GET', url: '/api/subscriptions' });
     expect(mine.json()).toHaveLength(1);
     expect(mine.json()[0].name).toBe('Моя');
   });
@@ -100,8 +100,8 @@ describe('изоляция групп поиска', () => {
     const foreign = await groupOf(2, 'Чужая');
 
     for (const url of [
-      `/api/search-groups/${foreign}/sources`,
-      `/api/search-groups/${foreign}/keywords`,
+      `/api/subscriptions/${foreign}/sources`,
+      `/api/subscriptions/${foreign}/keywords`,
     ]) {
       expect((await as(1)({ method: 'GET', url })).statusCode).toBe(404);
     }
@@ -112,14 +112,14 @@ describe('изоляция групп поиска', () => {
 
     const patched = await as(1)({
       method: 'PATCH',
-      url: `/api/search-groups/${foreign}`,
+      url: `/api/subscriptions/${foreign}`,
       payload: { name: 'Захвачено' },
     });
     expect(patched.statusCode).toBe(404);
 
-    await as(1)({ method: 'DELETE', url: `/api/search-groups/${foreign}` });
+    await as(1)({ method: 'DELETE', url: `/api/subscriptions/${foreign}` });
 
-    const stillThere = await as(2)({ method: 'GET', url: '/api/search-groups' });
+    const stillThere = await as(2)({ method: 'GET', url: '/api/subscriptions' });
     expect(stillThere.json()).toHaveLength(1);
     expect(stillThere.json()[0].name).toBe('Чужая');
   });
@@ -128,7 +128,7 @@ describe('изоляция групп поиска', () => {
     const foreign = await groupOf(2, 'Чужая');
     const response = await as(1)({
       method: 'POST',
-      url: `/api/search-groups/${foreign}/keywords`,
+      url: `/api/subscriptions/${foreign}/keywords`,
       payload: { term: 'PS5', kind: 'include' },
     });
     expect(response.statusCode).toBe(404);
@@ -154,7 +154,7 @@ describe('изоляция источников', () => {
 
     const response = await as(1)({
       method: 'POST',
-      url: `/api/search-groups/${mine}/sources`,
+      url: `/api/subscriptions/${mine}/sources`,
       payload: { source_id: foreignSource },
     });
     expect(response.statusCode).toBe(404);
@@ -180,7 +180,7 @@ describe('изоляция источников', () => {
     const foreign = await groupOf(2, 'Чужая');
     const sourceId = seedSource(mine, 'shared');
     getDb()
-      .prepare('INSERT INTO group_sources (search_group_id, source_id, created_at) VALUES (?, ?, 0)')
+      .prepare('INSERT INTO group_sources (subscription_id, source_id, created_at) VALUES (?, ?, 0)')
       .run(foreign, sourceId);
 
     expect(getDb().prepare('SELECT COUNT(*) AS n FROM sources').get()).toEqual({ n: 1 });
@@ -191,7 +191,7 @@ describe('изоляция ленты', () => {
   function addMatch(groupId: number, sourceId: number, text: string): void {
     getDb()
       .prepare(
-        `INSERT INTO matches (search_group_id, source_id, tg_message_id, text, text_hash,
+        `INSERT INTO matches (subscription_id, source_id, tg_message_id, text, text_hash,
                               message_date, link, created_at)
          VALUES (?, ?, 1, ?, ?, 0, 'https://t.me/x/1', 0)`,
       )

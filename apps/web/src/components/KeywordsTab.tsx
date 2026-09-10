@@ -38,7 +38,7 @@ export function KeywordsTab({ groupId }: { groupId: number }): JSX.Element {
   return (
     <>
       <div className="group-block">
-        <h3 style={{ marginTop: 0 }}>Общие для всей группы поиска</h3>
+        <h3 style={{ marginTop: 0 }}>Общие для всей подписки</h3>
         {SECTIONS.map((section) => (
           <KeywordSection
             key={section.kind}

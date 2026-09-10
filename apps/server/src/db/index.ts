@@ -40,11 +40,8 @@ export function runMigrations(target: DB, upTo: number = migrations.length): voi
   // Миграции пересобирают таблицы через «создать новую → скопировать → переименовать».
   // Проверку внешних ключей на это время снимаем: включённой она запрещает удалять
   // таблицу, на которую ссылаются другие (и внутри транзакции переключаться нельзя).
-  // legacy_alter_table не даёт SQLite переписывать чужие схемы при переименовании —
-  // новые таблицы уже ссылаются на итоговые имена.
   const foreignKeysWereOn = target.pragma('foreign_keys', { simple: true }) === 1;
   target.pragma('foreign_keys = OFF');
-  target.pragma('legacy_alter_table = ON');
 
   try {
     applyMigrations(target, current, target_);
@@ -56,14 +53,20 @@ export function runMigrations(target: DB, upTo: number = migrations.length): voi
 
 function applyMigrations(target: DB, current: number, upTo: number): void {
   for (let version = current; version < upTo; version++) {
-    const sql = migrations[version];
+    const migration = migrations[version];
     // Пустая позиция в массиве означала бы, что номера версий разъехались с
     // реальными миграциями, и следующая добавленная тихо не применилась бы.
-    if (!sql) throw new Error(`Миграция ${version + 1} пуста — в списке миграций дырка`);
+    if (!migration?.sql) {
+      throw new Error(`Миграция ${version + 1} пуста — в списке миграций дырка`);
+    }
+
+    // Режим переименования у каждой миграции свой: пересборка таблицы и
+    // настоящее переименование требуют противоположного поведения.
+    target.pragma(`legacy_alter_table = ${migration.legacyRename ? 'ON' : 'OFF'}`);
 
     target.exec('BEGIN');
     try {
-      target.exec(sql);
+      target.exec(migration.sql);
       target.pragma(`user_version = ${version + 1}`);
       target.exec('COMMIT');
     } catch (error) {

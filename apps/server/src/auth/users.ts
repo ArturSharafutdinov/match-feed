@@ -112,14 +112,14 @@ export function revokeInvite(code: string): void {
 }
 
 /** Чат для доставки уведомлений владельцу группы поиска. */
-export function chatIdForGroup(searchGroupId: number): string | null {
+export function chatIdForGroup(subscriptionId: number): string | null {
   const row = getDb()
     .prepare(
-      `SELECT u.telegram_chat_id AS chat FROM search_groups g
+      `SELECT u.telegram_chat_id AS chat FROM subscriptions g
          JOIN users u ON u.id = g.user_id
         WHERE g.id = ?`,
     )
-    .get(searchGroupId) as { chat: string | null } | undefined;
+    .get(subscriptionId) as { chat: string | null } | undefined;
   return row?.chat ?? null;
 }
 

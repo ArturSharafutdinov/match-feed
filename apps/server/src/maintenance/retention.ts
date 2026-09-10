@@ -1,5 +1,5 @@
 import { getDb } from '../db/index.js';
-import { listAllSearchGroups } from '../db/repo.js';
+import { listAllSubscriptions } from '../db/repo.js';
 import { nowSec } from '../db/types.js';
 
 /**
@@ -22,14 +22,14 @@ export function runRetention(): number {
   const db = getDb();
   let removed = 0;
 
-  for (const group of listAllSearchGroups()) {
+  for (const group of listAllSubscriptions()) {
     if (group.retention_days <= 0) continue;
     const cutoff = nowSec() - group.retention_days * 24 * 3600;
     // Дубли удалятся каскадом вместе с оригиналом.
     const result = db
       .prepare(
         `DELETE FROM matches
-          WHERE search_group_id = ? AND is_read = 1 AND dup_of_match_id IS NULL AND created_at < ?`,
+          WHERE subscription_id = ? AND is_read = 1 AND dup_of_match_id IS NULL AND created_at < ?`,
       )
       .run(group.id, cutoff);
     removed += result.changes;

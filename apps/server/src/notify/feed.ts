@@ -8,11 +8,11 @@ import type { MatchRow } from '../db/types.js';
 
 export type FeedEvent =
   /** `notify` отличает «просто обнови ленту» от «покажи уведомление». */
-  | { type: 'new-match'; searchGroupId: number; matchId: number; notify: boolean }
-  | { type: 'digest'; searchGroupId: number; count: number; matchIds: number[] }
+  | { type: 'new-match'; subscriptionId: number; matchId: number; notify: boolean }
+  | { type: 'digest'; subscriptionId: number; count: number; matchIds: number[] }
   | { type: 'source-status'; sourceId: number; status: string }
   | { type: 'flood-wait'; until: number | null }
-  | { type: 'throttled'; searchGroupId: number };
+  | { type: 'throttled'; subscriptionId: number };
 
 /**
  * Кому адресовано событие. Подписка на ленту у каждого пользователя своя,
@@ -45,7 +45,7 @@ export function publish(event: FeedEvent, userId: number | null = null): void {
 
 export function publishMatch(match: MatchRow, notify: boolean, userId: number): void {
   publish(
-    { type: 'new-match', searchGroupId: match.search_group_id, matchId: match.id, notify },
+    { type: 'new-match', subscriptionId: match.subscription_id, matchId: match.id, notify },
     userId,
   );
 }

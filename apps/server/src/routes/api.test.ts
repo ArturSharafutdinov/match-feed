@@ -37,7 +37,7 @@ afterAll(async () => {
 beforeEach(() => {
   const db = getDb();
   db.exec(
-    'DELETE FROM matches; DELETE FROM keywords; DELETE FROM group_sources; DELETE FROM sources; DELETE FROM search_groups; DELETE FROM sessions; DELETE FROM login_codes; DELETE FROM invites; DELETE FROM users; DELETE FROM app_state;',
+    'DELETE FROM matches; DELETE FROM keywords; DELETE FROM group_sources; DELETE FROM sources; DELETE FROM subscriptions; DELETE FROM sessions; DELETE FROM login_codes; DELETE FROM invites; DELETE FROM users; DELETE FROM app_state;',
   );
 
   for (const [id, telegramId] of [[1, '100'], [2, '200']] as const) {
@@ -68,15 +68,15 @@ function seedSource(groupId: number, username: string): number {
     );
 
   db.prepare(
-    `INSERT INTO group_sources (search_group_id, source_id, created_at) VALUES (?, ?, 0)
-     ON CONFLICT (search_group_id, source_id) DO NOTHING`,
+    `INSERT INTO group_sources (subscription_id, source_id, created_at) VALUES (?, ?, 0)
+     ON CONFLICT (subscription_id, source_id) DO NOTHING`,
   ).run(groupId, sourceId);
 
   return sourceId;
 }
 
 async function createGroup(name = 'Gaming console'): Promise<number> {
-  const response = await as(1)({ method: 'POST', url: '/api/search-groups', payload: { name } });
+  const response = await as(1)({ method: 'POST', url: '/api/subscriptions', payload: { name } });
   expect(response.statusCode).toBe(201);
   return response.json().id as number;
 }
@@ -85,13 +85,13 @@ describe('группы поиска', () => {
   it('создаются, читаются и обновляются', async () => {
     const id = await createGroup();
 
-    const list = await as(1)({ method: 'GET', url: '/api/search-groups' });
+    const list = await as(1)({ method: 'GET', url: '/api/subscriptions' });
     expect(list.json()).toHaveLength(1);
     expect(list.json()[0]).toMatchObject({ name: 'Gaming console', unread: 0, delivery_mode: 'instant' });
 
     const updated = await as(1)({
       method: 'PATCH',
-      url: `/api/search-groups/${id}`,
+      url: `/api/subscriptions/${id}`,
       payload: { delivery_mode: 'digest', digest_interval_min: 30, quiet_hours: { from: 23, to: 8 } },
     });
     expect(updated.json()).toMatchObject({ delivery_mode: 'digest', digest_interval_min: 30 });
@@ -99,7 +99,7 @@ describe('группы поиска', () => {
   });
 
   it('отвергают пустое имя', async () => {
-    const response = await as(1)({ method: 'POST', url: '/api/search-groups', payload: { name: '  ' } });
+    const response = await as(1)({ method: 'POST', url: '/api/subscriptions', payload: { name: '  ' } });
     expect(response.statusCode).toBe(400);
   });
 
@@ -107,7 +107,7 @@ describe('группы поиска', () => {
     const id = await createGroup();
     const response = await as(1)({
       method: 'PATCH',
-      url: `/api/search-groups/${id}`,
+      url: `/api/subscriptions/${id}`,
       payload: { poll_interval_sec: 5 },
     });
     expect(response.statusCode).toBe(400);
@@ -119,7 +119,7 @@ describe('источники', () => {
     const id = await createGroup();
     const response = await as(1)({
       method: 'POST',
-      url: `/api/search-groups/${id}/sources`,
+      url: `/api/subscriptions/${id}/sources`,
       payload: { input: 'https://t.me/joinchat/AAAAAE' },
     });
 
@@ -136,13 +136,13 @@ describe('ключевые слова', () => {
     for (const kind of ['include', 'require', 'exclude'] as const) {
       const response = await as(1)({
         method: 'POST',
-        url: `/api/search-groups/${groupId}/keywords`,
+        url: `/api/subscriptions/${groupId}/keywords`,
         payload: { term: `слово-${kind}`, kind },
       });
       expect(response.statusCode).toBe(201);
     }
 
-    const list = await as(1)({ method: 'GET', url: `/api/search-groups/${groupId}/keywords` });
+    const list = await as(1)({ method: 'GET', url: `/api/subscriptions/${groupId}/keywords` });
     expect(list.json()).toHaveLength(3);
   });
 
@@ -150,10 +150,10 @@ describe('ключевые слова', () => {
     const groupId = await createGroup();
     const payload = { term: 'PS5', kind: 'include' as const };
 
-    await as(1)({ method: 'POST', url: `/api/search-groups/${groupId}/keywords`, payload });
+    await as(1)({ method: 'POST', url: `/api/subscriptions/${groupId}/keywords`, payload });
     const second = await as(1)({
       method: 'POST',
-      url: `/api/search-groups/${groupId}/keywords`,
+      url: `/api/subscriptions/${groupId}/keywords`,
       payload,
     });
 
@@ -164,7 +164,7 @@ describe('ключевые слова', () => {
     const groupId = await createGroup();
     const response = await as(1)({
       method: 'POST',
-      url: `/api/search-groups/${groupId}/keywords`,
+      url: `/api/subscriptions/${groupId}/keywords`,
       payload: { term: '!!!', kind: 'include' },
     });
     expect(response.statusCode).toBe(400);
@@ -177,7 +177,7 @@ describe('ключевые слова', () => {
 
     const response = await as(1)({
       method: 'POST',
-      url: `/api/search-groups/${first}/keywords`,
+      url: `/api/subscriptions/${first}/keywords`,
       payload: { term: 'PS5', kind: 'include', source_id: sourceId },
     });
     expect(response.statusCode).toBe(400);
@@ -198,13 +198,13 @@ describe('лента и статистика', () => {
     const sourceId = seedSource(groupId, 'x');
     getDb()
       .prepare(
-        `INSERT INTO matches (search_group_id, source_id, tg_message_id, text, text_hash,
+        `INSERT INTO matches (subscription_id, source_id, tg_message_id, text, text_hash,
                               message_date, link, created_at)
          VALUES (?, ?, 1, 'продам PS5', 'h1', 0, 'https://t.me/x/1', 0)`,
       )
       .run(groupId, sourceId);
 
-    const groups = await as(1)({ method: 'GET', url: '/api/search-groups' });
+    const groups = await as(1)({ method: 'GET', url: '/api/subscriptions' });
     expect(groups.json()[0].unread).toBe(1);
 
     const readAll = await as(1)({ method: 'POST', url: '/api/matches/read-all' });
@@ -223,19 +223,19 @@ describe('переиспользование источников', () => {
 
     const linked = await as(1)({
       method: 'POST',
-      url: `/api/search-groups/${news}/sources`,
+      url: `/api/subscriptions/${news}/sources`,
       payload: { source_id: sourceId },
     });
 
     expect(linked.statusCode).toBe(201);
-    expect(linked.json()).toMatchObject({ source_id: sourceId, search_group_id: news });
+    expect(linked.json()).toMatchObject({ source_id: sourceId, subscription_id: news });
 
     // Запись источника по-прежнему одна — Telegram опрашивается один раз.
     expect(getDb().prepare('SELECT COUNT(*) AS n FROM sources').get()).toEqual({ n: 1 });
     expect(getDb().prepare('SELECT COUNT(*) AS n FROM group_sources').get()).toEqual({ n: 2 });
 
     for (const groupId of [gaming, news]) {
-      const list = await as(1)({ method: 'GET', url: `/api/search-groups/${groupId}/sources` });
+      const list = await as(1)({ method: 'GET', url: `/api/subscriptions/${groupId}/sources` });
       expect(list.json()).toHaveLength(1);
     }
   });
@@ -247,7 +247,7 @@ describe('переиспользование источников', () => {
 
     const response = await as(1)({
       method: 'POST',
-      url: `/api/search-groups/${second}/sources`,
+      url: `/api/subscriptions/${second}/sources`,
       payload: { input: 'https://t.me/baraholka' },
     });
 
@@ -261,7 +261,7 @@ describe('переиспользование источников', () => {
 
     const response = await as(1)({
       method: 'POST',
-      url: `/api/search-groups/${groupId}/sources`,
+      url: `/api/subscriptions/${groupId}/sources`,
       payload: { source_id: sourceId },
     });
 
@@ -276,7 +276,7 @@ describe('переиспользование источников', () => {
 
     const linked = await as(1)({
       method: 'POST',
-      url: `/api/search-groups/${second}/sources`,
+      url: `/api/subscriptions/${second}/sources`,
       payload: { source_id: sourceId },
     });
 
@@ -291,7 +291,7 @@ describe('переиспользование источников', () => {
     const sourceId = seedSource(first, 'baraholka');
     const linked = await as(1)({
       method: 'POST',
-      url: `/api/search-groups/${second}/sources`,
+      url: `/api/subscriptions/${second}/sources`,
       payload: { source_id: sourceId },
     });
 
@@ -301,10 +301,10 @@ describe('переиспользование источников', () => {
       payload: { use_own_keywords_only: true, enabled: false },
     });
 
-    const inFirst = await as(1)({ method: 'GET', url: `/api/search-groups/${first}/sources` });
+    const inFirst = await as(1)({ method: 'GET', url: `/api/subscriptions/${first}/sources` });
     expect(inFirst.json()[0]).toMatchObject({ use_own_keywords_only: 0, enabled: 1 });
 
-    const inSecond = await as(1)({ method: 'GET', url: `/api/search-groups/${second}/sources` });
+    const inSecond = await as(1)({ method: 'GET', url: `/api/subscriptions/${second}/sources` });
     expect(inSecond.json()[0]).toMatchObject({ use_own_keywords_only: 1, enabled: 0 });
   });
 
@@ -314,7 +314,7 @@ describe('переиспользование источников', () => {
     const sourceId = seedSource(first, 'baraholka');
     const linked = await as(1)({
       method: 'POST',
-      url: `/api/search-groups/${second}/sources`,
+      url: `/api/subscriptions/${second}/sources`,
       payload: { source_id: sourceId },
     });
 
@@ -326,14 +326,14 @@ describe('переиспользование источников', () => {
 
     // Источник остался, потому что им пользуется первая группа.
     expect(getDb().prepare('SELECT COUNT(*) AS n FROM sources').get()).toEqual({ n: 1 });
-    const inFirst = await as(1)({ method: 'GET', url: `/api/search-groups/${first}/sources` });
+    const inFirst = await as(1)({ method: 'GET', url: `/api/subscriptions/${first}/sources` });
     expect(inFirst.json()).toHaveLength(1);
   });
 
   it('отвязка от последней группы удаляет и сам источник', async () => {
     const groupId = await createGroup();
     seedSource(groupId, 'baraholka');
-    const list = await as(1)({ method: 'GET', url: `/api/search-groups/${groupId}/sources` });
+    const list = await as(1)({ method: 'GET', url: `/api/subscriptions/${groupId}/sources` });
 
     await as(1)({ method: 'DELETE', url: `/api/bindings/${list.json()[0].binding_id}` });
 
@@ -346,12 +346,12 @@ describe('переиспользование источников', () => {
     const sourceId = seedSource(first, 'baraholka');
     const linked = await as(1)({
       method: 'POST',
-      url: `/api/search-groups/${second}/sources`,
+      url: `/api/subscriptions/${second}/sources`,
       payload: { source_id: sourceId },
     });
 
     const insert = getDb().prepare(
-      `INSERT INTO matches (search_group_id, source_id, tg_message_id, text, text_hash,
+      `INSERT INTO matches (subscription_id, source_id, tg_message_id, text, text_hash,
                             message_date, link, created_at)
        VALUES (?, ?, 1, 'продам PS5', 'h1', 0, 'https://t.me/baraholka/1', 0)`,
     );
@@ -360,7 +360,7 @@ describe('переиспользование источников', () => {
 
     await as(1)({ method: 'DELETE', url: `/api/bindings/${linked.json().binding_id}` });
 
-    const remaining = getDb().prepare('SELECT search_group_id AS g FROM matches').all();
+    const remaining = getDb().prepare('SELECT subscription_id AS g FROM matches').all();
     expect(remaining).toEqual([{ g: first }]);
   });
 
@@ -370,7 +370,7 @@ describe('переиспользование источников', () => {
     const sourceId = seedSource(first, 'baraholka');
     await as(1)({
       method: 'POST',
-      url: `/api/search-groups/${second}/sources`,
+      url: `/api/subscriptions/${second}/sources`,
       payload: { source_id: sourceId },
     });
 

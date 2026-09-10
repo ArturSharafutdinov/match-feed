@@ -5,7 +5,7 @@ import {
   findSourceByUsername,
   getBoundSource,
   getOwnedBinding,
-  getOwnedSearchGroup,
+  getOwnedSubscription,
   getSource,
   linkSource,
   listSources,
@@ -34,9 +34,9 @@ const updateBody = z.object({
 });
 
 export async function sourceRoutes(app: FastifyInstance): Promise<void> {
-  app.get<{ Params: { id: string } }>('/api/search-groups/:id/sources', async (request, reply) => {
+  app.get<{ Params: { id: string } }>('/api/subscriptions/:id/sources', async (request, reply) => {
     const groupId = Number(request.params.id);
-    if (!getOwnedSearchGroup(groupId, currentUser(request).id)) {
+    if (!getOwnedSubscription(groupId, currentUser(request).id)) {
       return reply.code(404).send({ error: 'Группа поиска не найдена' });
     }
     return listSources(groupId);
@@ -48,10 +48,10 @@ export async function sourceRoutes(app: FastifyInstance): Promise<void> {
    */
   app.get('/api/sources', async (request) => listUserSources(currentUser(request).id));
 
-  app.post<{ Params: { id: string } }>('/api/search-groups/:id/sources', async (request, reply) => {
+  app.post<{ Params: { id: string } }>('/api/subscriptions/:id/sources', async (request, reply) => {
     const groupId = Number(request.params.id);
     const user = currentUser(request);
-    if (!getOwnedSearchGroup(groupId, user.id)) {
+    if (!getOwnedSubscription(groupId, user.id)) {
       return reply.code(404).send({ error: 'Группа поиска не найдена' });
     }
 
@@ -198,7 +198,7 @@ export async function sourceRoutes(app: FastifyInstance): Promise<void> {
  */
 function link(reply: FastifyReply, groupId: number, sourceId: number) {
   const already = getDb()
-    .prepare('SELECT id FROM group_sources WHERE search_group_id = ? AND source_id = ?')
+    .prepare('SELECT id FROM group_sources WHERE subscription_id = ? AND source_id = ?')
     .get(groupId, sourceId);
 
   const bindingId = linkSource(groupId, sourceId, { backfill: true });

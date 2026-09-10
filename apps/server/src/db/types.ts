@@ -30,7 +30,7 @@ export interface InviteRow {
   created_at: number;
 }
 
-export interface SearchGroupRow {
+export interface SubscriptionRow {
   id: number;
   user_id: number;
   name: string;
@@ -68,7 +68,7 @@ export interface SourceRow {
 /** Связь источника с группой поиска и настройки, специфичные для этой пары. */
 export interface GroupSourceRow {
   id: number;
-  search_group_id: number;
+  subscription_id: number;
   source_id: number;
   enabled: number;
   use_own_keywords_only: number;
@@ -85,7 +85,7 @@ export interface BoundSource extends SourceRow, Omit<GroupSourceRow, 'id' | 'cre
 
 export interface KeywordRow {
   id: number;
-  search_group_id: number;
+  subscription_id: number;
   source_id: number | null;
   term: string;
   kind: KeywordKind;
@@ -94,7 +94,7 @@ export interface KeywordRow {
 
 export interface MatchRow {
   id: number;
-  search_group_id: number;
+  subscription_id: number;
   source_id: number;
   tg_message_id: number;
   text: string;

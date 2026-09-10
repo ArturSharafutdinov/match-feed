@@ -1,5 +1,5 @@
 import { getDb } from '../db/index.js';
-import { nowSec, type MatchRow, type SearchGroupRow } from '../db/types.js';
+import { nowSec, type MatchRow, type SubscriptionRow } from '../db/types.js';
 import { publish, publishMatch } from './feed.js';
 import { isQuietNow, parseQuietHours } from './quietHours.js';
 
@@ -14,7 +14,7 @@ import { isQuietNow, parseQuietHours } from './quietHours.js';
 /** Порог, после которого группа поиска сама переезжает на дайджест. */
 export const THROTTLE_PER_HOUR = 50;
 
-export function dispatchMatch(group: SearchGroupRow, match: MatchRow): void {
+export function dispatchMatch(group: SubscriptionRow, match: MatchRow): void {
   const owner = group.user_id;
 
   const effective = applyThrottle(group);
@@ -45,22 +45,22 @@ export function dispatchMatch(group: SearchGroupRow, match: MatchRow): void {
  * THROTTLE_PER_HOUR совпадений в час, переводим её на дайджест и говорим об этом
  * в интерфейсе. Иначе десяток новостных каналов превращает приложение в мусорку.
  */
-function applyThrottle(group: SearchGroupRow): SearchGroupRow {
+function applyThrottle(group: SubscriptionRow): SubscriptionRow {
   if (group.delivery_mode !== 'instant') return group;
 
   const row = getDb()
     .prepare(
       `SELECT COUNT(*) AS n FROM matches
-        WHERE search_group_id = ? AND dup_of_match_id IS NULL AND created_at >= ?`,
+        WHERE subscription_id = ? AND dup_of_match_id IS NULL AND created_at >= ?`,
     )
     .get(group.id, nowSec() - 3600) as { n: number };
 
   if (row.n <= THROTTLE_PER_HOUR) return group;
 
   getDb()
-    .prepare("UPDATE search_groups SET delivery_mode = 'digest' WHERE id = ?")
+    .prepare("UPDATE subscriptions SET delivery_mode = 'digest' WHERE id = ?")
     .run(group.id);
-  publish({ type: 'throttled', searchGroupId: group.id }, group.user_id);
+  publish({ type: 'throttled', subscriptionId: group.id }, group.user_id);
 
   return { ...group, delivery_mode: 'digest' };
 }
@@ -74,12 +74,12 @@ export function markNotified(matchIds: number[]): void {
 }
 
 /** Совпадения, которые ещё никого не уведомили. */
-export function pendingMatches(searchGroupId: number): MatchRow[] {
+export function pendingMatches(subscriptionId: number): MatchRow[] {
   return getDb()
     .prepare(
       `SELECT * FROM matches
-        WHERE search_group_id = ? AND notified_at IS NULL AND dup_of_match_id IS NULL
+        WHERE subscription_id = ? AND notified_at IS NULL AND dup_of_match_id IS NULL
         ORDER BY created_at`,
     )
-    .all(searchGroupId) as MatchRow[];
+    .all(subscriptionId) as MatchRow[];
 }

@@ -6,9 +6,10 @@ import { Banners } from './components/Banners';
 import { MatchFeed } from './components/MatchFeed';
 import { GroupPage } from './GroupPage';
 import { InvitesPage } from './components/InvitesPage';
+import { SourceSetsPage } from './components/SourceSetsPage';
 import { LoginPage } from './LoginPage';
 import { useEvents, type FeedEvent } from './useEvents';
-import { api, UnauthorizedError, type SearchGroup } from './api';
+import { api, UnauthorizedError, type Subscription } from './api';
 
 export function App(): JSX.Element {
   const queryClient = useQueryClient();
@@ -36,8 +37,8 @@ function Workspace({ isAdmin }: { isAdmin: boolean }): JSX.Element {
   const handleEvent = useCallback(
     (event: FeedEvent) => {
       if (event.type !== 'throttled') return;
-      const groups = queryClient.getQueryData<SearchGroup[]>(['groups']) ?? [];
-      const name = groups.find((group) => group.id === event.searchGroupId)?.name;
+      const groups = queryClient.getQueryData<Subscription[]>(['groups']) ?? [];
+      const name = groups.find((group) => group.id === event.subscriptionId)?.name;
       if (name) setThrottled((current) => (current.includes(name) ? current : [...current, name]));
     },
     [queryClient],
@@ -54,6 +55,7 @@ function Workspace({ isAdmin }: { isAdmin: boolean }): JSX.Element {
           <Route path="/" element={<MatchFeed title="Все новые" />} />
           <Route path="/groups/:id" element={<GroupPage />} />
           <Route path="/groups/:id/:tab" element={<GroupPage />} />
+          <Route path="/source-sets" element={<SourceSetsPage />} />
           <Route path="/access" element={<InvitesPage />} />
         </Routes>
       </main>

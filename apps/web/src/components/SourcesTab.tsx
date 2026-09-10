@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type KnownSource, type Source, type TestHit } from '../api';
+import { AttachedSets } from './AttachedSets';
 import { timeAgo } from '../format';
 
 const STATUS_LABEL: Record<Source['status'], string> = {
@@ -59,6 +60,8 @@ export function SourcesTab({ groupId }: { groupId: number }): JSX.Element {
       </p>
       {error && <p className="error">{error}</p>}
 
+      <AttachedSets subscriptionId={groupId} onChange={refresh} />
+
       <ReusePicker groupId={groupId} linked={sources ?? []} onChange={refresh} />
 
       <div style={{ marginTop: 20 }}>
@@ -72,7 +75,7 @@ export function SourcesTab({ groupId }: { groupId: number }): JSX.Element {
 }
 
 /**
- * Добавление источника, который уже заведён в другой группе поиска.
+ * Добавление источника, который уже заведён в другой подписке.
  * Запись остаётся одна, поэтому Telegram опрашивается один раз независимо от
  * того, в скольких группах источник используется.
  */
@@ -104,7 +107,7 @@ function ReusePicker({
   if (!open) {
     return (
       <button className="ghost" style={{ paddingLeft: 0 }} onClick={() => setOpen(true)}>
-        Добавить источник из другой группы поиска
+        Добавить источник из другой подписки
       </button>
     );
   }
@@ -112,7 +115,7 @@ function ReusePicker({
   return (
     <div className="card" style={{ marginTop: 12 }}>
       <div className="row">
-        <strong style={{ flex: 1 }}>Источники из других групп поиска</strong>
+        <strong style={{ flex: 1 }}>Источники из других подписок</strong>
         <button className="ghost" onClick={() => setOpen(false)}>
           Свернуть
         </button>

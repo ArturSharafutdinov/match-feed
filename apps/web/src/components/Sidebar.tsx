@@ -29,7 +29,7 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
         {stats && stats.unreadTotal > 0 && <span className="badge">{stats.unreadTotal}</span>}
       </NavLink>
 
-      <p className="section">Группы поиска</p>
+      <p className="section">Подписки</p>
 
       {(groups ?? []).map((group) => (
         <NavLink
@@ -43,6 +43,14 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
       ))}
 
       {(groups ?? []).length === 0 && <p className="hint" style={{ padding: '0 10px' }}>Пока ни одной</p>}
+
+      <NavLink
+        to="/source-sets"
+        className={({ isActive }) => (isActive ? 'nav-item active' : 'nav-item')}
+        style={{ marginTop: 12 }}
+      >
+        <span>Наборы источников</span>
+      </NavLink>
 
       {isAdmin && (
         <NavLink to="/access" className={({ isActive }) => (isActive ? 'nav-item active' : 'nav-item')}>
@@ -77,7 +85,7 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
         </form>
       ) : (
         <button className="ghost" style={{ textAlign: 'left' }} onClick={() => setAdding(true)}>
-          ＋ Группа поиска
+          ＋ Подписка
         </button>
       )}
     </nav>

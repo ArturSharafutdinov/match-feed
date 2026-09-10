@@ -2,11 +2,11 @@ import { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 
 export type FeedEvent =
-  | { type: 'new-match'; searchGroupId: number; matchId: number; notify: boolean }
-  | { type: 'digest'; searchGroupId: number; count: number }
+  | { type: 'new-match'; subscriptionId: number; matchId: number; notify: boolean }
+  | { type: 'digest'; subscriptionId: number; count: number }
   | { type: 'source-status'; sourceId: number; status: string }
   | { type: 'flood-wait'; until: number | null }
-  | { type: 'throttled'; searchGroupId: number };
+  | { type: 'throttled'; subscriptionId: number };
 
 /**
  * Живое обновление: сервер шлёт событие, мы просто инвалидируем кэш.

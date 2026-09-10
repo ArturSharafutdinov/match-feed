@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { getDb } from '../db/index.js';
-import { getOwnedSearchGroup, listKeywords } from '../db/repo.js';
+import { getOwnedSubscription, listKeywords } from '../db/repo.js';
 import { currentUser } from '../auth/plugin.js';
 import { nowSec } from '../db/types.js';
 import { normalizeTerm } from '../matching/normalize.js';
@@ -14,17 +14,17 @@ const createBody = z.object({
 });
 
 export async function keywordRoutes(app: FastifyInstance): Promise<void> {
-  app.get<{ Params: { id: string } }>('/api/search-groups/:id/keywords', async (request, reply) => {
+  app.get<{ Params: { id: string } }>('/api/subscriptions/:id/keywords', async (request, reply) => {
     const groupId = Number(request.params.id);
-    if (!getOwnedSearchGroup(groupId, currentUser(request).id)) {
+    if (!getOwnedSubscription(groupId, currentUser(request).id)) {
       return reply.code(404).send({ error: 'Группа поиска не найдена' });
     }
     return listKeywords(groupId);
   });
 
-  app.post<{ Params: { id: string } }>('/api/search-groups/:id/keywords', async (request, reply) => {
+  app.post<{ Params: { id: string } }>('/api/subscriptions/:id/keywords', async (request, reply) => {
     const groupId = Number(request.params.id);
-    if (!getOwnedSearchGroup(groupId, currentUser(request).id)) {
+    if (!getOwnedSubscription(groupId, currentUser(request).id)) {
       return reply.code(404).send({ error: 'Группа поиска не найдена' });
     }
 
@@ -40,7 +40,7 @@ export async function keywordRoutes(app: FastifyInstance): Promise<void> {
       // Источник теперь общий, поэтому проверяем не его владельца, а факт
       // привязки именно к этой группе поиска.
       const bound = getDb()
-        .prepare('SELECT id FROM group_sources WHERE search_group_id = ? AND source_id = ?')
+        .prepare('SELECT id FROM group_sources WHERE subscription_id = ? AND source_id = ?')
         .get(groupId, sourceId);
       if (!bound) {
         return reply.code(400).send({ error: 'Источник не привязан к этой группе поиска' });
@@ -50,7 +50,7 @@ export async function keywordRoutes(app: FastifyInstance): Promise<void> {
     const duplicate = getDb()
       .prepare(
         `SELECT id FROM keywords
-          WHERE search_group_id = ? AND kind = ? AND term = ?
+          WHERE subscription_id = ? AND kind = ? AND term = ?
             AND source_id IS ?`,
       )
       .get(groupId, body.kind, body.term, sourceId);
@@ -58,7 +58,7 @@ export async function keywordRoutes(app: FastifyInstance): Promise<void> {
 
     const info = getDb()
       .prepare(
-        'INSERT INTO keywords (search_group_id, source_id, term, kind, created_at) VALUES (?, ?, ?, ?, ?)',
+        'INSERT INTO keywords (subscription_id, source_id, term, kind, created_at) VALUES (?, ?, ?, ?, ?)',
       )
       .run(groupId, sourceId, body.term, body.kind, nowSec());
 
@@ -71,7 +71,7 @@ export async function keywordRoutes(app: FastifyInstance): Promise<void> {
       .prepare(
         `DELETE FROM keywords
           WHERE id = ?
-            AND search_group_id IN (SELECT id FROM search_groups WHERE user_id = ?)`,
+            AND subscription_id IN (SELECT id FROM subscriptions WHERE user_id = ?)`,
       )
       .run(Number(request.params.keywordId), currentUser(request).id);
     reply.code(204);

@@ -4,7 +4,7 @@ import {
   clearBackfill,
   findCrossPostOriginal,
   getMatch,
-  getSearchGroup,
+  getSubscription,
   insertMatch,
   listKeywords,
   markSourceError,
@@ -72,7 +72,7 @@ function applyToGroup(
   binding: BoundSource,
   posts: FetchedPost[],
 ): { matched: number; duplicates: number } {
-  const group = getSearchGroup(binding.search_group_id);
+  const group = getSubscription(binding.subscription_id);
   if (!group) return { matched: 0, duplicates: 0 };
 
   const rules = buildRuleset(binding, listKeywords(group.id));
@@ -88,7 +88,7 @@ function applyToGroup(
     const original = findCrossPostOriginal(group.id, hash, group.dedup_window_hours);
 
     const id = insertMatch({
-      searchGroupId: group.id,
+      subscriptionId: group.id,
       sourceId: binding.source_id,
       tgMessageId: post.messageId,
       text: post.text,
@@ -134,7 +134,7 @@ export async function testSource(
   binding: BoundSource,
   limit = INITIAL_SCAN,
 ): Promise<TestHit[]> {
-  const rules = buildRuleset(binding, listKeywords(binding.search_group_id));
+  const rules = buildRuleset(binding, listKeywords(binding.subscription_id));
   const posts = await fetchRecentPosts(source, limit);
 
   return posts

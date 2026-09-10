@@ -2,7 +2,7 @@ export type DeliveryMode = 'instant' | 'digest' | 'silent';
 export type KeywordKind = 'include' | 'require' | 'exclude';
 export type SourceStatus = 'pending' | 'ok' | 'needs_join' | 'error';
 
-export interface SearchGroup {
+export interface Subscription {
   id: number;
   name: string;
   enabled: number;
@@ -15,12 +15,12 @@ export interface SearchGroup {
   unread: number;
 }
 
-/** Источник вместе с настройками его связи с конкретной группой поиска. */
+/** Источник вместе с настройками его связи с конкретной подпиской. */
 export interface Source {
   id: number;
-  /** id связи с группой поиска — им адресуются настройки и отвязка. */
+  /** id связи с подпиской — им адресуются настройки и отвязка. */
   binding_id: number;
-  search_group_id: number;
+  subscription_id: number;
   source_id: number;
   input: string;
   username: string | null;
@@ -34,7 +34,7 @@ export interface Source {
   backfill_pending: number;
 }
 
-/** Известный источник и перечень групп поиска, где он уже используется. */
+/** Известный источник и перечень подписок, где он уже используется. */
 export interface KnownSource {
   id: number;
   input: string;
@@ -46,7 +46,7 @@ export interface KnownSource {
 
 export interface Keyword {
   id: number;
-  search_group_id: number;
+  subscription_id: number;
   source_id: number | null;
   term: string;
   kind: KeywordKind;
@@ -54,7 +54,7 @@ export interface Keyword {
 
 export interface Match {
   id: number;
-  search_group_id: number;
+  subscription_id: number;
   source_id: number;
   text: string;
   message_date: number;
@@ -104,6 +104,13 @@ export interface LoginCode {
   botUsername: string | null;
 }
 
+export interface SourceSet {
+  id: number;
+  name: string;
+  source_count: number;
+  subscription_count: number;
+}
+
 export interface Invite {
   code: string;
   expires_at: number;
@@ -144,20 +151,20 @@ export const api = {
   createInvite: () => request<Invite>('/api/invites', { method: 'POST' }),
   revokeInvite: (code: string) => request<void>(`/api/invites/${code}`, { method: 'DELETE' }),
 
-  groups: () => request<SearchGroup[]>('/api/search-groups'),
+  groups: () => request<Subscription[]>('/api/subscriptions'),
   createGroup: (name: string) =>
-    request<SearchGroup>('/api/search-groups', { method: 'POST', ...json({ name }) }),
-  updateGroup: (id: number, patch: Partial<SearchGroup> & { quiet_hours?: unknown }) =>
-    request<SearchGroup>(`/api/search-groups/${id}`, { method: 'PATCH', ...json(patch) }),
-  deleteGroup: (id: number) => request<void>(`/api/search-groups/${id}`, { method: 'DELETE' }),
+    request<Subscription>('/api/subscriptions', { method: 'POST', ...json({ name }) }),
+  updateGroup: (id: number, patch: Partial<Subscription> & { quiet_hours?: unknown }) =>
+    request<Subscription>(`/api/subscriptions/${id}`, { method: 'PATCH', ...json(patch) }),
+  deleteGroup: (id: number) => request<void>(`/api/subscriptions/${id}`, { method: 'DELETE' }),
 
-  sources: (groupId: number) => request<Source[]>(`/api/search-groups/${groupId}/sources`),
+  sources: (groupId: number) => request<Source[]>(`/api/subscriptions/${groupId}/sources`),
   allSources: () => request<KnownSource[]>('/api/sources'),
   addSource: (groupId: number, input: string) =>
-    request<Source>(`/api/search-groups/${groupId}/sources`, { method: 'POST', ...json({ input }) }),
-  /** Привязывает к группе поиска источник, уже заведённый в другой группе. */
+    request<Source>(`/api/subscriptions/${groupId}/sources`, { method: 'POST', ...json({ input }) }),
+  /** Привязывает к подписке источник, уже заведённый в другой подписке. */
   linkSource: (groupId: number, sourceId: number) =>
-    request<Source>(`/api/search-groups/${groupId}/sources`, {
+    request<Source>(`/api/subscriptions/${groupId}/sources`, {
       method: 'POST',
       ...json({ source_id: sourceId }),
     }),
@@ -169,10 +176,32 @@ export const api = {
     request<{ hits: TestHit[] }>(`/api/bindings/${bindingId}/test`, { method: 'POST' }),
   checkNow: (id: number) => request<unknown>(`/api/sources/${id}/check-now`, { method: 'POST' }),
 
-  keywords: (groupId: number) => request<Keyword[]>(`/api/search-groups/${groupId}/keywords`),
+  keywords: (groupId: number) => request<Keyword[]>(`/api/subscriptions/${groupId}/keywords`),
   addKeyword: (groupId: number, body: { term: string; kind: KeywordKind; source_id?: number | null }) =>
-    request<Keyword>(`/api/search-groups/${groupId}/keywords`, { method: 'POST', ...json(body) }),
+    request<Keyword>(`/api/subscriptions/${groupId}/keywords`, { method: 'POST', ...json(body) }),
   deleteKeyword: (id: number) => request<void>(`/api/keywords/${id}`, { method: 'DELETE' }),
+
+  sourceSets: () => request<SourceSet[]>('/api/source-sets'),
+  createSourceSet: (name: string) =>
+    request<SourceSet>('/api/source-sets', { method: 'POST', ...json({ name }) }),
+  deleteSourceSet: (id: number) => request<void>(`/api/source-sets/${id}`, { method: 'DELETE' }),
+  sourcesInSet: (id: number) => request<Source[]>(`/api/source-sets/${id}/sources`),
+  addToSet: (setId: number, sourceId: number) =>
+    request<Source[]>(`/api/source-sets/${setId}/sources`, {
+      method: 'POST',
+      ...json({ source_id: sourceId }),
+    }),
+  removeFromSet: (setId: number, sourceId: number) =>
+    request<void>(`/api/source-sets/${setId}/sources/${sourceId}`, { method: 'DELETE' }),
+
+  setsOfSubscription: (id: number) => request<SourceSet[]>(`/api/subscriptions/${id}/source-sets`),
+  attachSet: (subscriptionId: number, setId: number) =>
+    request<SourceSet[]>(`/api/subscriptions/${subscriptionId}/source-sets`, {
+      method: 'POST',
+      ...json({ source_set_id: setId }),
+    }),
+  detachSet: (subscriptionId: number, setId: number) =>
+    request<void>(`/api/subscriptions/${subscriptionId}/source-sets/${setId}`, { method: 'DELETE' }),
 
   matches: (params: Record<string, string | number | undefined>) => {
     const query = new URLSearchParams();

@@ -2,9 +2,23 @@
  * Простые последовательные миграции: каждая применяется один раз,
  * номер версии хранится в `user_version`.
  */
-export const migrations: string[] = [
+export interface Migration {
+  sql: string;
+  /**
+   * Старое поведение ALTER TABLE ... RENAME: не переписывать ссылки в других
+   * таблицах. Нужно там, где таблица пересобирается через «создать новую →
+   * скопировать → переименовать»: в момент переименования дочерние таблицы
+   * ссылаются на уже удалённое имя, и современный режим на этом падает.
+   *
+   * Для настоящего переименования, наоборот, нужен современный режим — иначе
+   * внешние ключи детей останутся висеть на исчезнувшем имени.
+   */
+  legacyRename: boolean;
+}
+
+export const migrations: Migration[] = [
   // 001 — базовые таблицы
-  `
+  { legacyRename: true, sql: `
   CREATE TABLE search_groups (
     id                  INTEGER PRIMARY KEY AUTOINCREMENT,
     name                TEXT    NOT NULL,
@@ -76,10 +90,10 @@ export const migrations: string[] = [
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
   );
-  `,
+  ` },
 
   // 002 — полнотекстовый поиск по накопленному архиву
-  `
+  { legacyRename: true, sql: `
   CREATE VIRTUAL TABLE matches_fts USING fts5(
     text,
     content = 'matches',
@@ -101,7 +115,7 @@ export const migrations: string[] = [
     INSERT INTO matches_fts(matches_fts, rowid, text) VALUES ('delete', old.id, old.text);
     INSERT INTO matches_fts(rowid, text) VALUES (new.id, new.text);
   END;
-  `,
+  ` },
   // 003 — источник становится общим для всех групп поиска
   //
   // Раньше источник принадлежал одной группе, и один и тот же канал в трёх группах
@@ -111,7 +125,7 @@ export const migrations: string[] = [
   //
   // Ссылки на `sources` и `matches` в новых таблицах указывают на итоговые имена,
   // которые появятся после переименования, — SQLite разрешает внешние ключи лениво.
-  `
+  { legacyRename: true, sql: `
   CREATE TABLE sources_v2 (
     id               INTEGER PRIMARY KEY,
     input            TEXT    NOT NULL,
@@ -211,7 +225,7 @@ export const migrations: string[] = [
   END;
 
   INSERT INTO matches_fts(matches_fts) VALUES ('rebuild');
-  `,
+  ` },
 
   // 004 — многопользовательский режим
   //
@@ -223,7 +237,7 @@ export const migrations: string[] = [
   // Существующие группы отдаются пользователю-заглушке без телеграм-аккаунта.
   // Первый, кто войдёт через бота, займёт эту запись и станет администратором,
   // так что уже настроенные группы поиска не потеряются.
-  `
+  { legacyRename: true, sql: `
   CREATE TABLE users (
     id               INTEGER PRIMARY KEY AUTOINCREMENT,
     telegram_user_id TEXT UNIQUE,
@@ -293,5 +307,51 @@ export const migrations: string[] = [
   ALTER TABLE search_groups_v2 RENAME TO search_groups;
 
   CREATE INDEX idx_search_groups_user ON search_groups(user_id);
-  `,
+  ` },
+
+  // 005 — подписки и наборы источников
+  //
+  // «Группа поиска» переименована в подписку: рядом появились наборы
+  // источников, и два разных понятия со словом «группа» путались бы.
+  //
+  // Набор — именованный список каналов, который подключается к подписке живой
+  // связью: источник, добавленный в набор позже, сам появляется во всех
+  // подписках, где этот набор используется. Ради этого наборы и нужны.
+  { legacyRename: false, sql: `
+  ALTER TABLE search_groups RENAME TO subscriptions;
+  ALTER TABLE group_sources RENAME COLUMN search_group_id TO subscription_id;
+  ALTER TABLE keywords      RENAME COLUMN search_group_id TO subscription_id;
+  ALTER TABLE matches       RENAME COLUMN search_group_id TO subscription_id;
+
+  CREATE TABLE source_sets (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name       TEXT    NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX idx_source_sets_user ON source_sets(user_id);
+
+  CREATE TABLE source_set_items (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    source_set_id INTEGER NOT NULL REFERENCES source_sets(id) ON DELETE CASCADE,
+    source_id     INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+    created_at    INTEGER NOT NULL,
+    UNIQUE (source_set_id, source_id)
+  );
+  CREATE INDEX idx_source_set_items_set ON source_set_items(source_set_id);
+
+  CREATE TABLE subscription_source_sets (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    subscription_id INTEGER NOT NULL REFERENCES subscriptions(id) ON DELETE CASCADE,
+    source_set_id   INTEGER NOT NULL REFERENCES source_sets(id) ON DELETE CASCADE,
+    created_at      INTEGER NOT NULL,
+    UNIQUE (subscription_id, source_set_id)
+  );
+  CREATE INDEX idx_subscription_sets_sub ON subscription_source_sets(subscription_id);
+
+  -- Признак того, что связь источника с подпиской пришла из набора, а не
+  -- добавлена вручную: такие связи пересобираются вслед за набором.
+  ALTER TABLE group_sources ADD COLUMN from_source_set_id INTEGER
+    REFERENCES source_sets(id) ON DELETE SET NULL;
+  ` },
 ];

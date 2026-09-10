@@ -1,5 +1,5 @@
-import { listAllSearchGroups } from '../db/repo.js';
-import { nowSec, type SearchGroupRow } from '../db/types.js';
+import { listAllSubscriptions } from '../db/repo.js';
+import { nowSec, type SubscriptionRow } from '../db/types.js';
 import { getState, setState } from '../db/index.js';
 import { markNotified, pendingMatches } from './dispatch.js';
 import { publish } from './feed.js';
@@ -35,7 +35,7 @@ export function stopDigestLoop(): void {
 }
 
 export function runDigestTick(): void {
-  for (const group of listAllSearchGroups()) {
+  for (const group of listAllSubscriptions()) {
     if (group.delivery_mode === 'silent') continue;
     if (isQuietNow(parseQuietHours(group.quiet_hours))) continue;
     if (!isDue(group)) continue;
@@ -51,7 +51,7 @@ export function runDigestTick(): void {
     markNotified(matchIds);
     setLastDigestAt(group.id);
     publish(
-      { type: 'digest', searchGroupId: group.id, count: matchIds.length, matchIds },
+      { type: 'digest', subscriptionId: group.id, count: matchIds.length, matchIds },
       group.user_id,
     );
   }
@@ -61,7 +61,7 @@ export function runDigestTick(): void {
  * Группа в режиме `instant` ждать интервала не должна: у неё в очереди может
  * лежать только то, что накопилось за тихие часы, и это надо отдать сразу.
  */
-function isDue(group: SearchGroupRow): boolean {
+function isDue(group: SubscriptionRow): boolean {
   if (group.delivery_mode === 'instant') return true;
   const last = Number(getState(lastDigestKey(group.id)) ?? 0);
   return nowSec() - last >= group.digest_interval_min * 60;

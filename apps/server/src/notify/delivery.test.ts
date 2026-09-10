@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { getDb } from '../db/index.js';
 import { findCrossPostOriginal, getMatch, insertMatch } from '../db/repo.js';
-import { nowSec, type SearchGroupRow } from '../db/types.js';
+import { nowSec, type SubscriptionRow } from '../db/types.js';
 import { textHash } from '../matching/rules.js';
 import { dispatchMatch, pendingMatches, THROTTLE_PER_HOUR } from './dispatch.js';
 import { isQuietNow, parseQuietHours } from './quietHours.js';
@@ -11,16 +11,16 @@ import { subscribe, type FeedEvent } from './feed.js';
 function reset(): void {
   const db = getDb();
   db.exec(
-    'DELETE FROM matches; DELETE FROM keywords; DELETE FROM group_sources; DELETE FROM sources; DELETE FROM search_groups; DELETE FROM app_state;',
+    'DELETE FROM matches; DELETE FROM keywords; DELETE FROM group_sources; DELETE FROM sources; DELETE FROM subscriptions; DELETE FROM app_state;',
   );
   db.prepare('INSERT INTO users (id, created_at) VALUES (1, 0) ON CONFLICT (id) DO NOTHING').run();
 }
 
-function makeGroup(overrides: Partial<SearchGroupRow> = {}): SearchGroupRow {
+function makeGroup(overrides: Partial<SubscriptionRow> = {}): SubscriptionRow {
   const db = getDb();
   const info = db
     .prepare(
-      `INSERT INTO search_groups (user_id, name, delivery_mode, digest_interval_min, quiet_hours,
+      `INSERT INTO subscriptions (user_id, name, delivery_mode, digest_interval_min, quiet_hours,
                                   dedup_window_hours, created_at)
        VALUES (1, ?, ?, ?, ?, ?, ?)`,
     )
@@ -33,8 +33,8 @@ function makeGroup(overrides: Partial<SearchGroupRow> = {}): SearchGroupRow {
       nowSec(),
     );
   return db
-    .prepare('SELECT * FROM search_groups WHERE id = ?')
-    .get(Number(info.lastInsertRowid)) as SearchGroupRow;
+    .prepare('SELECT * FROM subscriptions WHERE id = ?')
+    .get(Number(info.lastInsertRowid)) as SubscriptionRow;
 }
 
 function makeSource(groupId: number, username: string): number {
@@ -46,7 +46,7 @@ function makeSource(groupId: number, username: string): number {
     .run(`t.me/${username}`, username, nowSec());
   const sourceId = Number(info.lastInsertRowid);
   getDb()
-    .prepare('INSERT INTO group_sources (search_group_id, source_id, created_at) VALUES (?, ?, ?)')
+    .prepare('INSERT INTO group_sources (subscription_id, source_id, created_at) VALUES (?, ?, ?)')
     .run(groupId, sourceId, nowSec());
   return sourceId;
 }
@@ -55,7 +55,7 @@ function addMatch(groupId: number, sourceId: number, messageId: number, text: st
   const hash = textHash(text);
   const original = findCrossPostOriginal(groupId, hash, 24);
   const id = insertMatch({
-    searchGroupId: groupId,
+    subscriptionId: groupId,
     sourceId,
     tgMessageId: messageId,
     text,
@@ -156,7 +156,7 @@ describe('режимы доставки', () => {
 
     expect(events).toContainEqual({
       type: 'new-match',
-      searchGroupId: group.id,
+      subscriptionId: group.id,
       matchId: match.id,
       notify: true,
     });
@@ -178,7 +178,7 @@ describe('режимы доставки', () => {
     stop();
 
     expect(events).toHaveLength(1);
-    expect(events[0]).toMatchObject({ type: 'digest', searchGroupId: group.id, count: 3 });
+    expect(events[0]).toMatchObject({ type: 'digest', subscriptionId: group.id, count: 3 });
     expect(pendingMatches(group.id)).toHaveLength(0);
   });
 
@@ -208,7 +208,7 @@ describe('режимы доставки', () => {
     expect(pendingMatches(group.id)).toHaveLength(1);
 
     // Окно тишины закончилось — сводка забирает накопленное.
-    getDb().prepare('UPDATE search_groups SET quiet_hours = NULL WHERE id = ?').run(group.id);
+    getDb().prepare('UPDATE subscriptions SET quiet_hours = NULL WHERE id = ?').run(group.id);
     runDigestTick();
     expect(pendingMatches(group.id)).toHaveLength(0);
   });
@@ -226,9 +226,9 @@ describe('режимы доставки', () => {
     dispatchMatch(group, last);
     stop();
 
-    expect(events).toContainEqual({ type: 'throttled', searchGroupId: group.id });
+    expect(events).toContainEqual({ type: 'throttled', subscriptionId: group.id });
     expect(
-      (getDb().prepare('SELECT delivery_mode AS m FROM search_groups WHERE id = ?').get(group.id) as {
+      (getDb().prepare('SELECT delivery_mode AS m FROM subscriptions WHERE id = ?').get(group.id) as {
         m: string;
       }).m,
     ).toBe('digest');
@@ -245,7 +245,7 @@ describe('поиск по архиву', () => {
 
     getDb().prepare('UPDATE matches SET is_read = 1').run();
 
-    const found = queryMatches({ userId: 1, searchGroupId: group.id, query: 'playstation' });
+    const found = queryMatches({ userId: 1, subscriptionId: group.id, query: 'playstation' });
     expect(found.items).toHaveLength(1);
     expect(found.items[0]?.tg_message_id).toBe(1);
   });
@@ -268,7 +268,7 @@ describe('поиск по архиву', () => {
     addMatch(group.id, first, 1, 'одна новость на два канала');
     addMatch(group.id, second, 1, 'одна новость на два канала');
 
-    const page = queryMatches({ userId: 1, searchGroupId: group.id });
+    const page = queryMatches({ userId: 1, subscriptionId: group.id });
     expect(page.items).toHaveLength(1);
     expect(page.items[0]?.duplicate_count).toBe(1);
   });
