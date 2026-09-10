@@ -1,0 +1,71 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { getDb } from '../db/index.js';
+import { getSearchGroup, listSearchGroups } from '../db/repo.js';
+import { nowSec } from '../db/types.js';
+import { unreadStats } from '../db/matchesQuery.js';
+
+const quietHours = z.object({ from: z.number().int().min(0).max(23), to: z.number().int().min(0).max(23) });
+
+const createBody = z.object({
+  name: z.string().trim().min(1).max(100),
+});
+
+const updateBody = z.object({
+  name: z.string().trim().min(1).max(100).optional(),
+  enabled: z.boolean().optional(),
+  poll_interval_sec: z.number().int().min(60).max(86400).optional(),
+  delivery_mode: z.enum(['instant', 'digest', 'silent']).optional(),
+  digest_interval_min: z.number().int().min(1).max(1440).optional(),
+  quiet_hours: quietHours.nullable().optional(),
+  dedup_window_hours: z.number().int().min(0).max(168).optional(),
+  retention_days: z.number().int().min(0).max(3650).optional(),
+});
+
+export async function searchGroupRoutes(app: FastifyInstance): Promise<void> {
+  app.get('/api/search-groups', async () => {
+    const stats = unreadStats();
+    return listSearchGroups().map((group) => ({
+      ...group,
+      unread: stats.unreadByGroup[group.id] ?? 0,
+    }));
+  });
+
+  app.post('/api/search-groups', async (request, reply) => {
+    const body = createBody.parse(request.body);
+    const info = getDb()
+      .prepare('INSERT INTO search_groups (name, created_at) VALUES (?, ?)')
+      .run(body.name, nowSec());
+    reply.code(201);
+    return getSearchGroup(Number(info.lastInsertRowid));
+  });
+
+  app.patch<{ Params: { id: string } }>('/api/search-groups/:id', async (request, reply) => {
+    const id = Number(request.params.id);
+    if (!getSearchGroup(id)) return reply.code(404).send({ error: 'Группа поиска не найдена' });
+
+    const body = updateBody.parse(request.body);
+    const fields: string[] = [];
+    const values: unknown[] = [];
+
+    for (const [key, value] of Object.entries(body)) {
+      if (value === undefined) continue;
+      fields.push(`${key} = ?`);
+      if (key === 'quiet_hours') values.push(value === null ? null : JSON.stringify(value));
+      else if (typeof value === 'boolean') values.push(value ? 1 : 0);
+      else values.push(value);
+    }
+
+    if (fields.length > 0) {
+      getDb()
+        .prepare(`UPDATE search_groups SET ${fields.join(', ')} WHERE id = ?`)
+        .run(...values, id);
+    }
+    return getSearchGroup(id);
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/search-groups/:id', async (request, reply) => {
+    getDb().prepare('DELETE FROM search_groups WHERE id = ?').run(Number(request.params.id));
+    reply.code(204);
+  });
+}

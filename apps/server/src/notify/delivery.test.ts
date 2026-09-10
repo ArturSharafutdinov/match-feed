@@ -1,0 +1,274 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { getDb } from '../db/index.js';
+import { findCrossPostOriginal, getMatch, insertMatch } from '../db/repo.js';
+import { nowSec, type SearchGroupRow } from '../db/types.js';
+import { textHash } from '../matching/rules.js';
+import { dispatchMatch, pendingMatches, THROTTLE_PER_HOUR } from './dispatch.js';
+import { isQuietNow, parseQuietHours } from './quietHours.js';
+import { runDigestTick } from './digest.js';
+import { subscribe, type FeedEvent } from './feed.js';
+
+function reset(): void {
+  const db = getDb();
+  db.exec(
+    'DELETE FROM matches; DELETE FROM keywords; DELETE FROM group_sources; DELETE FROM sources; DELETE FROM search_groups; DELETE FROM app_state;',
+  );
+}
+
+function makeGroup(overrides: Partial<SearchGroupRow> = {}): SearchGroupRow {
+  const db = getDb();
+  const info = db
+    .prepare(
+      `INSERT INTO search_groups (name, delivery_mode, digest_interval_min, quiet_hours,
+                                  dedup_window_hours, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      overrides.name ?? 'Тест',
+      overrides.delivery_mode ?? 'instant',
+      overrides.digest_interval_min ?? 60,
+      overrides.quiet_hours ?? null,
+      overrides.dedup_window_hours ?? 24,
+      nowSec(),
+    );
+  return db
+    .prepare('SELECT * FROM search_groups WHERE id = ?')
+    .get(Number(info.lastInsertRowid)) as SearchGroupRow;
+}
+
+function makeSource(groupId: number, username: string): number {
+  const info = getDb()
+    .prepare(
+      `INSERT INTO sources (input, username, tg_peer_id, access_hash, status, created_at)
+       VALUES (?, ?, '1', '1', 'ok', ?)`,
+    )
+    .run(`t.me/${username}`, username, nowSec());
+  const sourceId = Number(info.lastInsertRowid);
+  getDb()
+    .prepare('INSERT INTO group_sources (search_group_id, source_id, created_at) VALUES (?, ?, ?)')
+    .run(groupId, sourceId, nowSec());
+  return sourceId;
+}
+
+function addMatch(groupId: number, sourceId: number, messageId: number, text: string): number {
+  const hash = textHash(text);
+  const original = findCrossPostOriginal(groupId, hash, 24);
+  const id = insertMatch({
+    searchGroupId: groupId,
+    sourceId,
+    tgMessageId: messageId,
+    text,
+    textHash: hash,
+    messageDate: nowSec(),
+    link: `https://t.me/x/${messageId}`,
+    matchedTerms: [],
+    senderTitle: null,
+    hasMedia: false,
+    dupOfMatchId: original?.id ?? null,
+  });
+  return id ?? -1;
+}
+
+function capture(): { events: FeedEvent[]; stop: () => void } {
+  const events: FeedEvent[] = [];
+  const stop = subscribe((event) => events.push(event));
+  return { events, stop: () => void stop() };
+}
+
+beforeEach(reset);
+
+describe('тихие часы', () => {
+  it('разбирает корректное окно и отбрасывает мусор', () => {
+    expect(parseQuietHours('{"from":23,"to":8}')).toEqual({ from: 23, to: 8 });
+    expect(parseQuietHours('{"from":5,"to":5}')).toBeNull();
+    expect(parseQuietHours('не json')).toBeNull();
+    expect(parseQuietHours(null)).toBeNull();
+  });
+
+  it('работает для окна внутри суток', () => {
+    const window = { from: 9, to: 18 };
+    expect(isQuietNow(window, at(12))).toBe(true);
+    expect(isQuietNow(window, at(8))).toBe(false);
+    expect(isQuietNow(window, at(18))).toBe(false);
+  });
+
+  it('работает для окна через полночь', () => {
+    const window = { from: 23, to: 8 };
+    expect(isQuietNow(window, at(23))).toBe(true);
+    expect(isQuietNow(window, at(3))).toBe(true);
+    expect(isQuietNow(window, at(9))).toBe(false);
+  });
+
+  const at = (hour: number) => new Date(2026, 0, 1, hour, 30);
+});
+
+describe('дедупликация кросс-постинга', () => {
+  it('второй канал с тем же постом даёт дубль, а не новую карточку', () => {
+    const group = makeGroup();
+    const first = makeSource(group.id, 'alpha');
+    const second = makeSource(group.id, 'beta');
+
+    const originalId = addMatch(group.id, first, 1, 'ЦБ поднял ключевую ставку до 20%');
+    const dupId = addMatch(group.id, second, 7, 'ЦБ поднял ключевую ставку до 20%!!!');
+
+    expect(getMatch(originalId)?.dup_of_match_id).toBeNull();
+    expect(getMatch(dupId)?.dup_of_match_id).toBe(originalId);
+  });
+
+  it('повторное чтение того же сообщения ничего не вставляет', () => {
+    const group = makeGroup();
+    const source = makeSource(group.id, 'alpha');
+
+    expect(addMatch(group.id, source, 1, 'продам PS5')).toBeGreaterThan(0);
+    expect(addMatch(group.id, source, 1, 'продам PS5')).toBe(-1);
+  });
+
+  it('за пределами окна схлопывания пост считается новым', () => {
+    const group = makeGroup({ dedup_window_hours: 24 });
+    const source = makeSource(group.id, 'alpha');
+    const id = addMatch(group.id, source, 1, 'одна и та же новость');
+
+    getDb()
+      .prepare('UPDATE matches SET created_at = ? WHERE id = ?')
+      .run(nowSec() - 48 * 3600, id);
+
+    expect(findCrossPostOriginal(group.id, textHash('одна и та же новость'), 24)).toBeUndefined();
+  });
+
+  it('нулевое окно отключает схлопывание', () => {
+    const group = makeGroup({ dedup_window_hours: 0 });
+    const source = makeSource(group.id, 'alpha');
+    addMatch(group.id, source, 1, 'повтор');
+    expect(findCrossPostOriginal(group.id, textHash('повтор'), 0)).toBeUndefined();
+  });
+});
+
+describe('режимы доставки', () => {
+  it('instant уведомляет сразу', () => {
+    const group = makeGroup({ delivery_mode: 'instant' });
+    const source = makeSource(group.id, 'alpha');
+    const match = getMatch(addMatch(group.id, source, 1, 'продам PS5'))!;
+
+    const { events, stop } = capture();
+    dispatchMatch(group, match);
+    stop();
+
+    expect(events).toContainEqual({
+      type: 'new-match',
+      searchGroupId: group.id,
+      matchId: match.id,
+      notify: true,
+    });
+    expect(getMatch(match.id)?.notified_at).not.toBeNull();
+  });
+
+  it('digest копит до сводки и отдаёт одним событием', () => {
+    const group = makeGroup({ delivery_mode: 'digest', digest_interval_min: 0 });
+    const source = makeSource(group.id, 'alpha');
+
+    for (let i = 1; i <= 3; i++) {
+      dispatchMatch(group, getMatch(addMatch(group.id, source, i, `новость номер ${i}`))!);
+    }
+
+    expect(pendingMatches(group.id)).toHaveLength(3);
+
+    const { events, stop } = capture();
+    runDigestTick();
+    stop();
+
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ type: 'digest', searchGroupId: group.id, count: 3 });
+    expect(pendingMatches(group.id)).toHaveLength(0);
+  });
+
+  it('silent не уведомляет вовсе', () => {
+    const group = makeGroup({ delivery_mode: 'silent' });
+    const source = makeSource(group.id, 'alpha');
+    const match = getMatch(addMatch(group.id, source, 1, 'тихий пост'))!;
+
+    const { events, stop } = capture();
+    dispatchMatch(group, match);
+    stop();
+
+    expect(events.every((event) => event.type !== 'digest')).toBe(true);
+    expect(events[0]).toMatchObject({ type: 'new-match', notify: false });
+    expect(pendingMatches(group.id)).toHaveLength(0);
+  });
+
+  it('накопленное за тихие часы уходит первой же сводкой', () => {
+    const hour = new Date().getHours();
+    const group = makeGroup({
+      delivery_mode: 'instant',
+      quiet_hours: JSON.stringify({ from: hour, to: (hour + 1) % 24 }),
+    });
+    const source = makeSource(group.id, 'alpha');
+
+    dispatchMatch(group, getMatch(addMatch(group.id, source, 1, 'ночная новость'))!);
+    expect(pendingMatches(group.id)).toHaveLength(1);
+
+    // Окно тишины закончилось — сводка забирает накопленное.
+    getDb().prepare('UPDATE search_groups SET quiet_hours = NULL WHERE id = ?').run(group.id);
+    runDigestTick();
+    expect(pendingMatches(group.id)).toHaveLength(0);
+  });
+
+  it('слишком широкие слова переводят группу на дайджест', () => {
+    const group = makeGroup({ delivery_mode: 'instant' });
+    const source = makeSource(group.id, 'alpha');
+
+    for (let i = 1; i <= THROTTLE_PER_HOUR + 1; i++) {
+      addMatch(group.id, source, i, `совпадение ${i}`);
+    }
+    const last = getMatch(addMatch(group.id, source, 9999, 'последнее совпадение'))!;
+
+    const { events, stop } = capture();
+    dispatchMatch(group, last);
+    stop();
+
+    expect(events).toContainEqual({ type: 'throttled', searchGroupId: group.id });
+    expect(
+      (getDb().prepare('SELECT delivery_mode AS m FROM search_groups WHERE id = ?').get(group.id) as {
+        m: string;
+      }).m,
+    ).toBe('digest');
+  });
+});
+
+describe('поиск по архиву', () => {
+  it('находит старые совпадения по слову, а не только непрочитанные', async () => {
+    const { queryMatches } = await import('../db/matchesQuery.js');
+    const group = makeGroup();
+    const source = makeSource(group.id, 'alpha');
+    addMatch(group.id, source, 1, 'Продам PlayStation 5 с двумя джойстиками');
+    addMatch(group.id, source, 2, 'Продам велосипед');
+
+    getDb().prepare('UPDATE matches SET is_read = 1').run();
+
+    const found = queryMatches({ searchGroupId: group.id, query: 'playstation' });
+    expect(found.items).toHaveLength(1);
+    expect(found.items[0]?.tg_message_id).toBe(1);
+  });
+
+  it('не падает на кавычках и спецсимволах в запросе', async () => {
+    const { queryMatches } = await import('../db/matchesQuery.js');
+    const group = makeGroup();
+    const source = makeSource(group.id, 'alpha');
+    addMatch(group.id, source, 1, 'ставка ЦБ');
+
+    expect(() => queryMatches({ query: '"ставка* (ЦБ)' })).not.toThrow();
+    expect(queryMatches({ query: '"ставка* (ЦБ)' }).items).toHaveLength(1);
+  });
+
+  it('дубли не засоряют ленту, но считаются в карточке оригинала', async () => {
+    const { queryMatches } = await import('../db/matchesQuery.js');
+    const group = makeGroup();
+    const first = makeSource(group.id, 'alpha');
+    const second = makeSource(group.id, 'beta');
+    addMatch(group.id, first, 1, 'одна новость на два канала');
+    addMatch(group.id, second, 1, 'одна новость на два канала');
+
+    const page = queryMatches({ searchGroupId: group.id });
+    expect(page.items).toHaveLength(1);
+    expect(page.items[0]?.duplicate_count).toBe(1);
+  });
+});

@@ -1,0 +1,66 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { getDb } from '../db/index.js';
+import { getSearchGroup, listKeywords } from '../db/repo.js';
+import { nowSec } from '../db/types.js';
+import { normalizeTerm } from '../matching/normalize.js';
+
+const createBody = z.object({
+  term: z.string().trim().min(1).max(100),
+  kind: z.enum(['include', 'require', 'exclude']),
+  /** null или отсутствие — общее слово для всей группы поиска. */
+  source_id: z.number().int().positive().nullable().optional(),
+});
+
+export async function keywordRoutes(app: FastifyInstance): Promise<void> {
+  app.get<{ Params: { id: string } }>('/api/search-groups/:id/keywords', async (request) =>
+    listKeywords(Number(request.params.id)),
+  );
+
+  app.post<{ Params: { id: string } }>('/api/search-groups/:id/keywords', async (request, reply) => {
+    const groupId = Number(request.params.id);
+    if (!getSearchGroup(groupId)) return reply.code(404).send({ error: 'Группа поиска не найдена' });
+
+    const body = createBody.parse(request.body);
+
+    // Термин, от которого после нормализации ничего не остаётся, не сработает никогда.
+    if (!normalizeTerm(body.term)) {
+      return reply.code(400).send({ error: 'Ключевое слово состоит только из знаков препинания' });
+    }
+
+    const sourceId = body.source_id ?? null;
+    if (sourceId !== null) {
+      // Источник теперь общий, поэтому проверяем не его владельца, а факт
+      // привязки именно к этой группе поиска.
+      const bound = getDb()
+        .prepare('SELECT id FROM group_sources WHERE search_group_id = ? AND source_id = ?')
+        .get(groupId, sourceId);
+      if (!bound) {
+        return reply.code(400).send({ error: 'Источник не привязан к этой группе поиска' });
+      }
+    }
+
+    const duplicate = getDb()
+      .prepare(
+        `SELECT id FROM keywords
+          WHERE search_group_id = ? AND kind = ? AND term = ?
+            AND source_id IS ?`,
+      )
+      .get(groupId, body.kind, body.term, sourceId);
+    if (duplicate) return reply.code(409).send({ error: 'Такое ключевое слово уже есть' });
+
+    const info = getDb()
+      .prepare(
+        'INSERT INTO keywords (search_group_id, source_id, term, kind, created_at) VALUES (?, ?, ?, ?, ?)',
+      )
+      .run(groupId, sourceId, body.term, body.kind, nowSec());
+
+    reply.code(201);
+    return getDb().prepare('SELECT * FROM keywords WHERE id = ?').get(Number(info.lastInsertRowid));
+  });
+
+  app.delete<{ Params: { keywordId: string } }>('/api/keywords/:keywordId', async (request, reply) => {
+    getDb().prepare('DELETE FROM keywords WHERE id = ?').run(Number(request.params.keywordId));
+    reply.code(204);
+  });
+}

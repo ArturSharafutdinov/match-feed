@@ -1,0 +1,215 @@
+/**
+ * Простые последовательные миграции: каждая применяется один раз,
+ * номер версии хранится в `user_version`.
+ */
+export const migrations: string[] = [
+  // 001 — базовые таблицы
+  `
+  CREATE TABLE search_groups (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    name                TEXT    NOT NULL,
+    enabled             INTEGER NOT NULL DEFAULT 1,
+    poll_interval_sec   INTEGER NOT NULL DEFAULT 120,
+    delivery_mode       TEXT    NOT NULL DEFAULT 'instant',
+    digest_interval_min INTEGER NOT NULL DEFAULT 60,
+    quiet_hours         TEXT,
+    dedup_window_hours  INTEGER NOT NULL DEFAULT 24,
+    retention_days      INTEGER NOT NULL DEFAULT 90,
+    created_at          INTEGER NOT NULL
+  );
+
+  CREATE TABLE sources (
+    id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+    search_group_id       INTEGER NOT NULL REFERENCES search_groups(id) ON DELETE CASCADE,
+    input                 TEXT    NOT NULL,
+    username              TEXT,
+    tg_peer_id            TEXT,
+    access_hash           TEXT,
+    title                 TEXT,
+    kind                  TEXT,
+    enabled               INTEGER NOT NULL DEFAULT 1,
+    status                TEXT    NOT NULL DEFAULT 'pending',
+    last_error            TEXT,
+    last_seen_msg_id      INTEGER NOT NULL DEFAULT 0,
+    last_checked_at       INTEGER,
+    next_check_at         INTEGER NOT NULL DEFAULT 0,
+    use_own_keywords_only INTEGER NOT NULL DEFAULT 0,
+    created_at            INTEGER NOT NULL
+  );
+  CREATE INDEX idx_sources_due ON sources(enabled, next_check_at);
+  CREATE INDEX idx_sources_group ON sources(search_group_id);
+
+  CREATE TABLE keywords (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    search_group_id INTEGER NOT NULL REFERENCES search_groups(id) ON DELETE CASCADE,
+    source_id       INTEGER REFERENCES sources(id) ON DELETE CASCADE,
+    term            TEXT    NOT NULL,
+    kind            TEXT    NOT NULL,
+    created_at      INTEGER NOT NULL
+  );
+  CREATE INDEX idx_keywords_scope ON keywords(search_group_id, source_id);
+
+  CREATE TABLE matches (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    search_group_id INTEGER NOT NULL REFERENCES search_groups(id) ON DELETE CASCADE,
+    source_id       INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+    tg_message_id   INTEGER NOT NULL,
+    text            TEXT    NOT NULL,
+    text_hash       TEXT    NOT NULL,
+    message_date    INTEGER NOT NULL,
+    link            TEXT    NOT NULL,
+    matched_terms   TEXT    NOT NULL DEFAULT '[]',
+    sender_title    TEXT,
+    has_media       INTEGER NOT NULL DEFAULT 0,
+    is_read         INTEGER NOT NULL DEFAULT 0,
+    notified_at     INTEGER,
+    dup_of_match_id INTEGER REFERENCES matches(id) ON DELETE CASCADE,
+    created_at      INTEGER NOT NULL,
+    UNIQUE (source_id, tg_message_id)
+  );
+  CREATE INDEX idx_matches_feed ON matches(search_group_id, is_read, created_at);
+  CREATE INDEX idx_matches_dedup ON matches(search_group_id, text_hash, created_at);
+  CREATE INDEX idx_matches_pending ON matches(search_group_id, notified_at);
+  CREATE INDEX idx_matches_dup_of ON matches(dup_of_match_id);
+
+  CREATE TABLE app_state (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+  `,
+
+  // 002 — полнотекстовый поиск по накопленному архиву
+  `
+  CREATE VIRTUAL TABLE matches_fts USING fts5(
+    text,
+    content = 'matches',
+    content_rowid = 'id',
+    tokenize = 'unicode61 remove_diacritics 2'
+  );
+
+  INSERT INTO matches_fts(rowid, text) SELECT id, text FROM matches;
+
+  CREATE TRIGGER matches_fts_insert AFTER INSERT ON matches BEGIN
+    INSERT INTO matches_fts(rowid, text) VALUES (new.id, new.text);
+  END;
+
+  CREATE TRIGGER matches_fts_delete AFTER DELETE ON matches BEGIN
+    INSERT INTO matches_fts(matches_fts, rowid, text) VALUES ('delete', old.id, old.text);
+  END;
+
+  CREATE TRIGGER matches_fts_update AFTER UPDATE OF text ON matches BEGIN
+    INSERT INTO matches_fts(matches_fts, rowid, text) VALUES ('delete', old.id, old.text);
+    INSERT INTO matches_fts(rowid, text) VALUES (new.id, new.text);
+  END;
+  `,
+  // 003 — источник становится общим для всех групп поиска
+  //
+  // Раньше источник принадлежал одной группе, и один и тот же канал в трёх группах
+  // означал бы три записи и три опроса Telegram. Теперь запись одна, а связь с
+  // группами поиска живёт в отдельной таблице: канал читается один раз за тик,
+  // а найденные сообщения прогоняются через правила каждой группы отдельно.
+  //
+  // Ссылки на `sources` и `matches` в новых таблицах указывают на итоговые имена,
+  // которые появятся после переименования, — SQLite разрешает внешние ключи лениво.
+  `
+  CREATE TABLE sources_v2 (
+    id               INTEGER PRIMARY KEY,
+    input            TEXT    NOT NULL,
+    username         TEXT,
+    tg_peer_id       TEXT,
+    access_hash      TEXT,
+    title            TEXT,
+    kind             TEXT,
+    status           TEXT    NOT NULL DEFAULT 'pending',
+    last_error       TEXT,
+    last_seen_msg_id INTEGER NOT NULL DEFAULT 0,
+    last_checked_at  INTEGER,
+    next_check_at    INTEGER NOT NULL DEFAULT 0,
+    created_at       INTEGER NOT NULL
+  );
+
+  INSERT INTO sources_v2
+    (id, input, username, tg_peer_id, access_hash, title, kind, status, last_error,
+     last_seen_msg_id, last_checked_at, next_check_at, created_at)
+  SELECT id, input, username, tg_peer_id, access_hash, title, kind, status, last_error,
+         last_seen_msg_id, last_checked_at, next_check_at, created_at
+    FROM sources;
+
+  CREATE TABLE group_sources (
+    id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+    search_group_id       INTEGER NOT NULL REFERENCES search_groups(id) ON DELETE CASCADE,
+    source_id             INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+    enabled               INTEGER NOT NULL DEFAULT 1,
+    use_own_keywords_only INTEGER NOT NULL DEFAULT 0,
+    backfill_pending      INTEGER NOT NULL DEFAULT 0,
+    created_at            INTEGER NOT NULL,
+    UNIQUE (search_group_id, source_id)
+  );
+
+  INSERT INTO group_sources
+    (search_group_id, source_id, enabled, use_own_keywords_only, backfill_pending, created_at)
+  SELECT search_group_id, id, enabled, use_own_keywords_only, 0, created_at FROM sources;
+
+  DROP TABLE sources;
+  ALTER TABLE sources_v2 RENAME TO sources;
+
+  CREATE INDEX idx_sources_due ON sources(next_check_at);
+  CREATE INDEX idx_group_sources_group ON group_sources(search_group_id);
+  CREATE INDEX idx_group_sources_source ON group_sources(source_id);
+
+  -- Одно и то же сообщение теперь может совпасть в нескольких группах поиска,
+  -- и каждая должна получить свою карточку — ключ уникальности расширяется.
+  DROP TRIGGER matches_fts_insert;
+  DROP TRIGGER matches_fts_delete;
+  DROP TRIGGER matches_fts_update;
+
+  CREATE TABLE matches_v2 (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    search_group_id INTEGER NOT NULL REFERENCES search_groups(id) ON DELETE CASCADE,
+    source_id       INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+    tg_message_id   INTEGER NOT NULL,
+    text            TEXT    NOT NULL,
+    text_hash       TEXT    NOT NULL,
+    message_date    INTEGER NOT NULL,
+    link            TEXT    NOT NULL,
+    matched_terms   TEXT    NOT NULL DEFAULT '[]',
+    sender_title    TEXT,
+    has_media       INTEGER NOT NULL DEFAULT 0,
+    is_read         INTEGER NOT NULL DEFAULT 0,
+    notified_at     INTEGER,
+    dup_of_match_id INTEGER REFERENCES matches(id) ON DELETE CASCADE,
+    created_at      INTEGER NOT NULL,
+    UNIQUE (search_group_id, source_id, tg_message_id)
+  );
+
+  INSERT INTO matches_v2
+    (id, search_group_id, source_id, tg_message_id, text, text_hash, message_date, link,
+     matched_terms, sender_title, has_media, is_read, notified_at, dup_of_match_id, created_at)
+  SELECT id, search_group_id, source_id, tg_message_id, text, text_hash, message_date, link,
+         matched_terms, sender_title, has_media, is_read, notified_at, dup_of_match_id, created_at
+    FROM matches;
+
+  DROP TABLE matches;
+  ALTER TABLE matches_v2 RENAME TO matches;
+
+  CREATE INDEX idx_matches_feed ON matches(search_group_id, is_read, created_at);
+  CREATE INDEX idx_matches_dedup ON matches(search_group_id, text_hash, created_at);
+  CREATE INDEX idx_matches_pending ON matches(search_group_id, notified_at);
+  CREATE INDEX idx_matches_dup_of ON matches(dup_of_match_id);
+
+  CREATE TRIGGER matches_fts_insert AFTER INSERT ON matches BEGIN
+    INSERT INTO matches_fts(rowid, text) VALUES (new.id, new.text);
+  END;
+
+  CREATE TRIGGER matches_fts_delete AFTER DELETE ON matches BEGIN
+    INSERT INTO matches_fts(matches_fts, rowid, text) VALUES ('delete', old.id, old.text);
+  END;
+
+  CREATE TRIGGER matches_fts_update AFTER UPDATE OF text ON matches BEGIN
+    INSERT INTO matches_fts(matches_fts, rowid, text) VALUES ('delete', old.id, old.text);
+    INSERT INTO matches_fts(rowid, text) VALUES (new.id, new.text);
+  END;
+
+  INSERT INTO matches_fts(matches_fts) VALUES ('rebuild');
+  `,
+];

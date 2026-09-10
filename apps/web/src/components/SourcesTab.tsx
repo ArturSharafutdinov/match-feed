@@ -1,0 +1,232 @@
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { api, type KnownSource, type Source, type TestHit } from '../api';
+import { timeAgo } from '../format';
+
+const STATUS_LABEL: Record<Source['status'], string> = {
+  pending: 'проверяется',
+  ok: 'работает',
+  needs_join: 'нужно вступить',
+  error: 'ошибка',
+};
+
+export function SourcesTab({ groupId }: { groupId: number }): JSX.Element {
+  const [input, setInput] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+
+  const { data: sources } = useQuery({
+    queryKey: ['sources', groupId],
+    queryFn: () => api.sources(groupId),
+  });
+
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ['sources'] });
+    void queryClient.invalidateQueries({ queryKey: ['all-sources'] });
+  };
+
+  const add = useMutation({
+    mutationFn: (value: string) => api.addSource(groupId, value),
+    onSuccess: () => {
+      setInput('');
+      setError(null);
+      refresh();
+    },
+    onError: (cause: Error) => setError(cause.message),
+  });
+
+  return (
+    <>
+      <form
+        className="row"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (input.trim()) add.mutate(input.trim());
+        }}
+      >
+        <input
+          placeholder="https://t.me/имя_группы или @имя"
+          value={input}
+          onChange={(event) => setInput(event.target.value)}
+          style={{ flex: 1, minWidth: 260 }}
+        />
+        <button className="primary" type="submit" disabled={add.isPending}>
+          {add.isPending ? 'Проверяю…' : 'Добавить'}
+        </button>
+      </form>
+      <p className="hint">
+        Только публичные группы и каналы. Приватные чаты и ссылки-приглашения читать нельзя.
+      </p>
+      {error && <p className="error">{error}</p>}
+
+      <ReusePicker groupId={groupId} linked={sources ?? []} onChange={refresh} />
+
+      <div style={{ marginTop: 20 }}>
+        {(sources ?? []).length === 0 && <p className="empty">Источников пока нет</p>}
+        {(sources ?? []).map((source) => (
+          <SourceRow key={source.binding_id} source={source} onChange={refresh} />
+        ))}
+      </div>
+    </>
+  );
+}
+
+/**
+ * Добавление источника, который уже заведён в другой группе поиска.
+ * Запись остаётся одна, поэтому Telegram опрашивается один раз независимо от
+ * того, в скольких группах источник используется.
+ */
+function ReusePicker({
+  groupId,
+  linked,
+  onChange,
+}: {
+  groupId: number;
+  linked: Source[];
+  onChange: () => void;
+}): JSX.Element | null {
+  const [open, setOpen] = useState(false);
+
+  const { data: known } = useQuery({
+    queryKey: ['all-sources'],
+    queryFn: api.allSources,
+    enabled: open,
+  });
+
+  const link = useMutation({
+    mutationFn: (sourceId: number) => api.linkSource(groupId, sourceId),
+    onSuccess: onChange,
+  });
+
+  const alreadyHere = new Set(linked.map((source) => source.source_id));
+  const available = (known ?? []).filter((source) => !alreadyHere.has(source.id));
+
+  if (!open) {
+    return (
+      <button className="ghost" style={{ paddingLeft: 0 }} onClick={() => setOpen(true)}>
+        Добавить источник из другой группы поиска
+      </button>
+    );
+  }
+
+  return (
+    <div className="card" style={{ marginTop: 12 }}>
+      <div className="row">
+        <strong style={{ flex: 1 }}>Источники из других групп поиска</strong>
+        <button className="ghost" onClick={() => setOpen(false)}>
+          Свернуть
+        </button>
+      </div>
+
+      {known && available.length === 0 && (
+        <p className="hint">Все известные источники уже добавлены в эту группу</p>
+      )}
+
+      {available.map((source: KnownSource) => (
+        <div className="row" key={source.id} style={{ marginTop: 8 }}>
+          <span style={{ flex: 1 }}>
+            {source.title ?? source.input}
+            {source.group_names && <span className="hint"> — уже в: {source.group_names}</span>}
+          </span>
+          <button onClick={() => link.mutate(source.id)} disabled={link.isPending}>
+            Добавить сюда
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function SourceRow({ source, onChange }: { source: Source; onChange: () => void }): JSX.Element {
+  const [hits, setHits] = useState<TestHit[] | null>(null);
+  const [testError, setTestError] = useState<string | null>(null);
+
+  const test = useMutation({
+    mutationFn: () => api.testSource(source.binding_id),
+    onSuccess: (result) => {
+      setHits(result.hits);
+      setTestError(null);
+    },
+    onError: (cause: Error) => {
+      setHits(null);
+      setTestError(cause.message);
+    },
+  });
+
+  const mutate = <T,>(fn: () => Promise<T>) => () => void fn().then(onChange);
+
+  return (
+    <div className="card">
+      <div className="row">
+        <strong>{source.title ?? source.input}</strong>
+        <span className={`status ${source.status}`}>{STATUS_LABEL[source.status]}</span>
+        {source.username && <span className="hint">@{source.username}</span>}
+        <span className="hint" style={{ marginLeft: 'auto' }}>
+          {source.last_checked_at ? `проверен ${timeAgo(source.last_checked_at)}` : 'ещё не проверялся'}
+        </span>
+      </div>
+
+      {source.last_error && <p className="error">{source.last_error}</p>}
+      {source.backfill_pending === 1 && (
+        <p className="hint">Свежая история будет просмотрена при ближайшей проверке</p>
+      )}
+
+      <div className="card-actions">
+        <button onClick={() => test.mutate()} disabled={test.isPending || source.status !== 'ok'}>
+          {test.isPending ? 'Проверяю…' : 'Тест по последним 50'}
+        </button>
+        <button onClick={mutate(() => api.checkNow(source.source_id))} disabled={source.status !== 'ok'}>
+          Проверить сейчас
+        </button>
+        {source.status !== 'ok' && (
+          <button onClick={mutate(() => api.resolveSource(source.source_id))}>Повторить</button>
+        )}
+        <label className="row" style={{ gap: 4 }}>
+          <input
+            type="checkbox"
+            checked={source.enabled === 1}
+            onChange={(event) =>
+              void api.updateBinding(source.binding_id, { enabled: event.target.checked }).then(onChange)
+            }
+          />
+          включён
+        </label>
+        <label className="row" style={{ gap: 4 }}>
+          <input
+            type="checkbox"
+            checked={source.use_own_keywords_only === 1}
+            onChange={(event) =>
+              void api
+                .updateBinding(source.binding_id, { use_own_keywords_only: event.target.checked })
+                .then(onChange)
+            }
+          />
+          только свои слова
+        </label>
+        <button className="ghost" onClick={mutate(() => api.unlinkSource(source.binding_id))}>
+          Убрать из группы
+        </button>
+      </div>
+
+      {testError && <p className="error">{testError}</p>}
+
+      {hits && (
+        <div style={{ marginTop: 10 }}>
+          <p className="hint">
+            {hits.length === 0
+              ? 'В последних 50 сообщениях ничего не нашлось — попробуйте другие ключевые слова'
+              : `Нашлось бы ${hits.length}:`}
+          </p>
+          {hits.slice(0, 5).map((hit) => (
+            <p key={hit.messageId} className="hint">
+              <a href={hit.link} target="_blank" rel="noreferrer">
+                {hit.text.slice(0, 120)}
+              </a>{' '}
+              — {hit.terms.join(', ')}
+            </p>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

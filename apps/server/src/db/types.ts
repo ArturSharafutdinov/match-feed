@@ -1,0 +1,94 @@
+export type DeliveryMode = 'instant' | 'digest' | 'silent';
+export type SourceStatus = 'pending' | 'ok' | 'needs_join' | 'error';
+export type SourceKind = 'channel' | 'supergroup';
+export type KeywordKind = 'include' | 'require' | 'exclude';
+
+export interface QuietHours {
+  /** Час начала тишины, 0–23. */
+  from: number;
+  /** Час окончания тишины, 0–23. Окно может пересекать полночь. */
+  to: number;
+}
+
+export interface SearchGroupRow {
+  id: number;
+  name: string;
+  enabled: number;
+  poll_interval_sec: number;
+  delivery_mode: DeliveryMode;
+  digest_interval_min: number;
+  quiet_hours: string | null;
+  dedup_window_hours: number;
+  retention_days: number;
+  created_at: number;
+}
+
+/**
+ * Источник — одна телеграм-группа или канал. Общий для всех групп поиска:
+ * канал, добавленный в три группы, читается один раз за тик, а найденное
+ * прогоняется через правила каждой группы отдельно.
+ */
+export interface SourceRow {
+  id: number;
+  input: string;
+  username: string | null;
+  tg_peer_id: string | null;
+  access_hash: string | null;
+  title: string | null;
+  kind: SourceKind | null;
+  status: SourceStatus;
+  last_error: string | null;
+  last_seen_msg_id: number;
+  last_checked_at: number | null;
+  next_check_at: number;
+  created_at: number;
+}
+
+/** Связь источника с группой поиска и настройки, специфичные для этой пары. */
+export interface GroupSourceRow {
+  id: number;
+  search_group_id: number;
+  source_id: number;
+  enabled: number;
+  use_own_keywords_only: number;
+  /** Источник только что привязан к группе — прогнать по нему свежую историю. */
+  backfill_pending: number;
+  created_at: number;
+}
+
+/** Источник вместе с настройками его связи с конкретной группой поиска. */
+export interface BoundSource extends SourceRow, Omit<GroupSourceRow, 'id' | 'created_at'> {
+  /** id связи, а не источника — нужен для отвязки. */
+  binding_id: number;
+}
+
+export interface KeywordRow {
+  id: number;
+  search_group_id: number;
+  source_id: number | null;
+  term: string;
+  kind: KeywordKind;
+  created_at: number;
+}
+
+export interface MatchRow {
+  id: number;
+  search_group_id: number;
+  source_id: number;
+  tg_message_id: number;
+  text: string;
+  text_hash: string;
+  message_date: number;
+  link: string;
+  matched_terms: string;
+  sender_title: string | null;
+  has_media: number;
+  is_read: number;
+  notified_at: number | null;
+  dup_of_match_id: number | null;
+  created_at: number;
+}
+
+export function nowSec(): number {
+  return Math.floor(Date.now() / 1000);
+}

@@ -1,0 +1,83 @@
+import { getDb } from '../db/index.js';
+import { nowSec, type MatchRow, type SearchGroupRow } from '../db/types.js';
+import { publish, publishMatch } from './feed.js';
+import { isQuietNow, parseQuietHours } from './quietHours.js';
+
+/**
+ * Решает, показывать ли уведомление по свежему совпадению.
+ *
+ * Карточка в ленте появляется всегда — это просто данные. Уведомление же
+ * зависит от режима группы поиска: `instant` показывает сразу, `digest`
+ * копит до следующей сводки, `silent` не уведомляет никогда.
+ */
+
+/** Порог, после которого группа поиска сама переезжает на дайджест. */
+export const THROTTLE_PER_HOUR = 50;
+
+export function dispatchMatch(group: SearchGroupRow, match: MatchRow): void {
+  const effective = applyThrottle(group);
+
+  if (effective.delivery_mode === 'silent') {
+    markNotified([match.id]);
+    publishMatch(match, false);
+    return;
+  }
+
+  if (effective.delivery_mode === 'digest') {
+    publishMatch(match, false);
+    return;
+  }
+
+  if (isQuietNow(parseQuietHours(effective.quiet_hours))) {
+    // Копим до конца тихих часов: сводка заберёт накопленное первым же тиком.
+    publishMatch(match, false);
+    return;
+  }
+
+  markNotified([match.id]);
+  publishMatch(match, true);
+}
+
+/**
+ * Предохранитель от слишком широких ключевых слов: если группа выдаёт больше
+ * THROTTLE_PER_HOUR совпадений в час, переводим её на дайджест и говорим об этом
+ * в интерфейсе. Иначе десяток новостных каналов превращает приложение в мусорку.
+ */
+function applyThrottle(group: SearchGroupRow): SearchGroupRow {
+  if (group.delivery_mode !== 'instant') return group;
+
+  const row = getDb()
+    .prepare(
+      `SELECT COUNT(*) AS n FROM matches
+        WHERE search_group_id = ? AND dup_of_match_id IS NULL AND created_at >= ?`,
+    )
+    .get(group.id, nowSec() - 3600) as { n: number };
+
+  if (row.n <= THROTTLE_PER_HOUR) return group;
+
+  getDb()
+    .prepare("UPDATE search_groups SET delivery_mode = 'digest' WHERE id = ?")
+    .run(group.id);
+  publish({ type: 'throttled', searchGroupId: group.id });
+
+  return { ...group, delivery_mode: 'digest' };
+}
+
+export function markNotified(matchIds: number[]): void {
+  if (matchIds.length === 0) return;
+  const placeholders = matchIds.map(() => '?').join(',');
+  getDb()
+    .prepare(`UPDATE matches SET notified_at = ? WHERE id IN (${placeholders})`)
+    .run(nowSec(), ...matchIds);
+}
+
+/** Совпадения, которые ещё никого не уведомили. */
+export function pendingMatches(searchGroupId: number): MatchRow[] {
+  return getDb()
+    .prepare(
+      `SELECT * FROM matches
+        WHERE search_group_id = ? AND notified_at IS NULL AND dup_of_match_id IS NULL
+        ORDER BY created_at`,
+    )
+    .all(searchGroupId) as MatchRow[];
+}

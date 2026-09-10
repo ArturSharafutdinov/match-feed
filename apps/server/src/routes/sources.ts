@@ -1,0 +1,177 @@
+import type { FastifyInstance, FastifyReply } from 'fastify';
+import { z } from 'zod';
+import { getDb } from '../db/index.js';
+import {
+  findSourceByUsername,
+  getBoundSource,
+  getSearchGroup,
+  getSource,
+  linkSource,
+  listAllSources,
+  listSources,
+  unlinkSource,
+} from '../db/repo.js';
+import { nowSec } from '../db/types.js';
+import { parseSourceInput, UnsupportedSourceError } from '../telegram/link.js';
+import { resolveSource } from '../telegram/resolve.js';
+import { testSource } from '../poller/processSource.js';
+import { publish } from '../notify/feed.js';
+import { FloodWaitPause } from '../telegram/queue.js';
+
+const createBody = z.object({
+  /** Ссылка на группу — новый источник или уже известный, определяется по адресу. */
+  input: z.string().trim().min(1).optional(),
+  /** Явный выбор существующего источника из другой группы поиска. */
+  source_id: z.number().int().positive().optional(),
+});
+
+const updateBody = z.object({
+  enabled: z.boolean().optional(),
+  use_own_keywords_only: z.boolean().optional(),
+});
+
+export async function sourceRoutes(app: FastifyInstance): Promise<void> {
+  app.get<{ Params: { id: string } }>('/api/search-groups/:id/sources', async (request) =>
+    listSources(Number(request.params.id)),
+  );
+
+  /** Все известные источники — чтобы добавить в группу уже заведённый. */
+  app.get('/api/sources', async () => listAllSources());
+
+  app.post<{ Params: { id: string } }>('/api/search-groups/:id/sources', async (request, reply) => {
+    const groupId = Number(request.params.id);
+    if (!getSearchGroup(groupId)) return reply.code(404).send({ error: 'Группа поиска не найдена' });
+
+    const body = createBody.parse(request.body);
+
+    if (body.source_id !== undefined) {
+      const existing = getSource(body.source_id);
+      if (!existing) return reply.code(404).send({ error: 'Источник не найден' });
+      return link(reply, groupId, existing.id);
+    }
+
+    if (!body.input) {
+      return reply.code(400).send({ error: 'Укажите ссылку или выберите существующий источник' });
+    }
+
+    // Проверяем формат до обращения к Telegram: приватную ссылку нет смысла резолвить.
+    let username: string;
+    try {
+      username = parseSourceInput(body.input).username;
+    } catch (error) {
+      if (error instanceof UnsupportedSourceError) {
+        return reply.code(400).send({ error: error.message });
+      }
+      throw error;
+    }
+
+    // Тот же канал уже заведён в другой группе — переиспользуем запись, а не
+    // создаём вторую: иначе Telegram опрашивался бы дважды за тик.
+    const known = findSourceByUsername(username);
+    if (known) return link(reply, groupId, known.id);
+
+    const info = getDb()
+      .prepare('INSERT INTO sources (input, username, created_at) VALUES (?, ?, ?)')
+      .run(body.input, username, nowSec());
+
+    const sourceId = Number(info.lastInsertRowid);
+    // Первое подключение само прогонит свежую историю, отдельный backfill не нужен.
+    const bindingId = linkSource(groupId, sourceId, { backfill: false });
+
+    const source = getSource(sourceId);
+    if (!source) return reply.code(500).send({ error: 'Не удалось создать источник' });
+
+    const outcome = await resolveSource(source);
+    publish({ type: 'source-status', sourceId, status: outcome.status });
+
+    reply.code(201);
+    return getBoundSource(bindingId);
+  });
+
+  app.post<{ Params: { id: string } }>('/api/sources/:id/resolve', async (request, reply) => {
+    const source = getSource(Number(request.params.id));
+    if (!source) return reply.code(404).send({ error: 'Источник не найден' });
+
+    const outcome = await resolveSource(source);
+    publish({ type: 'source-status', sourceId: source.id, status: outcome.status });
+    return getSource(source.id);
+  });
+
+  /** Настройки привязки, а не самого источника: они у каждой группы свои. */
+  app.patch<{ Params: { bindingId: string } }>('/api/bindings/:bindingId', async (request, reply) => {
+    const bindingId = Number(request.params.bindingId);
+    if (!getBoundSource(bindingId)) return reply.code(404).send({ error: 'Источник не найден' });
+
+    const body = updateBody.parse(request.body);
+    const fields: string[] = [];
+    const values: unknown[] = [];
+    for (const [key, value] of Object.entries(body)) {
+      if (value === undefined) continue;
+      fields.push(`${key} = ?`);
+      values.push(value ? 1 : 0);
+    }
+    if (fields.length > 0) {
+      getDb()
+        .prepare(`UPDATE group_sources SET ${fields.join(', ')} WHERE id = ?`)
+        .run(...values, bindingId);
+    }
+    return getBoundSource(bindingId);
+  });
+
+  /**
+   * Убирает источник из группы поиска. Из остальных групп он никуда не денется —
+   * удаляется только сама привязка, её совпадения и локальные слова.
+   */
+  app.delete<{ Params: { bindingId: string } }>('/api/bindings/:bindingId', async (request, reply) => {
+    unlinkSource(Number(request.params.bindingId));
+    reply.code(204);
+  });
+
+  app.post<{ Params: { bindingId: string } }>('/api/bindings/:bindingId/test', async (request, reply) => {
+    const binding = getBoundSource(Number(request.params.bindingId));
+    if (!binding) return reply.code(404).send({ error: 'Источник не найден' });
+    if (binding.status !== 'ok') {
+      return reply.code(409).send({ error: binding.last_error ?? 'Источник ещё не готов' });
+    }
+
+    const source = getSource(binding.source_id);
+    if (!source) return reply.code(404).send({ error: 'Источник не найден' });
+
+    try {
+      return { hits: await testSource(source, binding) };
+    } catch (error) {
+      if (error instanceof FloodWaitPause) {
+        return reply
+          .code(429)
+          .send({ error: `Telegram просит подождать ${Math.ceil(error.seconds / 60)} мин` });
+      }
+      return reply.code(502).send({ error: (error as Error).message });
+    }
+  });
+
+  /** Внеочередная проверка: не ждать расписания. */
+  app.post<{ Params: { id: string } }>('/api/sources/:id/check-now', async (request, reply) => {
+    const source = getSource(Number(request.params.id));
+    if (!source) return reply.code(404).send({ error: 'Источник не найден' });
+    getDb().prepare('UPDATE sources SET next_check_at = 0 WHERE id = ?').run(source.id);
+    reply.code(202);
+    return { queued: true };
+  });
+
+}
+
+/**
+ * Привязывает уже известный источник к группе поиска.
+ *
+ * Новой группе нужна свежая история: общий курсор источника давно ушёл вперёд,
+ * и без разовой догонки группа молчала бы до следующего поста.
+ */
+function link(reply: FastifyReply, groupId: number, sourceId: number) {
+  const already = getDb()
+    .prepare('SELECT id FROM group_sources WHERE search_group_id = ? AND source_id = ?')
+    .get(groupId, sourceId);
+
+  const bindingId = linkSource(groupId, sourceId, { backfill: true });
+  reply.code(already ? 200 : 201);
+  return getBoundSource(bindingId);
+}

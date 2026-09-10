@@ -1,0 +1,21 @@
+services:
+  server:
+    build:
+      context: .
+      dockerfile: apps/server/Dockerfile
+    restart: unless-stopped
+    ports:
+      - '3001:3001'
+    environment:
+      # Сессию получают локально через `pnpm login` и переносят сюда:
+      # это полный доступ к аккаунту, в образ её класть нельзя.
+      TG_API_ID: ${TG_API_ID}
+      TG_API_HASH: ${TG_API_HASH}
+      TG_SESSION: ${TG_SESSION}
+      TG_BOT_TOKEN: ${TG_BOT_TOKEN:-}
+      DB_PATH: /data/app.db
+    volumes:
+      - watcher-data:/data
+
+volumes:
+  watcher-data:

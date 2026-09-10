@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest';
+import Database from 'better-sqlite3';
+import { migrations } from './migrations.js';
+import { runMigrations } from './index.js';
+
+/**
+ * Схема собирается последовательным применением миграций, а номер версии — это
+ * их количество. Пустая позиция в массиве сдвигает нумерацию, и следующая
+ * добавленная миграция тихо не применяется. Один раз это уже случилось.
+ */
+describe('список миграций', () => {
+  it('не содержит пустых позиций', () => {
+    expect(migrations.filter((sql) => typeof sql === 'string' && sql.trim())).toHaveLength(
+      migrations.length,
+    );
+  });
+
+  it('применяется на пустой базе целиком', () => {
+    const db = applyAll();
+    expect(db.pragma('user_version', { simple: true })).toBe(migrations.length);
+
+    const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as {
+      name: string;
+    }[]).map((row) => row.name);
+
+    expect(tables).toEqual(
+      expect.arrayContaining(['search_groups', 'sources', 'group_sources', 'keywords', 'matches']),
+    );
+  });
+
+  it('оставляет источник без привязки к группе, а связь — в отдельной таблице', () => {
+    const db = applyAll();
+    const columns = (name: string) =>
+      (db.prepare(`PRAGMA table_info(${name})`).all() as { name: string }[]).map((c) => c.name);
+
+    expect(columns('sources')).not.toContain('search_group_id');
+    expect(columns('group_sources')).toEqual(
+      expect.arrayContaining(['search_group_id', 'source_id', 'enabled', 'use_own_keywords_only']),
+    );
+  });
+
+  it('разрешает одно сообщение в нескольких группах поиска, но не дважды в одной', () => {
+    const db = applyAll();
+    db.exec(`
+      INSERT INTO search_groups (id, name, created_at) VALUES (1, 'A', 0), (2, 'B', 0);
+      INSERT INTO sources (id, input, created_at) VALUES (1, 't.me/x', 0);
+    `);
+
+    const insert = (groupId: number) =>
+      db
+        .prepare(
+          `INSERT INTO matches (search_group_id, source_id, tg_message_id, text, text_hash,
+                                message_date, link, created_at)
+           VALUES (?, 1, 100, 'текст', 'h', 0, 'https://t.me/x/100', 0)`,
+        )
+        .run(groupId);
+
+    expect(() => insert(1)).not.toThrow();
+    expect(() => insert(2)).not.toThrow();
+    expect(() => insert(1)).toThrow(/UNIQUE/);
+  });
+
+  it('не теряет данные при переезде на общие источники', () => {
+    // Доводим базу до состояния «до переезда», наполняем старыми данными и
+    // догоняем последней миграцией — настоящим механизмом, а не его копией.
+    const db = new Database(':memory:');
+    db.pragma('foreign_keys = ON');
+    runMigrations(db, 2);
+
+    db.exec(`
+      INSERT INTO search_groups (id, name, created_at) VALUES (1, 'Gaming console', 0);
+      INSERT INTO sources (id, search_group_id, input, username, status, created_at)
+        VALUES (1, 1, 't.me/baraholka', 'baraholka', 'ok', 0);
+      INSERT INTO keywords (id, search_group_id, source_id, term, kind, created_at)
+        VALUES (1, 1, NULL, 'PS5', 'include', 0), (2, 1, 1, 'стилбук', 'include', 0);
+      INSERT INTO matches (search_group_id, source_id, tg_message_id, text, text_hash,
+                           message_date, link, created_at)
+        VALUES (1, 1, 5, 'продам PS5', 'h', 0, 'https://t.me/baraholka/5', 0);
+    `);
+
+    runMigrations(db);
+
+    expect(db.prepare('SELECT COUNT(*) AS n FROM keywords').get()).toEqual({ n: 2 });
+    expect(db.prepare('SELECT COUNT(*) AS n FROM matches').get()).toEqual({ n: 1 });
+    expect(db.prepare('SELECT username FROM sources WHERE id = 1').get()).toEqual({
+      username: 'baraholka',
+    });
+    expect(db.prepare('SELECT search_group_id, source_id FROM group_sources').all()).toEqual([
+      { search_group_id: 1, source_id: 1 },
+    ]);
+    // Полнотекстовый индекс пересобран и продолжает искать.
+    expect(
+      db.prepare("SELECT COUNT(*) AS n FROM matches_fts WHERE matches_fts MATCH 'ps5'").get(),
+    ).toEqual({ n: 1 });
+  });
+});
+
+function applyAll(): Database.Database {
+  const db = new Database(':memory:');
+  db.pragma('foreign_keys = ON');
+  runMigrations(db);
+  return db;
+}
