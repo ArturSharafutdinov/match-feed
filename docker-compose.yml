@@ -20,3 +20,28 @@ services:
       timeout: 5s
       start_period: 20s
       retries: 3
+
+  # Публикация наружу с автоматическим HTTPS. Локально не нужна, поэтому
+  # поднимается отдельным профилем:
+  #   docker compose --profile public up -d
+  caddy:
+    image: caddy:2-alpine
+    container_name: tg-watcher-caddy
+    profiles: ['public']
+    restart: unless-stopped
+    ports:
+      - '80:80'
+      - '443:443'
+    environment:
+      # Пустое значение допустимо: без профиля `public` этот сервис не поднимается.
+      DOMAIN: ${DOMAIN:-}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - tg-watcher
+
+volumes:
+  caddy-data:
+  caddy-config:

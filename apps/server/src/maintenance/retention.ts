@@ -1,5 +1,5 @@
 import { getDb } from '../db/index.js';
-import { listSearchGroups } from '../db/repo.js';
+import { listAllSearchGroups } from '../db/repo.js';
 import { nowSec } from '../db/types.js';
 
 /**
@@ -22,7 +22,7 @@ export function runRetention(): number {
   const db = getDb();
   let removed = 0;
 
-  for (const group of listSearchGroups()) {
+  for (const group of listAllSearchGroups()) {
     if (group.retention_days <= 0) continue;
     const cutoff = nowSec() - group.retention_days * 24 * 3600;
     // Дубли удалятся каскадом вместе с оригиналом.

@@ -1,4 +1,4 @@
-import { listSearchGroups } from '../db/repo.js';
+import { listAllSearchGroups } from '../db/repo.js';
 import { nowSec, type SearchGroupRow } from '../db/types.js';
 import { getState, setState } from '../db/index.js';
 import { markNotified, pendingMatches } from './dispatch.js';
@@ -35,7 +35,7 @@ export function stopDigestLoop(): void {
 }
 
 export function runDigestTick(): void {
-  for (const group of listSearchGroups()) {
+  for (const group of listAllSearchGroups()) {
     if (group.delivery_mode === 'silent') continue;
     if (isQuietNow(parseQuietHours(group.quiet_hours))) continue;
     if (!isDue(group)) continue;
@@ -50,7 +50,10 @@ export function runDigestTick(): void {
     const matchIds = pending.map((match) => match.id);
     markNotified(matchIds);
     setLastDigestAt(group.id);
-    publish({ type: 'digest', searchGroupId: group.id, count: matchIds.length, matchIds });
+    publish(
+      { type: 'digest', searchGroupId: group.id, count: matchIds.length, matchIds },
+      group.user_id,
+    );
   }
 }
 

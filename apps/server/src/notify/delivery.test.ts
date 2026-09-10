@@ -13,15 +13,16 @@ function reset(): void {
   db.exec(
     'DELETE FROM matches; DELETE FROM keywords; DELETE FROM group_sources; DELETE FROM sources; DELETE FROM search_groups; DELETE FROM app_state;',
   );
+  db.prepare('INSERT INTO users (id, created_at) VALUES (1, 0) ON CONFLICT (id) DO NOTHING').run();
 }
 
 function makeGroup(overrides: Partial<SearchGroupRow> = {}): SearchGroupRow {
   const db = getDb();
   const info = db
     .prepare(
-      `INSERT INTO search_groups (name, delivery_mode, digest_interval_min, quiet_hours,
+      `INSERT INTO search_groups (user_id, name, delivery_mode, digest_interval_min, quiet_hours,
                                   dedup_window_hours, created_at)
-       VALUES (?, ?, ?, ?, ?, ?)`,
+       VALUES (1, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       overrides.name ?? 'Тест',
@@ -71,7 +72,7 @@ function addMatch(groupId: number, sourceId: number, messageId: number, text: st
 
 function capture(): { events: FeedEvent[]; stop: () => void } {
   const events: FeedEvent[] = [];
-  const stop = subscribe((event) => events.push(event));
+  const stop = subscribe(({ event }) => events.push(event));
   return { events, stop: () => void stop() };
 }
 
@@ -244,7 +245,7 @@ describe('поиск по архиву', () => {
 
     getDb().prepare('UPDATE matches SET is_read = 1').run();
 
-    const found = queryMatches({ searchGroupId: group.id, query: 'playstation' });
+    const found = queryMatches({ userId: 1, searchGroupId: group.id, query: 'playstation' });
     expect(found.items).toHaveLength(1);
     expect(found.items[0]?.tg_message_id).toBe(1);
   });
@@ -255,8 +256,8 @@ describe('поиск по архиву', () => {
     const source = makeSource(group.id, 'alpha');
     addMatch(group.id, source, 1, 'ставка ЦБ');
 
-    expect(() => queryMatches({ query: '"ставка* (ЦБ)' })).not.toThrow();
-    expect(queryMatches({ query: '"ставка* (ЦБ)' }).items).toHaveLength(1);
+    expect(() => queryMatches({ userId: 1, query: '"ставка* (ЦБ)' })).not.toThrow();
+    expect(queryMatches({ userId: 1, query: '"ставка* (ЦБ)' }).items).toHaveLength(1);
   });
 
   it('дубли не засоряют ленту, но считаются в карточке оригинала', async () => {
@@ -267,7 +268,7 @@ describe('поиск по архиву', () => {
     addMatch(group.id, first, 1, 'одна новость на два канала');
     addMatch(group.id, second, 1, 'одна новость на два канала');
 
-    const page = queryMatches({ searchGroupId: group.id });
+    const page = queryMatches({ userId: 1, searchGroupId: group.id });
     expect(page.items).toHaveLength(1);
     expect(page.items[0]?.duplicate_count).toBe(1);
   });

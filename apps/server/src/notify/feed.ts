@@ -14,7 +14,17 @@ export type FeedEvent =
   | { type: 'flood-wait'; until: number | null }
   | { type: 'throttled'; searchGroupId: number };
 
-type Subscriber = (event: FeedEvent) => void;
+/**
+ * Кому адресовано событие. Подписка на ленту у каждого пользователя своя,
+ * поэтому события про чужие группы поиска до неё доходить не должны.
+ * `null` — общесистемное событие вроде паузы после FLOOD_WAIT.
+ */
+export interface AddressedEvent {
+  userId: number | null;
+  event: FeedEvent;
+}
+
+type Subscriber = (message: AddressedEvent) => void;
 
 const subscribers = new Set<Subscriber>();
 
@@ -23,16 +33,19 @@ export function subscribe(handler: Subscriber): () => void {
   return () => subscribers.delete(handler);
 }
 
-export function publish(event: FeedEvent): void {
+export function publish(event: FeedEvent, userId: number | null = null): void {
   for (const handler of subscribers) {
     try {
-      handler(event);
+      handler({ userId, event });
     } catch {
       // Один отвалившийся подписчик не должен ронять рассылку остальным.
     }
   }
 }
 
-export function publishMatch(match: MatchRow, notify: boolean): void {
-  publish({ type: 'new-match', searchGroupId: match.search_group_id, matchId: match.id, notify });
+export function publishMatch(match: MatchRow, notify: boolean, userId: number): void {
+  publish(
+    { type: 'new-match', searchGroupId: match.search_group_id, matchId: match.id, notify },
+    userId,
+  );
 }

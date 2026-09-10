@@ -1,7 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { getDb } from '../db/index.js';
-import { getSearchGroup, listKeywords } from '../db/repo.js';
+import { getOwnedSearchGroup, listKeywords } from '../db/repo.js';
+import { currentUser } from '../auth/plugin.js';
 import { nowSec } from '../db/types.js';
 import { normalizeTerm } from '../matching/normalize.js';
 
@@ -13,13 +14,19 @@ const createBody = z.object({
 });
 
 export async function keywordRoutes(app: FastifyInstance): Promise<void> {
-  app.get<{ Params: { id: string } }>('/api/search-groups/:id/keywords', async (request) =>
-    listKeywords(Number(request.params.id)),
-  );
+  app.get<{ Params: { id: string } }>('/api/search-groups/:id/keywords', async (request, reply) => {
+    const groupId = Number(request.params.id);
+    if (!getOwnedSearchGroup(groupId, currentUser(request).id)) {
+      return reply.code(404).send({ error: 'Группа поиска не найдена' });
+    }
+    return listKeywords(groupId);
+  });
 
   app.post<{ Params: { id: string } }>('/api/search-groups/:id/keywords', async (request, reply) => {
     const groupId = Number(request.params.id);
-    if (!getSearchGroup(groupId)) return reply.code(404).send({ error: 'Группа поиска не найдена' });
+    if (!getOwnedSearchGroup(groupId, currentUser(request).id)) {
+      return reply.code(404).send({ error: 'Группа поиска не найдена' });
+    }
 
     const body = createBody.parse(request.body);
 
@@ -60,7 +67,13 @@ export async function keywordRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.delete<{ Params: { keywordId: string } }>('/api/keywords/:keywordId', async (request, reply) => {
-    getDb().prepare('DELETE FROM keywords WHERE id = ?').run(Number(request.params.keywordId));
+    getDb()
+      .prepare(
+        `DELETE FROM keywords
+          WHERE id = ?
+            AND search_group_id IN (SELECT id FROM search_groups WHERE user_id = ?)`,
+      )
+      .run(Number(request.params.keywordId), currentUser(request).id);
     reply.code(204);
   });
 }

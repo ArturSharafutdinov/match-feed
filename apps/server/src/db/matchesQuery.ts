@@ -2,6 +2,8 @@ import { getDb } from './index.js';
 import type { MatchRow } from './types.js';
 
 export interface MatchFilter {
+  /** Обязателен: лента никогда не должна показывать чужие совпадения. */
+  userId: number;
   searchGroupId?: number;
   sourceId?: number;
   unreadOnly?: boolean;
@@ -31,8 +33,8 @@ export interface MatchPage {
 
 export function queryMatches(filter: MatchFilter): MatchPage {
   const limit = Math.min(filter.limit ?? DEFAULT_LIMIT, MAX_LIMIT);
-  const where: string[] = ['m.dup_of_match_id IS NULL'];
-  const params: unknown[] = [];
+  const where: string[] = ['m.dup_of_match_id IS NULL', 'g.user_id = ?'];
+  const params: unknown[] = [filter.userId];
 
   if (filter.searchGroupId !== undefined) {
     where.push('m.search_group_id = ?');
@@ -102,7 +104,7 @@ function ftsExpression(query: string | undefined): string | null {
   return terms.map((term) => `"${term}"`).join(' AND ');
 }
 
-export function duplicatesOf(matchId: number): MatchView[] {
+export function duplicatesOf(matchId: number, userId: number): MatchView[] {
   return getDb()
     .prepare(
       `SELECT m.*, s.title AS source_title, s.username AS source_username,
@@ -110,10 +112,10 @@ export function duplicatesOf(matchId: number): MatchView[] {
          FROM matches m
          JOIN sources s ON s.id = m.source_id
          JOIN search_groups g ON g.id = m.search_group_id
-        WHERE m.dup_of_match_id = ?
+        WHERE m.dup_of_match_id = ? AND g.user_id = ?
         ORDER BY m.created_at`,
     )
-    .all(matchId) as MatchView[];
+    .all(matchId, userId) as MatchView[];
 }
 
 export interface Stats {
@@ -121,15 +123,16 @@ export interface Stats {
   unreadTotal: number;
 }
 
-export function unreadStats(): Stats {
+export function unreadStats(userId: number): Stats {
   const rows = getDb()
     .prepare(
-      `SELECT search_group_id AS gid, COUNT(*) AS n
-         FROM matches
-        WHERE is_read = 0 AND dup_of_match_id IS NULL
-        GROUP BY search_group_id`,
+      `SELECT m.search_group_id AS gid, COUNT(*) AS n
+         FROM matches m
+         JOIN search_groups g ON g.id = m.search_group_id
+        WHERE m.is_read = 0 AND m.dup_of_match_id IS NULL AND g.user_id = ?
+        GROUP BY m.search_group_id`,
     )
-    .all() as { gid: number; n: number }[];
+    .all(userId) as { gid: number; n: number }[];
 
   const unreadByGroup: Record<number, number> = {};
   let unreadTotal = 0;
@@ -140,16 +143,24 @@ export function unreadStats(): Stats {
   return { unreadByGroup, unreadTotal };
 }
 
-export function markRead(matchId: number): void {
-  getDb().prepare('UPDATE matches SET is_read = 1 WHERE id = ?').run(matchId);
+const OWNED = `search_group_id IN (SELECT id FROM search_groups WHERE user_id = ?)`;
+
+export function markRead(matchId: number, userId: number): void {
+  getDb()
+    .prepare(`UPDATE matches SET is_read = 1 WHERE id = ? AND ${OWNED}`)
+    .run(matchId, userId);
 }
 
-export function markAllRead(searchGroupId?: number): number {
+export function markAllRead(userId: number, searchGroupId?: number): number {
+  const db = getDb();
   const result =
     searchGroupId === undefined
-      ? getDb().prepare('UPDATE matches SET is_read = 1 WHERE is_read = 0').run()
-      : getDb()
-          .prepare('UPDATE matches SET is_read = 1 WHERE is_read = 0 AND search_group_id = ?')
-          .run(searchGroupId);
+      ? db.prepare(`UPDATE matches SET is_read = 1 WHERE is_read = 0 AND ${OWNED}`).run(userId)
+      : db
+          .prepare(
+            `UPDATE matches SET is_read = 1
+              WHERE is_read = 0 AND search_group_id = ? AND ${OWNED}`,
+          )
+          .run(searchGroupId, userId);
   return result.changes;
 }

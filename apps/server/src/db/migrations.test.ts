@@ -28,6 +28,21 @@ describe('список миграций', () => {
     );
   });
 
+  it('привязывает группу поиска к владельцу', () => {
+    const db = applyAll();
+    const columns = (db.prepare('PRAGMA table_info(search_groups)').all() as { name: string }[]).map(
+      (c) => c.name,
+    );
+    expect(columns).toContain('user_id');
+
+    // Миграция создаёт запись-заглушку, чтобы уже настроенные группы поиска
+    // не осиротели: первый вошедший через бота займёт её.
+    expect(db.prepare('SELECT COUNT(*) AS n FROM users').get()).toEqual({ n: 1 });
+    expect(db.prepare('SELECT telegram_user_id AS t FROM users WHERE id = 1').get()).toEqual({
+      t: null,
+    });
+  });
+
   it('оставляет источник без привязки к группе, а связь — в отдельной таблице', () => {
     const db = applyAll();
     const columns = (name: string) =>
@@ -42,7 +57,7 @@ describe('список миграций', () => {
   it('разрешает одно сообщение в нескольких группах поиска, но не дважды в одной', () => {
     const db = applyAll();
     db.exec(`
-      INSERT INTO search_groups (id, name, created_at) VALUES (1, 'A', 0), (2, 'B', 0);
+      INSERT INTO search_groups (id, user_id, name, created_at) VALUES (1, 1, 'A', 0), (2, 1, 'B', 0);
       INSERT INTO sources (id, input, created_at) VALUES (1, 't.me/x', 0);
     `);
 

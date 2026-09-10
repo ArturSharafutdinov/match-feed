@@ -8,14 +8,54 @@ import {
   type SourceRow,
 } from './types.js';
 
-export function listSearchGroups(db: DB = getDb()): SearchGroupRow[] {
+/** Все группы поиска всех пользователей — только для поллера и обслуживания. */
+export function listAllSearchGroups(db: DB = getDb()): SearchGroupRow[] {
   return db.prepare('SELECT * FROM search_groups ORDER BY created_at').all() as SearchGroupRow[];
+}
+
+export function listSearchGroups(userId: number, db: DB = getDb()): SearchGroupRow[] {
+  return db
+    .prepare('SELECT * FROM search_groups WHERE user_id = ? ORDER BY created_at')
+    .all(userId) as SearchGroupRow[];
 }
 
 export function getSearchGroup(id: number, db: DB = getDb()): SearchGroupRow | undefined {
   return db.prepare('SELECT * FROM search_groups WHERE id = ?').get(id) as
     | SearchGroupRow
     | undefined;
+}
+
+/**
+ * Группа поиска, если она принадлежит этому пользователю.
+ *
+ * Единственная точка проверки владения в HTTP-слое: всё остальное (источники,
+ * слова, совпадения) висит на группе, поэтому проверять достаточно её.
+ */
+export function getOwnedSearchGroup(
+  id: number,
+  userId: number,
+  db: DB = getDb(),
+): SearchGroupRow | undefined {
+  return db
+    .prepare('SELECT * FROM search_groups WHERE id = ? AND user_id = ?')
+    .get(id, userId) as SearchGroupRow | undefined;
+}
+
+/** Связь источника с группой, если группа принадлежит этому пользователю. */
+export function getOwnedBinding(
+  bindingId: number,
+  userId: number,
+  db: DB = getDb(),
+): BoundSource | undefined {
+  return db
+    .prepare(
+      `SELECT ${BOUND_SOURCE_COLUMNS}
+         FROM group_sources gs
+         JOIN sources s ON s.id = gs.source_id
+         JOIN search_groups g ON g.id = gs.search_group_id
+        WHERE gs.id = ? AND g.user_id = ?`,
+    )
+    .get(bindingId, userId) as BoundSource | undefined;
 }
 
 const BOUND_SOURCE_COLUMNS = `
@@ -40,19 +80,41 @@ export function listSources(searchGroupId: number, db: DB = getDb()): BoundSourc
     .all(searchGroupId) as BoundSource[];
 }
 
-/** Все известные источники — для выбора уже добавленного в другую группу. */
-export function listAllSources(db: DB = getDb()): (SourceRow & { group_names: string })[] {
+/**
+ * Источники, которые пользователь уже добавлял хотя бы в одну свою группу.
+ *
+ * Запись источника общая для всех пользователей, но список намеренно
+ * ограничен своими: иначе он показывал бы, за чем следят другие.
+ */
+export function listUserSources(
+  userId: number,
+  db: DB = getDb(),
+): (SourceRow & { group_names: string })[] {
   return db
     .prepare(
       `SELECT s.*,
               COALESCE(GROUP_CONCAT(g.name, ', '), '') AS group_names
          FROM sources s
-         LEFT JOIN group_sources gs ON gs.source_id = s.id
-         LEFT JOIN search_groups g ON g.id = gs.search_group_id
+         JOIN group_sources gs ON gs.source_id = s.id
+         JOIN search_groups g ON g.id = gs.search_group_id
+        WHERE g.user_id = ?
         GROUP BY s.id
         ORDER BY s.created_at`,
     )
-    .all() as (SourceRow & { group_names: string })[];
+    .all(userId) as (SourceRow & { group_names: string })[];
+}
+
+/** Источник виден пользователю, только если он есть хотя бы в одной его группе. */
+export function userCanUseSource(userId: number, sourceId: number, db: DB = getDb()): boolean {
+  const row = db
+    .prepare(
+      `SELECT 1 AS ok FROM group_sources gs
+         JOIN search_groups g ON g.id = gs.search_group_id
+        WHERE gs.source_id = ? AND g.user_id = ?
+        LIMIT 1`,
+    )
+    .get(sourceId, userId);
+  return Boolean(row);
 }
 
 export function getSource(id: number, db: DB = getDb()): SourceRow | undefined {

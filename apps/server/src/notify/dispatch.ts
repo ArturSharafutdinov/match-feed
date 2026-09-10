@@ -15,27 +15,29 @@ import { isQuietNow, parseQuietHours } from './quietHours.js';
 export const THROTTLE_PER_HOUR = 50;
 
 export function dispatchMatch(group: SearchGroupRow, match: MatchRow): void {
+  const owner = group.user_id;
+
   const effective = applyThrottle(group);
 
   if (effective.delivery_mode === 'silent') {
     markNotified([match.id]);
-    publishMatch(match, false);
+    publishMatch(match, false, owner);
     return;
   }
 
   if (effective.delivery_mode === 'digest') {
-    publishMatch(match, false);
+    publishMatch(match, false, owner);
     return;
   }
 
   if (isQuietNow(parseQuietHours(effective.quiet_hours))) {
     // Копим до конца тихих часов: сводка заберёт накопленное первым же тиком.
-    publishMatch(match, false);
+    publishMatch(match, false, owner);
     return;
   }
 
   markNotified([match.id]);
-  publishMatch(match, true);
+  publishMatch(match, true, owner);
 }
 
 /**
@@ -58,7 +60,7 @@ function applyThrottle(group: SearchGroupRow): SearchGroupRow {
   getDb()
     .prepare("UPDATE search_groups SET delivery_mode = 'digest' WHERE id = ?")
     .run(group.id);
-  publish({ type: 'throttled', searchGroupId: group.id });
+  publish({ type: 'throttled', searchGroupId: group.id }, group.user_id);
 
   return { ...group, delivery_mode: 'digest' };
 }

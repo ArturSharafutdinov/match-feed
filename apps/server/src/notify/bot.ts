@@ -1,19 +1,19 @@
-import { Bot } from 'grammy';
+import { Bot, type Context } from 'grammy';
 import { getConfig } from '../config.js';
-import { getState, setState } from '../db/index.js';
 import { getMatch, getSearchGroup } from '../db/repo.js';
+import { chatIdForGroup, registerWithInvite, resolveUser, type Identity } from '../auth/users.js';
+import { claimLoginCode } from '../auth/session.js';
 import type { MatchRow } from '../db/types.js';
-import { subscribe, type FeedEvent } from './feed.js';
+import { subscribe, type AddressedEvent } from './feed.js';
 
 /**
- * Доставка уведомлений в личку телеграм-ботом.
+ * Телеграм-бот: вход в приложение и доставка уведомлений.
  *
- * Бот не читает чужие группы — этого он и не может; он только отправляет то,
- * что нашёл поллер. Подписывается на те же события, что и интерфейс, поэтому
- * логика режимов доставки живёт в одном месте и здесь не дублируется.
+ * Читать группы бот не может и не должен — этим занимается MTProto-клиент.
+ * Здесь только две вещи: подтверждение кода входа и отправка найденного
+ * владельцу соответствующей группы поиска.
  */
 
-const CHAT_ID_KEY = 'bot_chat_id';
 /** Telegram режет сообщения на 4096 символах; оставляем запас на разметку. */
 const MAX_MESSAGE = 3500;
 
@@ -27,35 +27,81 @@ export function startBot(): void {
   bot = new Bot(token);
 
   /**
-   * Бот закрепляется за первым, кто его запустил.
-   *
-   * Имена ботов перебираются, и без этой проверки посторонний, отправивший
-   * /start, не просто подписался бы на чужие объявления, а перехватил доставку:
-   * chat_id один, и он бы затёрся. Сменить владельца можно, очистив
-   * bot_chat_id — это делает /stop из его же чата.
+   * /start — вход в систему. Без аргумента отвечает подсказкой, с кодом
+   * приглашения создаёт аккаунт. Открытой регистрации нет намеренно: все
+   * пользователи делят один аккаунт-парсер и его лимиты.
    */
   bot.command('start', async (ctx) => {
-    if (!claimOwner(String(ctx.chat.id))) {
-      await ctx.reply('Этот бот уже привязан к другому пользователю.');
+    const identity = identityOf(ctx);
+    if (!identity) return;
+
+    const invite = ctx.match?.trim();
+    const existing = resolveUser(identity);
+
+    if (existing) {
+      await ctx.reply(
+        `С возвращением${existing.display_name ? `, ${existing.display_name}` : ''}. ` +
+          'Чтобы войти в приложение, отправьте /login и код с экрана.',
+      );
+      return;
+    }
+
+    if (!invite) {
+      await ctx.reply(
+        'Этот бот работает по приглашению. Попросите ссылку у владельца ' +
+          'приложения и откройте её — аккаунт создастся автоматически.',
+      );
+      return;
+    }
+
+    const created = registerWithInvite(invite, identity);
+    if (!created) {
+      await ctx.reply('Приглашение недействительно или уже использовано.');
       return;
     }
 
     await ctx.reply(
-      'Готово. Буду присылать сюда совпадения из ваших групп поиска.\n' +
-        'Режим доставки настраивается в приложении для каждой группы отдельно.',
+      'Аккаунт создан. Откройте приложение, нажмите «Войти» и отправьте сюда ' +
+        '/login с кодом, который увидите на экране.',
+    );
+  });
+
+  /** /login <код> — подтверждение входа, показанного в браузере. */
+  bot.command('login', async (ctx) => {
+    const identity = identityOf(ctx);
+    if (!identity) return;
+
+    const user = resolveUser(identity);
+    if (!user) {
+      await ctx.reply('Сначала нужно зарегистрироваться по ссылке-приглашению.');
+      return;
+    }
+
+    const code = ctx.match?.trim();
+    if (!code) {
+      await ctx.reply('Отправьте код с экрана: /login 123456');
+      return;
+    }
+
+    const ok = claimLoginCode(code, user.id);
+    await ctx.reply(
+      ok
+        ? 'Подтверждено. Возвращайтесь в браузер — вход выполнен.'
+        : 'Код не подошёл: он мог устареть или уже быть использован. Запросите новый.',
     );
   });
 
   bot.command('stop', async (ctx) => {
-    if (!isOwner(String(ctx.chat.id))) return;
-    setState(CHAT_ID_KEY, '');
-    await ctx.reply('Отключил уведомления. Отправьте /start, чтобы включить снова.');
+    await ctx.reply(
+      'Чтобы перестать получать уведомления, переведите группы поиска в режим ' +
+        '«тихо» в настройках приложения.',
+    );
   });
 
   // Ошибка внутри обработчика не должна ронять опрос обновлений.
   bot.catch((error) => console.error('[bot] ошибка обработчика:', error.message));
 
-  unsubscribe = subscribe((event) => void handleEvent(event));
+  unsubscribe = subscribe((message) => void handleEvent(message));
 
   // Поллер — основная работа приложения, и проблема с ботом не должна его
   // останавливать. Без этого неверный токен или второй запущенный экземпляр
@@ -69,18 +115,6 @@ export function startBot(): void {
   });
 }
 
-/** Закрепляет чат за ботом. Возвращает false, если он занят другим. */
-export function claimOwner(chatId: string): boolean {
-  const owner = getState(CHAT_ID_KEY);
-  if (owner && owner !== chatId) return false;
-  setState(CHAT_ID_KEY, chatId);
-  return true;
-}
-
-export function isOwner(chatId: string): boolean {
-  return getState(CHAT_ID_KEY) === chatId;
-}
-
 export async function stopBot(): Promise<void> {
   unsubscribe?.();
   unsubscribe = null;
@@ -89,18 +123,33 @@ export async function stopBot(): Promise<void> {
   bot = null;
 }
 
-async function handleEvent(event: FeedEvent): Promise<void> {
-  const chatId = getState(CHAT_ID_KEY);
-  if (!bot || !chatId) return;
+function identityOf(ctx: Context): Identity | null {
+  if (!ctx.from || !ctx.chat) return null;
+  const name = [ctx.from.first_name, ctx.from.last_name].filter(Boolean).join(' ');
+  return {
+    telegramUserId: String(ctx.from.id),
+    telegramChatId: String(ctx.chat.id),
+    displayName: name || ctx.from.username || null,
+  };
+}
+
+async function handleEvent({ event }: AddressedEvent): Promise<void> {
+  if (!bot) return;
 
   try {
     if (event.type === 'new-match' && event.notify) {
       const match = getMatch(event.matchId);
-      if (match) await send(chatId, formatMatch(match));
+      // Адресат определяется владельцем группы поиска, а не глобальной
+      // настройкой: у каждого пользователя свой чат.
+      const chatId = match ? chatIdForGroup(match.search_group_id) : null;
+      if (match && chatId) await send(chatId, formatMatch(match));
       return;
     }
 
     if (event.type === 'digest') {
+      const chatId = chatIdForGroup(event.searchGroupId);
+      if (!chatId) return;
+
       const matches = event.matchIds
         .map((id) => getMatch(id))
         .filter((match): match is MatchRow => match !== undefined);
@@ -121,13 +170,12 @@ async function send(chatId: string, text: string): Promise<void> {
 function formatMatch(match: MatchRow): string {
   const group = getSearchGroup(match.search_group_id);
   const terms = (JSON.parse(match.matched_terms) as string[]).join(', ');
-  const excerpt = trim(match.text, 600);
 
   return [
     group ? `🔔 ${group.name}` : '🔔 Новое совпадение',
     terms ? `Сработало: ${terms}` : null,
     '',
-    excerpt,
+    trim(match.text, 600),
     '',
     match.link,
   ]
@@ -138,9 +186,7 @@ function formatMatch(match: MatchRow): string {
 function formatDigest(searchGroupId: number, matches: MatchRow[]): string {
   const group = getSearchGroup(searchGroupId);
   const header = `📋 ${group?.name ?? 'Группа поиска'}: ${matches.length} новых`;
-
   const lines = matches.map((match, index) => `${index + 1}. ${trim(match.text, 160)}\n${match.link}`);
-
   return [header, '', ...lines].join('\n\n');
 }
 

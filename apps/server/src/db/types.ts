@@ -10,8 +10,29 @@ export interface QuietHours {
   to: number;
 }
 
+export interface UserRow {
+  id: number;
+  /** NULL у записи-заглушки, пока её не занял первый вошедший через бота. */
+  telegram_user_id: string | null;
+  telegram_chat_id: string | null;
+  display_name: string | null;
+  is_admin: number;
+  created_at: number;
+  last_seen_at: number | null;
+}
+
+export interface InviteRow {
+  code: string;
+  created_by: number | null;
+  used_by: number | null;
+  used_at: number | null;
+  expires_at: number;
+  created_at: number;
+}
+
 export interface SearchGroupRow {
   id: number;
+  user_id: number;
   name: string;
   enabled: number;
   poll_interval_sec: number;

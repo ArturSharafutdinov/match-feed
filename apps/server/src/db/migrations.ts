@@ -212,4 +212,86 @@ export const migrations: string[] = [
 
   INSERT INTO matches_fts(matches_fts) VALUES ('rebuild');
   `,
+
+  // 004 — многопользовательский режим
+  //
+  // Данные привязываются к владельцу через группу поиска: она принадлежит
+  // пользователю, а всё остальное (источники в ней, слова, совпадения) — уже
+  // через неё. Сама запись источника остаётся общей: её читает один аккаунт
+  // Telegram, и канал, интересный пятерым, опрашивается один раз.
+  //
+  // Существующие группы отдаются пользователю-заглушке без телеграм-аккаунта.
+  // Первый, кто войдёт через бота, займёт эту запись и станет администратором,
+  // так что уже настроенные группы поиска не потеряются.
+  `
+  CREATE TABLE users (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    telegram_user_id TEXT UNIQUE,
+    telegram_chat_id TEXT,
+    display_name     TEXT,
+    is_admin         INTEGER NOT NULL DEFAULT 0,
+    created_at       INTEGER NOT NULL,
+    last_seen_at     INTEGER
+  );
+
+  INSERT INTO users (id, telegram_user_id, telegram_chat_id, display_name, is_admin, created_at)
+  SELECT 1, NULL,
+         (SELECT NULLIF(value, '') FROM app_state WHERE key = 'bot_chat_id'),
+         'Владелец', 1, CAST(strftime('%s', 'now') AS INTEGER);
+
+  DELETE FROM app_state WHERE key = 'bot_chat_id';
+
+  -- Приглашение одноразовое: код обменивается на аккаунт при первом /start.
+  CREATE TABLE invites (
+    code       TEXT PRIMARY KEY,
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    used_by    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    used_at    INTEGER,
+    expires_at INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+
+  -- В базе лежит только хэш токена: утечка таблицы не даёт войти под чужим именем.
+  CREATE TABLE sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+  );
+  CREATE INDEX idx_sessions_user ON sessions(user_id);
+
+  -- Одноразовый код, который браузер показывает, а бот подтверждает.
+  CREATE TABLE login_codes (
+    code       TEXT PRIMARY KEY,
+    user_id    INTEGER REFERENCES users(id) ON DELETE CASCADE,
+    expires_at INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE search_groups_v2 (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id             INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name                TEXT    NOT NULL,
+    enabled             INTEGER NOT NULL DEFAULT 1,
+    poll_interval_sec   INTEGER NOT NULL DEFAULT 120,
+    delivery_mode       TEXT    NOT NULL DEFAULT 'instant',
+    digest_interval_min INTEGER NOT NULL DEFAULT 60,
+    quiet_hours         TEXT,
+    dedup_window_hours  INTEGER NOT NULL DEFAULT 24,
+    retention_days      INTEGER NOT NULL DEFAULT 90,
+    created_at          INTEGER NOT NULL
+  );
+
+  INSERT INTO search_groups_v2
+    (id, user_id, name, enabled, poll_interval_sec, delivery_mode, digest_interval_min,
+     quiet_hours, dedup_window_hours, retention_days, created_at)
+  SELECT id, 1, name, enabled, poll_interval_sec, delivery_mode, digest_interval_min,
+         quiet_hours, dedup_window_hours, retention_days, created_at
+    FROM search_groups;
+
+  DROP TABLE search_groups;
+  ALTER TABLE search_groups_v2 RENAME TO search_groups;
+
+  CREATE INDEX idx_search_groups_user ON search_groups(user_id);
+  `,
 ];

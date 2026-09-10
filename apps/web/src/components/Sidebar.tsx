@@ -3,7 +3,7 @@ import { NavLink } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
 
-export function Sidebar(): JSX.Element {
+export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
   const [name, setName] = useState('');
   const [adding, setAdding] = useState(false);
   const queryClient = useQueryClient();
@@ -43,6 +43,20 @@ export function Sidebar(): JSX.Element {
       ))}
 
       {(groups ?? []).length === 0 && <p className="hint" style={{ padding: '0 10px' }}>Пока ни одной</p>}
+
+      {isAdmin && (
+        <NavLink to="/access" className={({ isActive }) => (isActive ? 'nav-item active' : 'nav-item')}>
+          <span>Доступ</span>
+        </NavLink>
+      )}
+
+      <button
+        className="ghost"
+        style={{ textAlign: 'left', marginTop: 'auto' }}
+        onClick={() => void api.logout().then(() => window.location.reload())}
+      >
+        Выйти
+      </button>
 
       {adding ? (
         <form

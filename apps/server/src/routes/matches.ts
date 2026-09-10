@@ -8,6 +8,7 @@ import {
   unreadStats,
 } from '../db/matchesQuery.js';
 import { getMatch } from '../db/repo.js';
+import { currentUser } from '../auth/plugin.js';
 import { floodWaitUntil } from '../telegram/queue.js';
 import { hasSession } from '../telegram/client.js';
 
@@ -26,6 +27,7 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/matches', async (request) => {
     const query = listQuery.parse(request.query);
     return queryMatches({
+      userId: currentUser(request).id,
       searchGroupId: query.groupId,
       sourceId: query.sourceId,
       unreadOnly: query.unread === '1',
@@ -40,21 +42,21 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Params: { id: string } }>('/api/matches/:id/duplicates', async (request, reply) => {
     const id = Number(request.params.id);
     if (!getMatch(id)) return reply.code(404).send({ error: 'Совпадение не найдено' });
-    return duplicatesOf(id);
+    return duplicatesOf(id, currentUser(request).id);
   });
 
   app.post<{ Params: { id: string } }>('/api/matches/:id/read', async (request, reply) => {
-    markRead(Number(request.params.id));
+    markRead(Number(request.params.id), currentUser(request).id);
     reply.code(204);
   });
 
   app.post<{ Querystring: { groupId?: string } }>('/api/matches/read-all', async (request) => {
     const groupId = request.query.groupId ? Number(request.query.groupId) : undefined;
-    return { updated: markAllRead(groupId) };
+    return { updated: markAllRead(currentUser(request).id, groupId) };
   });
 
-  app.get('/api/stats', async () => ({
-    ...unreadStats(),
+  app.get('/api/stats', async (request) => ({
+    ...unreadStats(currentUser(request).id),
     floodWaitUntil: floodWaitUntil(),
     hasSession: hasSession(),
   }));

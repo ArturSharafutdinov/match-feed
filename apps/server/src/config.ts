@@ -36,6 +36,10 @@ const schema = z.object({
   TG_BOT_TOKEN: z.string().default(''),
   PORT: z.coerce.number().int().positive().default(3001),
   HOST: z.string().default('127.0.0.1'),
+  /** Внешний адрес приложения: от протокола зависит флаг Secure у куки. */
+  APP_URL: z.string().default('http://localhost:3001'),
+  /** Имя бота без @ — из него собираются ссылки-приглашения. */
+  TG_BOT_USERNAME: z.string().default(''),
   DB_PATH: z.string().default('./data/app.db'),
 });
 

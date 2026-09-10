@@ -1,0 +1,132 @@
+import { randomBytes } from 'node:crypto';
+import { getDb } from '../db/index.js';
+import { nowSec, type InviteRow, type UserRow } from '../db/types.js';
+
+/** Приглашение действует неделю — этого хватает, чтобы передать ссылку. */
+export const INVITE_TTL_SEC = 7 * 24 * 3600;
+
+export function getUser(id: number): UserRow | undefined {
+  return getDb().prepare('SELECT * FROM users WHERE id = ?').get(id) as UserRow | undefined;
+}
+
+export function findByTelegramId(telegramUserId: string): UserRow | undefined {
+  return getDb()
+    .prepare('SELECT * FROM users WHERE telegram_user_id = ?')
+    .get(telegramUserId) as UserRow | undefined;
+}
+
+export function listUsers(): UserRow[] {
+  return getDb().prepare('SELECT * FROM users ORDER BY created_at').all() as UserRow[];
+}
+
+/**
+ * Запись-заглушка, созданная миграцией: ей принадлежат группы поиска, которые
+ * существовали до появления пользователей. Первый вошедший занимает её, чтобы
+ * уже настроенное не осиротело.
+ */
+function unclaimedOwner(): UserRow | undefined {
+  return getDb()
+    .prepare('SELECT * FROM users WHERE telegram_user_id IS NULL ORDER BY id LIMIT 1')
+    .get() as UserRow | undefined;
+}
+
+export interface Identity {
+  telegramUserId: string;
+  telegramChatId: string;
+  displayName: string | null;
+}
+
+/**
+ * Находит пользователя по телеграм-аккаунту.
+ *
+ * Первый обратившийся занимает запись владельца и получает права администратора.
+ * Остальным нужен код приглашения — открытой регистрации нет намеренно: все
+ * пользователи делят один аккаунт-парсер и его лимиты.
+ */
+export function resolveUser(identity: Identity): UserRow | null {
+  const existing = findByTelegramId(identity.telegramUserId);
+  if (existing) {
+    touch(existing.id, identity);
+    return existing;
+  }
+
+  const owner = unclaimedOwner();
+  if (!owner) return null;
+
+  getDb()
+    .prepare(
+      `UPDATE users
+          SET telegram_user_id = ?, telegram_chat_id = ?, display_name = ?, is_admin = 1
+        WHERE id = ?`,
+    )
+    .run(identity.telegramUserId, identity.telegramChatId, identity.displayName, owner.id);
+
+  return getUser(owner.id) ?? null;
+}
+
+/** Регистрация по одноразовому приглашению. */
+export function registerWithInvite(code: string, identity: Identity): UserRow | null {
+  const db = getDb();
+  const invite = db
+    .prepare('SELECT * FROM invites WHERE code = ? AND used_by IS NULL AND expires_at > ?')
+    .get(code.trim(), nowSec()) as InviteRow | undefined;
+  if (!invite) return null;
+
+  const create = db.transaction(() => {
+    const info = db
+      .prepare(
+        `INSERT INTO users (telegram_user_id, telegram_chat_id, display_name, created_at)
+         VALUES (?, ?, ?, ?)`,
+      )
+      .run(identity.telegramUserId, identity.telegramChatId, identity.displayName, nowSec());
+
+    const userId = Number(info.lastInsertRowid);
+    db.prepare('UPDATE invites SET used_by = ?, used_at = ? WHERE code = ?').run(
+      userId,
+      nowSec(),
+      invite.code,
+    );
+    return userId;
+  });
+
+  return getUser(create()) ?? null;
+}
+
+export function createInvite(createdBy: number): InviteRow {
+  const db = getDb();
+  const code = randomBytes(9).toString('base64url');
+  db.prepare(
+    'INSERT INTO invites (code, created_by, expires_at, created_at) VALUES (?, ?, ?, ?)',
+  ).run(code, createdBy, nowSec() + INVITE_TTL_SEC, nowSec());
+  return db.prepare('SELECT * FROM invites WHERE code = ?').get(code) as InviteRow;
+}
+
+export function listInvites(): InviteRow[] {
+  return getDb()
+    .prepare('SELECT * FROM invites ORDER BY created_at DESC LIMIT 50')
+    .all() as InviteRow[];
+}
+
+export function revokeInvite(code: string): void {
+  getDb().prepare('DELETE FROM invites WHERE code = ? AND used_by IS NULL').run(code);
+}
+
+/** Чат для доставки уведомлений владельцу группы поиска. */
+export function chatIdForGroup(searchGroupId: number): string | null {
+  const row = getDb()
+    .prepare(
+      `SELECT u.telegram_chat_id AS chat FROM search_groups g
+         JOIN users u ON u.id = g.user_id
+        WHERE g.id = ?`,
+    )
+    .get(searchGroupId) as { chat: string | null } | undefined;
+  return row?.chat ?? null;
+}
+
+function touch(userId: number, identity: Identity): void {
+  getDb()
+    .prepare(
+      'UPDATE users SET telegram_chat_id = ?, display_name = ?, last_seen_at = ? WHERE id = ?',
+    )
+    .run(identity.telegramChatId, identity.displayName, nowSec(), userId);
+}

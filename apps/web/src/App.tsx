@@ -1,14 +1,35 @@
 import { useCallback, useState } from 'react';
 import { Route, Routes } from 'react-router-dom';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Sidebar } from './components/Sidebar';
 import { Banners } from './components/Banners';
 import { MatchFeed } from './components/MatchFeed';
 import { GroupPage } from './GroupPage';
+import { InvitesPage } from './components/InvitesPage';
+import { LoginPage } from './LoginPage';
 import { useEvents, type FeedEvent } from './useEvents';
-import type { SearchGroup } from './api';
+import { api, UnauthorizedError, type SearchGroup } from './api';
 
 export function App(): JSX.Element {
+  const queryClient = useQueryClient();
+
+  const { data: me, isLoading } = useQuery({
+    queryKey: ['me'],
+    queryFn: api.me,
+    // Отсутствие сессии — обычное состояние, а не сбой: повторять запрос незачем.
+    retry: (_count, error) => !(error instanceof UnauthorizedError),
+  });
+
+  if (isLoading) return <p className="empty">Загрузка…</p>;
+
+  if (!me) {
+    return <LoginPage onLoggedIn={() => void queryClient.invalidateQueries()} />;
+  }
+
+  return <Workspace isAdmin={me.isAdmin} />;
+}
+
+function Workspace({ isAdmin }: { isAdmin: boolean }): JSX.Element {
   const [throttled, setThrottled] = useState<string[]>([]);
   const queryClient = useQueryClient();
 
@@ -26,13 +47,14 @@ export function App(): JSX.Element {
 
   return (
     <div className="layout">
-      <Sidebar />
+      <Sidebar isAdmin={isAdmin} />
       <main className="main">
         <Banners throttled={throttled} />
         <Routes>
           <Route path="/" element={<MatchFeed title="Все новые" />} />
           <Route path="/groups/:id" element={<GroupPage />} />
           <Route path="/groups/:id/:tab" element={<GroupPage />} />
+          <Route path="/access" element={<InvitesPage />} />
         </Routes>
       </main>
     </div>

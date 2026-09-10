@@ -89,12 +89,37 @@ export interface TestHit {
 }
 
 export class ApiError extends Error {}
+export class UnauthorizedError extends ApiError {}
+
+export interface Me {
+  id: number;
+  name: string | null;
+  isAdmin: boolean;
+  telegramLinked: boolean;
+}
+
+export interface LoginCode {
+  code: string;
+  expiresAt: number;
+  botUsername: string | null;
+}
+
+export interface Invite {
+  code: string;
+  expires_at: number;
+  used_by: number | null;
+  link: string | null;
+}
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
     ...init,
+    // Сессия живёт в куке, её нужно слать вместе с запросом.
+    credentials: 'include',
     headers: init?.body ? { 'Content-Type': 'application/json' } : undefined,
   });
+
+  if (response.status === 401) throw new UnauthorizedError('Требуется вход');
 
   if (!response.ok) {
     // Сервер отвечает понятным текстом ошибки — показываем его как есть.
@@ -109,6 +134,16 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 const json = (body: unknown): RequestInit => ({ body: JSON.stringify(body) });
 
 export const api = {
+  me: () => request<Me>('/api/auth/me'),
+  requestLoginCode: () => request<LoginCode>('/api/auth/login-code', { method: 'POST' }),
+  pollLogin: (code: string) =>
+    request<{ status: 'pending' | 'ok'; user?: Me }>(`/api/auth/poll?code=${code}`),
+  logout: () => request<void>('/api/auth/logout', { method: 'POST' }),
+
+  invites: () => request<{ invites: Invite[]; users: Me[] }>('/api/invites'),
+  createInvite: () => request<Invite>('/api/invites', { method: 'POST' }),
+  revokeInvite: (code: string) => request<void>(`/api/invites/${code}`, { method: 'DELETE' }),
+
   groups: () => request<SearchGroup[]>('/api/search-groups'),
   createGroup: (name: string) =>
     request<SearchGroup>('/api/search-groups', { method: 'POST', ...json({ name }) }),

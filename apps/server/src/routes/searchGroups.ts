@@ -1,7 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { getDb } from '../db/index.js';
-import { getSearchGroup, listSearchGroups } from '../db/repo.js';
+import { getOwnedSearchGroup, getSearchGroup, listSearchGroups } from '../db/repo.js';
+import { currentUser } from '../auth/plugin.js';
 import { nowSec } from '../db/types.js';
 import { unreadStats } from '../db/matchesQuery.js';
 
@@ -23,9 +24,10 @@ const updateBody = z.object({
 });
 
 export async function searchGroupRoutes(app: FastifyInstance): Promise<void> {
-  app.get('/api/search-groups', async () => {
-    const stats = unreadStats();
-    return listSearchGroups().map((group) => ({
+  app.get('/api/search-groups', async (request) => {
+    const user = currentUser(request);
+    const stats = unreadStats(user.id);
+    return listSearchGroups(user.id).map((group) => ({
       ...group,
       unread: stats.unreadByGroup[group.id] ?? 0,
     }));
@@ -34,15 +36,17 @@ export async function searchGroupRoutes(app: FastifyInstance): Promise<void> {
   app.post('/api/search-groups', async (request, reply) => {
     const body = createBody.parse(request.body);
     const info = getDb()
-      .prepare('INSERT INTO search_groups (name, created_at) VALUES (?, ?)')
-      .run(body.name, nowSec());
+      .prepare('INSERT INTO search_groups (user_id, name, created_at) VALUES (?, ?, ?)')
+      .run(currentUser(request).id, body.name, nowSec());
     reply.code(201);
     return getSearchGroup(Number(info.lastInsertRowid));
   });
 
   app.patch<{ Params: { id: string } }>('/api/search-groups/:id', async (request, reply) => {
     const id = Number(request.params.id);
-    if (!getSearchGroup(id)) return reply.code(404).send({ error: 'Группа поиска не найдена' });
+    if (!getOwnedSearchGroup(id, currentUser(request).id)) {
+      return reply.code(404).send({ error: 'Группа поиска не найдена' });
+    }
 
     const body = updateBody.parse(request.body);
     const fields: string[] = [];
@@ -65,7 +69,9 @@ export async function searchGroupRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.delete<{ Params: { id: string } }>('/api/search-groups/:id', async (request, reply) => {
-    getDb().prepare('DELETE FROM search_groups WHERE id = ?').run(Number(request.params.id));
+    getDb()
+      .prepare('DELETE FROM search_groups WHERE id = ? AND user_id = ?')
+      .run(Number(request.params.id), currentUser(request).id);
     reply.code(204);
   });
 }
