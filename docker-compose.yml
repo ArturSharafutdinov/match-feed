@@ -10,6 +10,13 @@ services:
     env_file: .env
     environment:
       DB_PATH: /data/app.db
+      # Приложению хватает ~80 МБ. Потолок кучи не даёт V8 разрастаться просто
+      # потому, что память есть: он собирает мусор раньше, а не по факту нехватки.
+      NODE_OPTIONS: --max-old-space-size=192
+
+    # Жёсткий предел на случай утечки: лучше перезапуск, чем съеденная машина.
+    mem_limit: 320m
+    memswap_limit: 320m
     volumes:
       # Каталог с базой, а не безымянный том: данные остаются видимыми на диске
       # и переживают пересборку образа.
@@ -35,6 +42,7 @@ services:
     environment:
       # Пустое значение допустимо: без профиля `public` этот сервис не поднимается.
       DOMAIN: ${DOMAIN:-}
+    mem_limit: 128m
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data

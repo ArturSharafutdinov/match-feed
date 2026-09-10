@@ -73,6 +73,23 @@ function applyMigrations(target: DB, current: number, upTo: number): void {
   }
 }
 
+/**
+ * Закрывает базу, дожидаясь завершения незакрытых запросов.
+ *
+ * Без явного закрытия better-sqlite3 разрушает свои Statement уже после того,
+ * как окружение Node уничтожено, и процесс падает на утверждении в нативном
+ * коде. Заодно WAL переносится в основной файл.
+ */
+export function closeDb(): void {
+  if (!db) return;
+  try {
+    db.pragma('wal_checkpoint(TRUNCATE)');
+    db.close();
+  } finally {
+    db = null;
+  }
+}
+
 export function getState(key: string): string | null {
   const row = getDb().prepare('SELECT value FROM app_state WHERE key = ?').get(key) as
     | { value: string }
