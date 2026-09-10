@@ -26,8 +26,20 @@ export function startBot(): void {
 
   bot = new Bot(token);
 
+  /**
+   * Бот закрепляется за первым, кто его запустил.
+   *
+   * Имена ботов перебираются, и без этой проверки посторонний, отправивший
+   * /start, не просто подписался бы на чужие объявления, а перехватил доставку:
+   * chat_id один, и он бы затёрся. Сменить владельца можно, очистив
+   * bot_chat_id — это делает /stop из его же чата.
+   */
   bot.command('start', async (ctx) => {
-    setState(CHAT_ID_KEY, String(ctx.chat.id));
+    if (!claimOwner(String(ctx.chat.id))) {
+      await ctx.reply('Этот бот уже привязан к другому пользователю.');
+      return;
+    }
+
     await ctx.reply(
       'Готово. Буду присылать сюда совпадения из ваших групп поиска.\n' +
         'Режим доставки настраивается в приложении для каждой группы отдельно.',
@@ -35,13 +47,38 @@ export function startBot(): void {
   });
 
   bot.command('stop', async (ctx) => {
+    if (!isOwner(String(ctx.chat.id))) return;
     setState(CHAT_ID_KEY, '');
     await ctx.reply('Отключил уведомления. Отправьте /start, чтобы включить снова.');
   });
 
+  // Ошибка внутри обработчика не должна ронять опрос обновлений.
+  bot.catch((error) => console.error('[bot] ошибка обработчика:', error.message));
+
   unsubscribe = subscribe((event) => void handleEvent(event));
 
-  void bot.start({ onStart: () => console.log('[bot] запущен') });
+  // Поллер — основная работа приложения, и проблема с ботом не должна его
+  // останавливать. Без этого неверный токен или второй запущенный экземпляр
+  // (Telegram отвечает 409) уронили бы весь процесс.
+  void bot.start({ onStart: () => console.log('[bot] запущен') }).catch((error: Error) => {
+    console.error(`[bot] не удалось запустить: ${error.message}`);
+    console.error('[bot] уведомления в телеграм отключены, поиск продолжает работать');
+    unsubscribe?.();
+    unsubscribe = null;
+    bot = null;
+  });
+}
+
+/** Закрепляет чат за ботом. Возвращает false, если он занят другим. */
+export function claimOwner(chatId: string): boolean {
+  const owner = getState(CHAT_ID_KEY);
+  if (owner && owner !== chatId) return false;
+  setState(CHAT_ID_KEY, chatId);
+  return true;
+}
+
+export function isOwner(chatId: string): boolean {
+  return getState(CHAT_ID_KEY) === chatId;
 }
 
 export async function stopBot(): Promise<void> {
