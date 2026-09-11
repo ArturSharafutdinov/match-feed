@@ -5,6 +5,7 @@ import { disconnectClient, hasSession } from './telegram/client.js';
 import { startScheduler, stopScheduler } from './poller/scheduler.js';
 import { startDigestLoop, stopDigestLoop } from './notify/digest.js';
 import { startRetentionLoop } from './maintenance/retention.js';
+import { closeEventStreams } from './routes/events.js';
 import { startBot, stopBot } from './notify/bot.js';
 
 async function main(): Promise<void> {
@@ -38,6 +39,16 @@ async function main(): Promise<void> {
  * закрываем её. Иначе better-sqlite3 разрушает свои объекты после уничтожения
  * окружения Node и роняет процесс с утверждением в нативном коде.
  */
+/** Столько ждём закрытия соединений, прежде чем завершиться принудительно. */
+const SHUTDOWN_TIMEOUT_MS = 5000;
+
+function withTimeout(work: Promise<unknown>, ms: number): Promise<unknown> {
+  return Promise.race([
+    work,
+    new Promise((resolve) => setTimeout(resolve, ms).unref()),
+  ]);
+}
+
 function installShutdown(app: Awaited<ReturnType<typeof buildApp>>): void {
   let stopping = false;
 
@@ -48,11 +59,17 @@ function installShutdown(app: Awaited<ReturnType<typeof buildApp>>): void {
 
     stopScheduler();
     stopDigestLoop();
+    // Открытые SSE-соединения не закончатся сами, а app.close() их дожидается.
+    closeEventStreams();
 
     try {
-      await stopBot();
-      await app.close();
-      await disconnectClient();
+      // Долгий опрос у бота и соединение с Telegram могут закрываться десятки
+      // секунд. Ждать их дольше отведённого нет смысла: база к этому моменту
+      // уже никем не используется, а Docker всё равно прибьёт процесс.
+      await withTimeout(
+        Promise.all([stopBot(), app.close(), disconnectClient()]),
+        SHUTDOWN_TIMEOUT_MS,
+      );
     } catch (error) {
       console.error('[app] ошибка при остановке:', (error as Error).message);
     } finally {

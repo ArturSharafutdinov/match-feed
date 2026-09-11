@@ -6,6 +6,20 @@ import { currentUser } from '../auth/plugin.js';
  * Живая лента для фронта. Держим соединение открытым и шлём события;
  * данные фронт всё равно перезапрашивает через REST, событие — лишь сигнал.
  */
+/**
+ * Открытые SSE-соединения.
+ *
+ * Они держатся сколь угодно долго, поэтому при остановке приложения их нужно
+ * закрыть явно: иначе `app.close()` ждёт их вечно, и Docker в итоге убивает
+ * процесс принудительно.
+ */
+const openStreams = new Set<() => void>();
+
+export function closeEventStreams(): void {
+  for (const close of openStreams) close();
+  openStreams.clear();
+}
+
 export async function eventRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/events', (request, reply) => {
     const user = currentUser(request);
@@ -29,9 +43,18 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
     // Комментарий-пинг не даёт прокси и браузеру закрыть соединение по таймауту.
     const heartbeat = setInterval(() => reply.raw.write(': ping\n\n'), 25_000);
 
-    request.raw.on('close', () => {
+    const cleanup = () => {
       clearInterval(heartbeat);
       unsubscribe();
-    });
+      openStreams.delete(cleanup);
+    };
+
+    const close = () => {
+      cleanup();
+      reply.raw.end();
+    };
+    openStreams.add(close);
+
+    request.raw.on('close', cleanup);
   });
 }
