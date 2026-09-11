@@ -1,0 +1,60 @@
+name: Проверки и деплой
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    name: Типы, тесты, сборка
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # Версия pnpm берётся из поля packageManager в package.json.
+      - run: corepack enable
+
+      # pnpm по умолчанию отклоняет пакеты, опубликованные меньше суток назад.
+      # Это защита этапа разрешения зависимостей, которого при --frozen-lockfile
+      # нет: ставится ровно то, что записано в лок-файле, с хэшами целостности.
+      # Без этого сборка падала бы всякий раз, когда зависимость обновилась
+      # накануне.
+      - run: printf 'minimum-release-age=0\n' > .npmrc
+
+      - name: Кэш хранилища pnpm
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/pnpm/store
+          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Тесты
+        run: pnpm test
+
+      - name: Сборка сервера и фронта
+        run: pnpm build
+
+  deploy:
+    name: Выкатка на сервер
+    needs: check
+    # Только с main и только после зелёных проверок: Coolify собирает сам,
+    # поэтому здесь достаточно дёрнуть его webhook.
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Запросить выкатку у Coolify
+        run: |
+          code=$(curl -s -o /tmp/body -w '%{http_code}' \
+            -H "Authorization: Bearer ${{ secrets.COOLIFY_TOKEN }}" \
+            "${{ secrets.COOLIFY_WEBHOOK }}")
+          echo "Ответ Coolify: $code"
+          cat /tmp/body
+          # Без этой проверки шаг зеленел бы даже при отказе Coolify.
+          test "$code" -ge 200 && test "$code" -lt 300
