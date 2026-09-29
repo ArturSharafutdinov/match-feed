@@ -20,6 +20,10 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
     },
   });
 
+  // Приостановленные уезжают вниз: они не приносят нового и в повседневном
+  // списке только мешают. Сортировка стабильная, порядок активных сохраняется.
+  const ordered = [...(groups ?? [])].sort((a, b) => b.enabled - a.enabled);
+
   return (
     <nav className="sidebar">
       <h1>Match Feed</h1>
@@ -29,9 +33,44 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
         {stats && stats.unreadTotal > 0 && <span className="badge">{stats.unreadTotal}</span>}
       </NavLink>
 
-      <p className="section">Подписки</p>
+      <div className="section-head">
+        <span className="section">Подписки</span>
+        <button
+          className="icon-button"
+          title="Новая подписка"
+          aria-label="Новая подписка"
+          onClick={() => setAdding((current) => !current)}
+        >
+          ＋
+        </button>
+      </div>
 
-      {(groups ?? []).map((group) => (
+      {adding && (
+        <form
+          style={{ padding: '0 6px 8px' }}
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (name.trim()) create.mutate(name.trim());
+          }}
+        >
+          <input
+            autoFocus
+            placeholder="Название"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                setName('');
+                setAdding(false);
+              }
+            }}
+            onBlur={() => !name && setAdding(false)}
+            style={{ width: '100%' }}
+          />
+        </form>
+      )}
+
+      {ordered.map((group) => (
         <NavLink
           key={group.id}
           to={`/groups/${group.id}`}
@@ -43,12 +82,15 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
         </NavLink>
       ))}
 
-      {(groups ?? []).length === 0 && <p className="hint" style={{ padding: '0 10px' }}>Пока ни одной</p>}
+      {ordered.length === 0 && !adding && (
+        <p className="hint" style={{ padding: '0 10px' }}>Пока ни одной</p>
+      )}
+
+      <hr className="sidebar-sep" />
 
       <NavLink
         to="/source-sets"
         className={({ isActive }) => (isActive ? 'nav-item active' : 'nav-item')}
-        style={{ marginTop: 12 }}
       >
         <span>Наборы источников</span>
       </NavLink>
@@ -74,29 +116,6 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
       >
         Выйти
       </button>
-
-      {adding ? (
-        <form
-          style={{ padding: '8px 6px' }}
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (name.trim()) create.mutate(name.trim());
-          }}
-        >
-          <input
-            autoFocus
-            placeholder="Название"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            onBlur={() => !name && setAdding(false)}
-            style={{ width: '100%' }}
-          />
-        </form>
-      ) : (
-        <button className="ghost" style={{ textAlign: 'left' }} onClick={() => setAdding(true)}>
-          ＋ Подписка
-        </button>
-      )}
     </nav>
   );
 }

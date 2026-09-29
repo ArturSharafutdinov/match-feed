@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type KnownSource, type Source, type TestHit } from '../api';
 import { AttachedSets } from './AttachedSets';
@@ -11,15 +12,39 @@ const STATUS_LABEL: Record<Source['status'], string> = {
   error: 'ошибка',
 };
 
+/** Отложенное добавление источника, ждущее подтверждения. */
+interface PendingAdd {
+  what: string;
+  run: () => void;
+}
+
 export function SourcesTab({ groupId }: { groupId: number }): JSX.Element {
   const [input, setInput] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState<PendingAdd | null>(null);
   const queryClient = useQueryClient();
 
   const { data: sources } = useQuery({
     queryKey: ['sources', groupId],
     queryFn: () => api.sources(groupId),
   });
+  const { data: keywords } = useQuery({
+    queryKey: ['keywords', groupId],
+    queryFn: () => api.keywords(groupId),
+  });
+
+  // Пустые «любое из» и «обязательные» означают «забирать всё»: у источника,
+  // добавленного до настройки слов, совпадёт каждое сообщение. Стоп-слова от
+  // этого не спасают — они только вычитают.
+  const catchesEverything =
+    keywords !== undefined &&
+    !keywords.some((keyword) => keyword.kind === 'include' || keyword.kind === 'require');
+
+  /** Спросить подтверждение, если подписка пока ловит всё подряд. */
+  const guard = (what: string, run: () => void) => {
+    if (catchesEverything) setPending({ what, run });
+    else run();
+  };
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ['sources'] });
@@ -42,7 +67,8 @@ export function SourcesTab({ groupId }: { groupId: number }): JSX.Element {
         className="row"
         onSubmit={(event) => {
           event.preventDefault();
-          if (input.trim()) add.mutate(input.trim());
+          const value = input.trim();
+          if (value) guard(value, () => add.mutate(value));
         }}
       >
         <input
@@ -60,9 +86,42 @@ export function SourcesTab({ groupId }: { groupId: number }): JSX.Element {
       </p>
       {error && <p className="error">{error}</p>}
 
-      <AttachedSets subscriptionId={groupId} onChange={refresh} />
+      {pending && (
+        <div className="banner" style={{ display: 'block' }}>
+          <p style={{ margin: '0 0 6px' }}>
+            <b>У подписки пока нет ключевых слов.</b> Пустые списки «любое из» и «обязательные»
+            означают «забирать всё»: сразу после добавления в ленту попадут последние 50 сообщений
+            «{pending.what}», а дальше будут падать все новые подряд.
+          </p>
+          <p className="hint" style={{ margin: '0 0 10px' }}>
+            Если вы собирались следить за источником целиком — так и задумано, продолжайте.
+          </p>
+          <div className="row">
+            <Link
+              className="button-link"
+              to={`/groups/${groupId}/keywords`}
+              onClick={() => setPending(null)}
+            >
+              Сначала задать слова
+            </Link>
+            <button
+              onClick={() => {
+                pending.run();
+                setPending(null);
+              }}
+            >
+              Всё равно добавить
+            </button>
+            <button className="ghost" onClick={() => setPending(null)}>
+              Отмена
+            </button>
+          </div>
+        </div>
+      )}
 
-      <ReusePicker groupId={groupId} linked={sources ?? []} onChange={refresh} />
+      <AttachedSets subscriptionId={groupId} onChange={refresh} guard={guard} />
+
+      <ReusePicker groupId={groupId} linked={sources ?? []} onChange={refresh} guard={guard} />
 
       <div style={{ marginTop: 20 }}>
         {(sources ?? []).length === 0 && <p className="empty">Источников пока нет</p>}
@@ -83,10 +142,12 @@ function ReusePicker({
   groupId,
   linked,
   onChange,
+  guard,
 }: {
   groupId: number;
   linked: Source[];
   onChange: () => void;
+  guard: (what: string, run: () => void) => void;
 }): JSX.Element | null {
   const [open, setOpen] = useState(false);
 
@@ -131,7 +192,10 @@ function ReusePicker({
             {source.title ?? source.input}
             {source.group_names && <span className="hint"> — уже в: {source.group_names}</span>}
           </span>
-          <button onClick={() => link.mutate(source.id)} disabled={link.isPending}>
+          <button
+            onClick={() => guard(source.title ?? source.input, () => link.mutate(source.id))}
+            disabled={link.isPending}
+          >
             Добавить сюда
           </button>
         </div>

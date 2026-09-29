@@ -230,3 +230,46 @@ mark { background: var(--hit); color: inherit; border-radius: 3px; padding: 0 2p
   vertical-align: top;
 }
 .guide-table th { background: var(--bg); font-weight: 600; }
+
+.toggle {
+  width: 34px;
+  height: 20px;
+  padding: 0;
+  flex: none;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  position: relative;
+  transition: background 0.15s, border-color 0.15s;
+}
+.toggle:hover:not(:disabled) { border-color: var(--accent); }
+.toggle.on { background: var(--accent); border-color: var(--accent); }
+.toggle-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--panel);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transition: transform 0.15s;
+}
+.toggle.on .toggle-knob { transform: translateX(14px); }
+
+.sidebar .section-head { display: flex; align-items: center; gap: 4px; margin: 16px 8px 6px; }
+.sidebar .section-head .section { margin: 0; flex: 1; }
+.icon-button {
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+.icon-button:hover:not(:disabled) { background: var(--bg); color: var(--text); border-color: transparent; }
+.sidebar-sep { margin: 14px 10px; border: none; border-top: 1px solid var(--border); }
+
+.tabs .tabs-aside { margin-left: auto; display: flex; align-items: center; gap: 8px; padding-bottom: 8px; }
+.tabs .tabs-aside .hint { margin: 0; }

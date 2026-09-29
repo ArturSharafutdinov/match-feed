@@ -17,6 +17,21 @@ export interface Subscription {
   unread: number;
 }
 
+/**
+ * Поля, которые принимает PATCH подписки. Повторяет схему на сервере, а не
+ * `Partial<Subscription>`: там `enabled` хранится числом, а по сети идёт булевым.
+ */
+export interface SubscriptionPatch {
+  name?: string;
+  enabled?: boolean;
+  poll_interval_sec?: number;
+  delivery_mode?: DeliveryMode;
+  digest_interval_min?: number;
+  quiet_hours?: { from: number; to: number } | null;
+  dedup_window_hours?: number;
+  retention_days?: number;
+}
+
 /** Источник вместе с настройками его связи с конкретной подпиской. */
 export interface Source {
   id: number;
@@ -156,7 +171,7 @@ export const api = {
   groups: () => request<Subscription[]>('/api/subscriptions'),
   createGroup: (name: string) =>
     request<Subscription>('/api/subscriptions', { method: 'POST', ...json({ name }) }),
-  updateGroup: (id: number, patch: Partial<Subscription> & { quiet_hours?: unknown }) =>
+  updateGroup: (id: number, patch: SubscriptionPatch) =>
     request<Subscription>(`/api/subscriptions/${id}`, { method: 'PATCH', ...json(patch) }),
   deleteGroup: (id: number) => request<void>(`/api/subscriptions/${id}`, { method: 'DELETE' }),
 

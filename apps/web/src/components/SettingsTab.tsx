@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { api, type DeliveryMode, type Subscription } from '../api';
+import { api, type DeliveryMode, type Subscription, type SubscriptionPatch } from '../api';
+import { Toggle } from './Toggle';
 
 const DELIVERY_HINT: Record<DeliveryMode, string> = {
   instant: 'Уведомление приходит сразу. Подходит для объявлений, где важна каждая находка.',
@@ -20,7 +21,7 @@ export function SettingsTab({ group }: { group: Subscription }): JSX.Element {
   const [quietTo, setQuietTo] = useState(quiet?.to ?? 8);
 
   const save = useMutation({
-    mutationFn: (patch: Record<string, unknown>) => api.updateGroup(group.id, patch),
+    mutationFn: (patch: SubscriptionPatch) => api.updateGroup(group.id, patch),
     onSuccess: () => {
       setSaved(true);
       setTimeout(() => setSaved(false), 1500);
@@ -28,24 +29,24 @@ export function SettingsTab({ group }: { group: Subscription }): JSX.Element {
     },
   });
 
-  const update = (patch: Record<string, unknown>) => save.mutate(patch);
+  const update = (patch: SubscriptionPatch) => save.mutate(patch);
 
   const paused = group.enabled === 0;
 
   return (
     <>
       <div className="field">
-        <label className="row" style={{ gap: 6 }}>
-          <input
-            type="checkbox"
+        <span className="row" style={{ gap: 8 }}>
+          <Toggle
             checked={!paused}
-            onChange={(event) => update({ enabled: event.target.checked })}
+            onChange={(next) => update({ enabled: next })}
+            label={paused ? 'Возобновить подписку' : 'Приостановить подписку'}
           />
-          Подписка активна
-        </label>
+          <span>Подписка активна</span>
+        </span>
         <p className="hint">
           {paused
-            ? 'Сейчас на паузе: источники не опрашиваются, новые совпадения не появляются. Настройки, слова и уже найденное сохраняются. При включении подписка продолжит с текущего момента — то, что вышло за время паузы, не подтянется.'
+            ? 'На паузе: источники не опрашиваются, новые совпадения не появляются. Настройки, слова и уже найденное сохраняются. При включении подписка продолжит с текущего момента — то, что вышло за время паузы, не подтянется.'
             : 'Снимите галочку, чтобы приостановить подписку, не удаляя её. Опрос прекратится, а источники, ключевые слова и найденное останутся на месте.'}
         </p>
       </div>
@@ -80,7 +81,7 @@ export function SettingsTab({ group }: { group: Subscription }): JSX.Element {
         <label>Уведомления</label>
         <select
           value={group.delivery_mode}
-          onChange={(event) => update({ delivery_mode: event.target.value })}
+          onChange={(event) => update({ delivery_mode: event.target.value as DeliveryMode })}
         >
           <option value="instant">Сразу</option>
           <option value="digest">Сводкой</option>

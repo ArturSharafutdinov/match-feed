@@ -8,9 +8,12 @@ import { api } from '../api';
 export function AttachedSets({
   subscriptionId,
   onChange,
+  guard,
 }: {
   subscriptionId: number;
   onChange: () => void;
+  /** Подтверждение перед добавлением, когда у подписки ещё нет ключевых слов. */
+  guard: (what: string, run: () => void) => void;
 }): JSX.Element | null {
   const queryClient = useQueryClient();
 
@@ -64,7 +67,8 @@ export function AttachedSets({
             defaultValue=""
             onChange={(event) => {
               const value = Number(event.target.value);
-              if (value) attach.mutate(value);
+              const chosen = available.find((set) => set.id === value);
+              if (chosen) guard(chosen.name, () => attach.mutate(value));
               event.target.value = '';
             }}
           >
