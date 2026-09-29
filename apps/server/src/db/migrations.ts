@@ -354,4 +354,16 @@ export const migrations: Migration[] = [
   ALTER TABLE group_sources ADD COLUMN from_source_set_id INTEGER
     REFERENCES source_sets(id) ON DELETE SET NULL;
   ` },
+
+  // 006. Пауза подписки без потери настроек.
+  //
+  // Пока подписка выключена, её источники не опрашиваются, и общий курсор
+  // `last_seen_msg_id` остаётся на месте. Без отсечки при включении хлынул бы
+  // весь backlog — причём непоследовательно: источник, общий с другой активной
+  // подпиской, продолжает читаться и накопленного не даёт, а собственный
+  // вываливает месяцы разом. `resumed_at` выравнивает поведение: считаем только
+  // то, что опубликовано после возобновления.
+  { legacyRename: false, sql: `
+  ALTER TABLE subscriptions ADD COLUMN resumed_at INTEGER;
+  ` },
 ];

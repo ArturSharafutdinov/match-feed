@@ -41,6 +41,12 @@ export interface SubscriptionRow {
   quiet_hours: string | null;
   dedup_window_hours: number;
   retention_days: number;
+  /**
+   * Момент последнего включения после паузы. Сообщения старше него не считаются
+   * совпадениями: возобновление означает «ловим новое», а не «разгребаем архив».
+   * NULL — подписка ни разу не выключалась.
+   */
+  resumed_at: number | null;
   created_at: number;
 }
 

@@ -88,6 +88,17 @@ input:focus, select:focus { outline: 2px solid var(--accent-soft); border-color:
 .sidebar .nav-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .sidebar .section { margin: 16px 8px 6px; font-size: 11px; text-transform: uppercase; color: var(--muted); letter-spacing: 0.06em; }
 
+.paused-name { opacity: 0.55; }
+.paused-tag {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 1px 6px;
+}
+
 .badge {
   min-width: 20px;
   text-align: center;
@@ -194,3 +205,28 @@ mark { background: var(--hit); color: inherit; border-radius: 3px; padding: 0 2p
   color: #fff;
   text-decoration: none;
 }
+
+.guide { max-width: 680px; line-height: 1.6; }
+.guide h2 { margin: 0 0 12px; font-size: 20px; }
+.guide h3 { margin: 28px 0 8px; font-size: 16px; }
+.guide h4 { margin: 20px 0 6px; font-size: 14px; }
+.guide p { margin: 8px 0; }
+.guide ul { margin: 8px 0; padding-left: 20px; }
+.guide li { margin: 4px 0; }
+.guide code {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.guide hr { margin: 28px 0; border: none; border-top: 1px solid var(--border); }
+.guide-table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 13px; }
+.guide-table th, .guide-table td {
+  border: 1px solid var(--border);
+  padding: 7px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+.guide-table th { background: var(--bg); font-weight: 600; }

@@ -53,7 +53,9 @@ export async function processSource(source: SourceRow): Promise<ProcessResult> {
       ? await fetchRecentPosts(source, INITIAL_SCAN)
       : posts;
 
-    const result = applyToGroup(binding, forBinding);
+    // Отсечка по времени возобновления к свежепривязанному источнику не
+    // применяется: его историю пользователь хочет видеть именно сейчас.
+    const result = applyToGroup(binding, forBinding, !binding.backfill_pending);
     matched += result.matched;
     duplicates += result.duplicates;
 
@@ -71,15 +73,20 @@ export async function processSource(source: SourceRow): Promise<ProcessResult> {
 function applyToGroup(
   binding: BoundSource,
   posts: FetchedPost[],
+  applyResumeCutoff = true,
 ): { matched: number; duplicates: number } {
   const group = getSubscription(binding.subscription_id);
   if (!group) return { matched: 0, duplicates: 0 };
 
+  const cutoff = applyResumeCutoff ? group.resumed_at : null;
   const rules = buildRuleset(binding, listKeywords(group.id));
   let matched = 0;
   let duplicates = 0;
 
   for (const post of posts) {
+    // Опубликовано, пока подписка стояла на паузе, — пропускаем.
+    if (cutoff !== null && post.date < cutoff) continue;
+
     const result = matchCompiled(post.text, rules);
     if (!result.matched) continue;
 

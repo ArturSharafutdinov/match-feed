@@ -12,6 +12,8 @@ export interface Subscription {
   quiet_hours: string | null;
   dedup_window_hours: number;
   retention_days: number;
+  /** Момент последнего включения после паузы; старее него совпадения не собираются. */
+  resumed_at: number | null;
   unread: number;
 }
 

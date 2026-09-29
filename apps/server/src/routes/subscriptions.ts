@@ -44,13 +44,21 @@ export async function subscriptionRoutes(app: FastifyInstance): Promise<void> {
 
   app.patch<{ Params: { id: string } }>('/api/subscriptions/:id', async (request, reply) => {
     const id = Number(request.params.id);
-    if (!getOwnedSubscription(id, currentUser(request).id)) {
-      return reply.code(404).send({ error: 'Группа поиска не найдена' });
+    const existing = getOwnedSubscription(id, currentUser(request).id);
+    if (!existing) {
+      return reply.code(404).send({ error: 'Подписка не найдена' });
     }
 
     const body = updateBody.parse(request.body);
     const fields: string[] = [];
     const values: unknown[] = [];
+
+    // Включение после паузы — это «ловим новое», а не «разгребаем накопленное»:
+    // ставим отсечку, старше которой сообщения не считаются совпадениями.
+    if (body.enabled === true && existing.enabled === 0) {
+      fields.push('resumed_at = ?');
+      values.push(nowSec());
+    }
 
     for (const [key, value] of Object.entries(body)) {
       if (value === undefined) continue;

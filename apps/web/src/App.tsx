@@ -7,6 +7,7 @@ import { MatchFeed } from './components/MatchFeed';
 import { GroupPage } from './GroupPage';
 import { InvitesPage } from './components/InvitesPage';
 import { SourceSetsPage } from './components/SourceSetsPage';
+import { GuidePage } from './components/GuidePage';
 import { LoginPage } from './LoginPage';
 import { useEvents, type FeedEvent } from './useEvents';
 import { api, UnauthorizedError, type Subscription } from './api';
@@ -57,6 +58,7 @@ function Workspace({ isAdmin }: { isAdmin: boolean }): JSX.Element {
           <Route path="/groups/:id/:tab" element={<GroupPage />} />
           <Route path="/source-sets" element={<SourceSetsPage />} />
           <Route path="/access" element={<InvitesPage />} />
+          <Route path="/guide" element={<GuidePage />} />
         </Routes>
       </main>
     </div>

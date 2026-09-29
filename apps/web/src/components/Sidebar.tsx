@@ -37,7 +37,8 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
           to={`/groups/${group.id}`}
           className={({ isActive }) => (isActive ? 'nav-item active' : 'nav-item')}
         >
-          <span>{group.name}</span>
+          <span className={group.enabled === 0 ? 'paused-name' : undefined}>{group.name}</span>
+          {group.enabled === 0 && <span className="paused-tag">пауза</span>}
           {group.unread > 0 && <span className="badge">{group.unread}</span>}
         </NavLink>
       ))}
@@ -58,9 +59,17 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
         </NavLink>
       )}
 
+      <NavLink
+        to="/guide"
+        className={({ isActive }) => (isActive ? 'nav-item active' : 'nav-item')}
+        style={{ marginTop: 'auto' }}
+      >
+        <span>Как это работает</span>
+      </NavLink>
+
       <button
         className="ghost"
-        style={{ textAlign: 'left', marginTop: 'auto' }}
+        style={{ textAlign: 'left' }}
         onClick={() => void api.logout().then(() => window.location.reload())}
       >
         Выйти

@@ -30,8 +30,26 @@ export function SettingsTab({ group }: { group: Subscription }): JSX.Element {
 
   const update = (patch: Record<string, unknown>) => save.mutate(patch);
 
+  const paused = group.enabled === 0;
+
   return (
     <>
+      <div className="field">
+        <label className="row" style={{ gap: 6 }}>
+          <input
+            type="checkbox"
+            checked={!paused}
+            onChange={(event) => update({ enabled: event.target.checked })}
+          />
+          Подписка активна
+        </label>
+        <p className="hint">
+          {paused
+            ? 'Сейчас на паузе: источники не опрашиваются, новые совпадения не появляются. Настройки, слова и уже найденное сохраняются. При включении подписка продолжит с текущего момента — то, что вышло за время паузы, не подтянется.'
+            : 'Снимите галочку, чтобы приостановить подписку, не удаляя её. Опрос прекратится, а источники, ключевые слова и найденное останутся на месте.'}
+        </p>
+      </div>
+
       <div className="field">
         <label>Название</label>
         <input

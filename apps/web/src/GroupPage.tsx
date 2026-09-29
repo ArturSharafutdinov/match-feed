@@ -38,6 +38,12 @@ export function GroupPage(): JSX.Element {
         ))}
       </div>
 
+      {group.enabled === 0 && (
+        <div className="banner">
+          Подписка на паузе — источники не опрашиваются. Включить можно во вкладке «Настройки».
+        </div>
+      )}
+
       {!tab && <MatchFeed groupId={groupId} title={group.name} />}
       {tab === 'sources' && <SourcesTab groupId={groupId} />}
       {tab === 'keywords' && <KeywordsTab groupId={groupId} />}
