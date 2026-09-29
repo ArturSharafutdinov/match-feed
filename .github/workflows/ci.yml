@@ -1,4 +1,4 @@
-name: Проверки и деплой
+name: Проверки
 
 on:
   push:
@@ -40,21 +40,3 @@ jobs:
 
       - name: Сборка сервера и фронта
         run: pnpm build
-
-  deploy:
-    name: Выкатка на сервер
-    needs: check
-    # Только с main и только после зелёных проверок: Coolify собирает сам,
-    # поэтому здесь достаточно дёрнуть его webhook.
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Запросить выкатку у Coolify
-        run: |
-          code=$(curl -s -o /tmp/body -w '%{http_code}' \
-            -H "Authorization: Bearer ${{ secrets.COOLIFY_TOKEN }}" \
-            "${{ secrets.COOLIFY_WEBHOOK }}")
-          echo "Ответ Coolify: $code"
-          cat /tmp/body
-          # Без этой проверки шаг зеленел бы даже при отказе Coolify.
-          test "$code" -ge 200 && test "$code" -lt 300
