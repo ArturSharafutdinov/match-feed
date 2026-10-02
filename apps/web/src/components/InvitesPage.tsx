@@ -28,6 +28,15 @@ export function InvitesPage(): JSX.Element {
         аккаунт-парсер, поэтому открытой регистрации нет.
       </p>
 
+      <ol className="hint" style={{ paddingLeft: 18, marginTop: 4 }}>
+        <li>Создайте приглашение и передайте человеку ссылку.</li>
+        <li>Он открывает её — бот заводит аккаунт.</li>
+        <li>
+          Дальше вход в приложение: кнопка «Войти», а показанный код он отправляет боту
+          командой <code>/login код</code>.
+        </li>
+      </ol>
+
       <h3>Активные приглашения</h3>
       {active.length === 0 && <p className="hint">Нет ни одного</p>}
       {active.map((invite) => (
@@ -49,20 +58,35 @@ export function InvitesPage(): JSX.Element {
 }
 
 function InviteRow({ invite, onRevoke }: { invite: Invite; onRevoke: () => void }): JSX.Element {
-  const link = invite.link ?? invite.code;
+  // Без имени бота готовой ссылки не собрать, поэтому копируем команду:
+  // её можно просто переслать, и она сработает в любом чате с ботом.
+  const copyable = invite.link ?? `/start ${invite.code}`;
 
   return (
     <div className="card">
       <div className="row">
-        <code style={{ flex: 1, wordBreak: 'break-all' }}>{link}</code>
-        <button onClick={() => void navigator.clipboard.writeText(link)}>Копировать</button>
+        <code style={{ flex: 1, wordBreak: 'break-all' }}>{copyable}</code>
+        <button onClick={() => void navigator.clipboard.writeText(copyable)}>Копировать</button>
         <button className="ghost" onClick={() => void api.revokeInvite(invite.code).then(onRevoke)}>
           Отозвать
         </button>
       </div>
+
+      <p className="hint">
+        {invite.link
+          ? 'Отправьте эту ссылку человеку — при открытии бот создаст ему аккаунт.'
+          : 'Имя бота не задано, поэтому готовой ссылки нет. Попросите человека открыть вашего бота в Telegram и отправить ему эту команду.'}
+      </p>
+
+      {!invite.link && (
+        <p className="hint">
+          Чтобы вместо команды выдавалась ссылка, задайте переменную окружения{' '}
+          <code>TG_BOT_USERNAME</code> — имя бота без «@» — и перезапустите приложение.
+        </p>
+      )}
+
       <p className="hint">
         Действует до {new Date(invite.expires_at * 1000).toLocaleString('ru-RU')}
-        {!invite.link && ' · укажите TG_BOT_USERNAME, чтобы получать готовую ссылку'}
       </p>
     </div>
   );
