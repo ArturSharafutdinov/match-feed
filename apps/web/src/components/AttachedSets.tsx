@@ -44,6 +44,7 @@ export function AttachedSets({
       <h4 style={{ margin: '0 0 6px' }}>Наборы источников</h4>
       <p className="hint" style={{ marginTop: 0 }}>
         Источники из подключённого набора добавляются сюда сами и обновляются вслед за ним.
+        В списке есть и общие наборы других участников.
       </p>
 
       <div className="chips">
@@ -76,6 +77,7 @@ export function AttachedSets({
             {available.map((set) => (
               <option key={set.id} value={set.id}>
                 {set.name} ({set.source_count})
+                {set.is_own === 0 && ` — от ${set.owner_name ?? 'участника'}`}
               </option>
             ))}
           </select>

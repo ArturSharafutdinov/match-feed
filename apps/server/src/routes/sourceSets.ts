@@ -9,14 +9,20 @@ import {
   deleteSourceSet,
   detachSet,
   getOwnedSourceSet,
+  getUsableSourceSet,
   listSetsOfSubscription,
   listSourceSets,
   removeSourceFromSet,
   renameSourceSet,
+  setSourceSetShared,
   sourcesInSet,
 } from '../db/sourceSets.js';
 
 const nameBody = z.object({ name: z.string().trim().min(1).max(100) });
+const patchBody = z.object({
+  name: z.string().trim().min(1).max(100).optional(),
+  is_shared: z.boolean().optional(),
+});
 const sourceBody = z.object({ source_id: z.number().int().positive() });
 const setBody = z.object({ source_set_id: z.number().int().positive() });
 
@@ -29,8 +35,10 @@ export async function sourceSetRoutes(app: FastifyInstance): Promise<void> {
     return createSourceSet(currentUser(request).id, body.name);
   });
 
+  // Состав читают и те, кому набор доступен только как общий: иначе его нельзя
+  // осмотреть перед подключением. Правка по-прежнему только у владельца.
   app.get<{ Params: { id: string } }>('/api/source-sets/:id/sources', async (request, reply) => {
-    const set = owned(request, Number(request.params.id));
+    const set = getUsableSourceSet(Number(request.params.id), currentUser(request).id);
     if (!set) return reply.code(404).send({ error: 'Набор не найден' });
     return sourcesInSet(set.id);
   });
@@ -38,7 +46,11 @@ export async function sourceSetRoutes(app: FastifyInstance): Promise<void> {
   app.patch<{ Params: { id: string } }>('/api/source-sets/:id', async (request, reply) => {
     const set = owned(request, Number(request.params.id));
     if (!set) return reply.code(404).send({ error: 'Набор не найден' });
-    renameSourceSet(set.id, nameBody.parse(request.body).name);
+
+    const body = patchBody.parse(request.body);
+    if (body.name !== undefined) renameSourceSet(set.id, body.name);
+    if (body.is_shared !== undefined) setSourceSetShared(set.id, body.is_shared);
+
     return getOwnedSourceSet(set.id, currentUser(request).id);
   });
 
@@ -87,7 +99,7 @@ export async function sourceSetRoutes(app: FastifyInstance): Promise<void> {
     if (!subscription) return reply.code(404).send({ error: 'Подписка не найдена' });
 
     const { source_set_id: setId } = setBody.parse(request.body);
-    if (!getOwnedSourceSet(setId, user.id)) {
+    if (!getUsableSourceSet(setId, user.id)) {
       return reply.code(404).send({ error: 'Набор не найден' });
     }
 

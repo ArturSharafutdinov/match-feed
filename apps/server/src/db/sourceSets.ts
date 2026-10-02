@@ -15,33 +15,102 @@ export interface SourceSetRow {
   id: number;
   user_id: number;
   name: string;
+  /** Опубликован: виден всем участникам и доступен им для подключения. */
+  is_shared: number;
   created_at: number;
 }
 
 export interface SourceSetView extends SourceSetRow {
   source_count: number;
+  /** Сколько подписок **этого** пользователя используют набор. */
   subscription_count: number;
+  is_own: number;
+  owner_name: string | null;
+  /** Для своего опубликованного набора — сколько чужих подписок его подключили. */
+  used_by_others: number;
 }
 
+/**
+ * Свои наборы и опубликованные чужие. Свои идут первыми.
+ *
+ * `subscription_count` намеренно считает только подписки самого пользователя:
+ * это число, на которое он может повлиять. Чужое использование видно отдельно,
+ * в `used_by_others`, и только автору — оно нужно для предупреждения при снятии
+ * публикации.
+ */
 export function listSourceSets(userId: number): SourceSetView[] {
   return getDb()
     .prepare(
       `SELECT s.*,
               (SELECT COUNT(*) FROM source_set_items i WHERE i.source_set_id = s.id)
                 AS source_count,
-              (SELECT COUNT(*) FROM subscription_source_sets ss WHERE ss.source_set_id = s.id)
-                AS subscription_count
+              (SELECT COUNT(*) FROM subscription_source_sets ss
+                 JOIN subscriptions g ON g.id = ss.subscription_id
+                WHERE ss.source_set_id = s.id AND g.user_id = ?)
+                AS subscription_count,
+              (SELECT COUNT(*) FROM subscription_source_sets ss
+                 JOIN subscriptions g ON g.id = ss.subscription_id
+                WHERE ss.source_set_id = s.id AND g.user_id <> s.user_id)
+                AS used_by_others,
+              (s.user_id = ?) AS is_own,
+              u.display_name AS owner_name
          FROM source_sets s
-        WHERE s.user_id = ?
-        ORDER BY s.created_at`,
+         JOIN users u ON u.id = s.user_id
+        WHERE s.user_id = ? OR s.is_shared = 1
+        ORDER BY (s.user_id = ?) DESC, s.created_at`,
     )
-    .all(userId) as SourceSetView[];
+    .all(userId, userId, userId, userId) as SourceSetView[];
 }
 
 export function getOwnedSourceSet(id: number, userId: number): SourceSetRow | undefined {
   return getDb()
     .prepare('SELECT * FROM source_sets WHERE id = ? AND user_id = ?')
     .get(id, userId) as SourceSetRow | undefined;
+}
+
+/** Набор, который пользователь вправе читать и подключать: свой либо общий. */
+export function getUsableSourceSet(id: number, userId: number): SourceSetRow | undefined {
+  return getDb()
+    .prepare('SELECT * FROM source_sets WHERE id = ? AND (user_id = ? OR is_shared = 1)')
+    .get(id, userId) as SourceSetRow | undefined;
+}
+
+/**
+ * Публикация и снятие публикации.
+ *
+ * Снятие не отнимает у других уже подключённые источники: связь с набором
+ * разрывается, а источники остаются в их подписках как добавленные вручную —
+ * ровно так же, как при удалении набора. Молча прекращать чужое слежение
+ * нельзя, а живые обновления после снятия публикации приходить не должны.
+ */
+export function setSourceSetShared(id: number, shared: boolean): void {
+  const db = getDb();
+
+  const run = db.transaction(() => {
+    db.prepare('UPDATE source_sets SET is_shared = ? WHERE id = ?').run(shared ? 1 : 0, id);
+    if (shared) return;
+
+    const foreign = db
+      .prepare(
+        `SELECT ss.subscription_id AS id FROM subscription_source_sets ss
+           JOIN subscriptions g ON g.id = ss.subscription_id
+           JOIN source_sets s ON s.id = ss.source_set_id
+          WHERE ss.source_set_id = ? AND g.user_id <> s.user_id`,
+      )
+      .all(id) as { id: number }[];
+
+    for (const subscription of foreign) {
+      db.prepare(
+        `UPDATE group_sources SET from_source_set_id = NULL
+          WHERE subscription_id = ? AND from_source_set_id = ?`,
+      ).run(subscription.id, id);
+      db.prepare(
+        'DELETE FROM subscription_source_sets WHERE subscription_id = ? AND source_set_id = ?',
+      ).run(subscription.id, id);
+    }
+  });
+
+  run();
 }
 
 export function createSourceSet(userId: number, name: string): SourceSetRow {

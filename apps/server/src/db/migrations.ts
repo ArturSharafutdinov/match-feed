@@ -366,4 +366,15 @@ export const migrations: Migration[] = [
   { legacyRename: false, sql: `
   ALTER TABLE subscriptions ADD COLUMN resumed_at INTEGER;
   ` },
+
+  // 007. Публикация набора источников.
+  //
+  // Сами источники и так общие — таблица sources одна на приложение, и группа
+  // читается из Telegram один раз независимо от числа подписчиков. Приватна
+  // только видимость, поэтому для обмена достаточно флага: опубликованный
+  // набор видят все, подключают по желанию, а состав правит только автор.
+  { legacyRename: false, sql: `
+  ALTER TABLE source_sets ADD COLUMN is_shared INTEGER NOT NULL DEFAULT 0;
+  CREATE INDEX idx_source_sets_shared ON source_sets(is_shared);
+  ` },
 ];

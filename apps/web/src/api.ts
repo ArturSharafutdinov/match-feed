@@ -125,7 +125,15 @@ export interface SourceSet {
   id: number;
   name: string;
   source_count: number;
+  /** Сколько **своих** подписок используют набор. */
   subscription_count: number;
+  /** Опубликован: виден всем участникам. */
+  is_shared: number;
+  /** 0 — набор чужой, доступен только для чтения и подключения. */
+  is_own: number;
+  owner_name: string | null;
+  /** Только для своего опубликованного: сколько чужих подписок его подключили. */
+  used_by_others: number;
 }
 
 export interface Invite {
@@ -202,6 +210,8 @@ export const api = {
   createSourceSet: (name: string) =>
     request<SourceSet>('/api/source-sets', { method: 'POST', ...json({ name }) }),
   deleteSourceSet: (id: number) => request<void>(`/api/source-sets/${id}`, { method: 'DELETE' }),
+  updateSourceSet: (id: number, patch: { name?: string; is_shared?: boolean }) =>
+    request<SourceSet>(`/api/source-sets/${id}`, { method: 'PATCH', ...json(patch) }),
   sourcesInSet: (id: number) => request<Source[]>(`/api/source-sets/${id}/sources`),
   addToSet: (setId: number, sourceId: number) =>
     request<Source[]>(`/api/source-sets/${setId}/sources`, {
