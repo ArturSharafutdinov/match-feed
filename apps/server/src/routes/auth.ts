@@ -60,20 +60,13 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
   /** Приглашения — только для администратора: лимиты парсера общие на всех. */
   app.get('/api/invites', async (request) => {
     requireAdmin(request);
-    return { invites: listInvites(), users: listUsers().map(publicUser) };
+    return { invites: listInvites().map(withLink), users: listUsers().map(publicUser) };
   });
 
   app.post('/api/invites', async (request, reply) => {
     const admin = requireAdmin(request);
-    const invite = createInvite(admin.id);
-    const bot = getConfig().TG_BOT_USERNAME;
-
     reply.code(201);
-    return {
-      ...invite,
-      // Ссылка-приглашение: Telegram передаёт код боту как /start <код>.
-      link: bot ? `https://t.me/${bot}?start=${invite.code}` : null,
-    };
+    return withLink(createInvite(admin.id));
   });
 
   app.delete<{ Params: { code: string } }>('/api/invites/:code', async (request, reply) => {
@@ -83,6 +76,18 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.get('/api/whoami', async (request) => publicUser(currentUser(request)));
+}
+
+/**
+ * Ссылка-приглашение: Telegram передаёт код боту как `/start <код>`.
+ *
+ * Собирается и в списке, и в ответе на создание. Раньше её добавлял только
+ * POST, а страница сразу перезапрашивала список — и ссылка пропадала, сколько
+ * бы раз ни перезапускали приложение.
+ */
+function withLink<T extends { code: string }>(invite: T): T & { link: string | null } {
+  const bot = getConfig().TG_BOT_USERNAME;
+  return { ...invite, link: bot ? `https://t.me/${bot}?start=${invite.code}` : null };
 }
 
 function publicUser(user: { id: number; display_name: string | null; is_admin: number; telegram_chat_id: string | null }) {
