@@ -1,8 +1,7 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useState } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Layout } from './components/Layout';
-import { MenuButton } from './components/shell/MenuButton';
 import { MatchFeed } from './components/MatchFeed';
 import { GroupPage } from './GroupPage';
 import { InvitesPage } from './components/InvitesPage';
@@ -55,20 +54,8 @@ function Workspace({ isAdmin }: { isAdmin: boolean }): JSX.Element {
         <Route path="/groups/:id/:tab" element={<GroupPage />} />
         <Route path="/source-sets" element={<SourceSetsPage />} />
         <Route path="/access" element={<InvitesPage />} />
-        <Route path="/guide" element={<LegacyPage><GuidePage /></LegacyPage>} />
+        <Route path="/guide" element={<GuidePage />} />
       </Routes>
     </Layout>
-  );
-}
-
-/** ВРЕМЕННО: страницы, которые ещё не переведены на новый дизайн. Исчезнет вместе со старыми стилями. */
-function LegacyPage({ children }: { children: ReactNode }): JSX.Element {
-  return (
-    <div className="legacy-page main">
-      <div className="legacy-page__bar">
-        <MenuButton />
-      </div>
-      {children}
-    </div>
   );
 }

@@ -1,0 +1,176 @@
+/* Справка: узкая колонка для чтения, основной текст 16px / 1.6. */
+.guide {
+  font-size: var(--fs-16);
+  line-height: 1.6;
+}
+
+.guide p,
+.guide ul {
+  margin: var(--s-3) 0 0;
+}
+
+.guide ul {
+  padding-left: var(--s-5);
+}
+
+.guide li + li {
+  margin-top: var(--s-2);
+}
+
+.guide h2 {
+  margin: var(--s-8) 0 0;
+  font-size: var(--fs-18);
+  font-weight: 700;
+  line-height: 1.3;
+  scroll-margin-top: var(--s-4);
+}
+
+.guide h3 {
+  margin: var(--s-6) 0 0;
+  font-size: var(--fs-15);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+/* Примечание тише основного текста: без рамок и полос, только размер и цвет. */
+.guide .guide__note {
+  color: var(--ink-2);
+  font-size: var(--fs-14);
+}
+
+.guide__contents ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-14);
+  line-height: 1.4;
+}
+
+.guide__contents li + li {
+  margin-top: 0;
+}
+
+.guide__contents a {
+  display: inline-block;
+  padding: var(--s-1) 0;
+  color: var(--accent-text);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.guide__contents a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Шаги идут по порядку, поэтому нумерация настоящая. */
+.guide__steps {
+  display: grid;
+  gap: var(--s-6);
+  margin: var(--s-5) 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.guide__steps > li {
+  counter-increment: step;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  column-gap: var(--s-4);
+  align-items: start;
+  margin-top: 0;
+}
+
+.guide__steps > li::before {
+  content: counter(step);
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.guide__steps h3 {
+  margin-top: var(--s-1);
+}
+
+.guide__table {
+  width: 100%;
+  margin-top: var(--s-4);
+  border-collapse: collapse;
+  font-size: var(--fs-14);
+  line-height: 1.5;
+}
+
+.guide__table th,
+.guide__table td {
+  padding: var(--s-3) var(--s-4) var(--s-3) 0;
+  text-align: left;
+  vertical-align: top;
+}
+
+.guide__table thead th {
+  color: var(--ink-2);
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+
+.guide__table tbody tr {
+  border-top: 1px solid var(--line);
+}
+
+.guide__table tbody th {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Статус внутри строки текста не должен ломать её высоту. */
+.guide .ui-status {
+  vertical-align: middle;
+}
+
+@media (max-width: 559px) {
+  /* Узкий экран: каждая строка таблицы становится блоком с подписями колонок. */
+  .guide__table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .guide__table,
+  .guide__table tbody,
+  .guide__table tr,
+  .guide__table th,
+  .guide__table td {
+    display: block;
+  }
+
+  .guide__table tbody tr {
+    padding: var(--s-3) 0;
+  }
+
+  .guide__table th,
+  .guide__table td {
+    padding: 0;
+  }
+
+  .guide__table td {
+    margin-top: var(--s-1);
+  }
+
+  .guide__table td::before {
+    content: attr(data-label) ': ';
+    color: var(--ink-2);
+    font-weight: 600;
+  }
+}
