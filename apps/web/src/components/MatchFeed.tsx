@@ -1,21 +1,37 @@
-import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
-import { MatchCard } from './MatchCard';
+import { useHotkeys } from '../hooks/useHotkeys';
+import { useMediaQuery } from '../hooks/useMediaQuery';
+import { groupByDay } from '../lib/days';
+import { FeedEmpty } from './feed/FeedEmpty';
+import { FeedToolbar } from './feed/FeedToolbar';
+import { KeysDialog } from './feed/KeysDialog';
+import { MatchRow } from './feed/MatchRow';
+import { ReadingSheet } from './feed/ReadingSheet';
+import { ErrorState } from './ui/ErrorState';
+import { SkeletonRows } from './ui/Skeleton';
+import './feed/feed.css';
 
 interface Props {
   groupId?: number;
-  title: string;
+  /** Заголовок экрана. Без него лента встроена в страницу подписки, где заголовок уже есть. */
+  title?: string;
 }
 
+/** Лента: колонка списка и лист чтения. На телефоне — стек из двух экранов. */
 export function MatchFeed({ groupId, title }: Props): JSX.Element {
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
+  const [keysOpen, setKeysOpen] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const mobile = useMediaQuery('(max-width: 859px)');
+  const searchRef = useRef<HTMLInputElement>(null);
 
   // Лента по умолчанию показывает только новое: смысл приложения в том, что
   // появилось с прошлого раза, а не в перечитывании архива. Состояние живёт в
@@ -39,121 +55,187 @@ export function MatchFeed({ groupId, title }: Props): JSX.Element {
     to: to ? Math.floor(new Date(to).getTime() / 1000) + 86399 : undefined,
   };
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, isFetching, refetch } = useQuery({
     queryKey: ['matches', params],
     queryFn: () => api.matches(params),
   });
+  const { data: groups } = useQuery({ queryKey: ['groups'], queryFn: api.groups });
+  const { data: stats } = useQuery({ queryKey: ['stats'], queryFn: api.stats });
 
-  const readAll = useMutation({
-    mutationFn: () => api.readAll(groupId),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['matches'] });
-      void queryClient.invalidateQueries({ queryKey: ['stats'] });
-      void queryClient.invalidateQueries({ queryKey: ['groups'] });
-    },
-  });
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ['matches'] });
+    void queryClient.invalidateQueries({ queryKey: ['stats'] });
+    void queryClient.invalidateQueries({ queryKey: ['groups'] });
+  };
+
+  const read = useMutation({ mutationFn: (id: number) => api.markRead(id), onSuccess: refresh });
+  const readAll = useMutation({ mutationFn: () => api.readAll(groupId), onSuccess: refresh });
 
   const items = data?.items ?? [];
 
-  return (
-    <>
-      <header>
-        <h2>{title}</h2>
-        <button onClick={() => readAll.mutate()} disabled={readAll.isPending}>
-          Прочитать всё
-        </button>
-      </header>
+  // Выбранное сообщение живёт в адресе (?m=ID). На широком экране без выбора берётся первое,
+  // на телефоне лист открывается только по явному выбору.
+  const requestedId = Number(searchParams.get('m')) || undefined;
+  const requested = items.find((match) => match.id === requestedId);
+  const selected = requested ?? (mobile ? undefined : items[0]);
+  const sheetOpen = mobile && requested !== undefined;
+  const index = selected ? items.findIndex((match) => match.id === selected.id) : -1;
 
-      <form
-        className="row"
-        style={{ marginBottom: 16 }}
-        onSubmit={(event) => {
-          event.preventDefault();
-          setQuery(search.trim());
-        }}
-      >
-        <input
-          placeholder="Поиск по архиву"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          style={{ flex: 1, minWidth: 180 }}
-        />
-        <input type="date" value={from} onChange={(event) => setFrom(event.target.value)} />
-        <input type="date" value={to} onChange={(event) => setTo(event.target.value)} />
-        <button type="submit">Найти</button>
-        <label className="row" style={{ gap: 4 }}>
-          <input
-            type="checkbox"
-            checked={unreadOnly}
-            onChange={(event) => setUnreadOnly(event.target.checked)}
-          />
-          только новые
-        </label>
-      </form>
+  const select = (id: number, replace: boolean) => {
+    setSearchParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        next.set('m', String(id));
+        return next;
+      },
+      { replace },
+    );
+  };
 
-      {isLoading && <p className="empty">Загрузка…</p>}
+  const move = (delta: number) => {
+    const target = items[index + delta];
+    if (target) select(target.id, true);
+  };
 
-      {!isLoading && items.length === 0 && <Empty {...{ query, from, to, unreadOnly, setUnreadOnly }} />}
+  const closeSheet = () => {
+    // Если лист открыт переходом из списка, возвращаемся назад по истории; иначе убираем параметр.
+    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+    if (idx > 0) {
+      navigate(-1);
+      return;
+    }
+    setSearchParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        next.delete('m');
+        return next;
+      },
+      { replace: true },
+    );
+  };
 
-      {items.map((match) => (
-        <MatchCard key={match.id} match={match} />
-      ))}
+  const readSelected = () => {
+    if (!selected || selected.is_read === 1) return;
+    // Пока фильтр «Новые», прочитанное исчезнет из списка: выбор переезжает на соседнее сообщение.
+    const neighbour = items[index + 1] ?? items[index - 1];
+    read.mutate(selected.id);
+    if (unreadOnly && neighbour && !mobile) select(neighbour.id, true);
+  };
 
-      {data?.nextCursor && (
-        <p className="hint">Показаны последние совпадения. Уточните поиск, чтобы увидеть более старые.</p>
-      )}
-    </>
-  );
-}
+  useHotkeys({
+    j: () => move(1),
+    k: () => move(-1),
+    e: readSelected,
+    o: () => {
+      if (selected) window.open(selected.link, '_blank', 'noopener,noreferrer');
+    },
+    '/': (event) => {
+      event.preventDefault();
+      searchRef.current?.focus();
+    },
+    '?': (event) => {
+      event.preventDefault();
+      setKeysOpen(true);
+    },
+    Escape: () => {
+      if (sheetOpen) closeSheet();
+    },
+  });
 
-/**
- * Пустая лента означает разное, и подсказка должна это различать: нет ничего
- * вообще, не нашлось по условиям поиска или просто не осталось непрочитанного.
- */
-function Empty({
-  query,
-  from,
-  to,
-  unreadOnly,
-  setUnreadOnly,
-}: {
-  query: string;
-  from: string;
-  to: string;
-  unreadOnly: boolean;
-  setUnreadOnly: (next: boolean) => void;
-}): JSX.Element {
+  // Выбранная строка остаётся в поле зрения при переходе клавишами.
+  useEffect(() => {
+    if (selected) document.getElementById(`match-${selected.id}`)?.scrollIntoView({ block: 'nearest' });
+  }, [selected?.id]);
+
+  const unreadCount = groupId !== undefined ? (stats?.unreadByGroup[groupId] ?? 0) : (stats?.unreadTotal ?? 0);
   const filtering = Boolean(query || from || to);
 
-  // Поиск с включённым фильтром идёт только по непрочитанному, и без подсказки
-  // пустой результат выглядит как «в архиве этого нет».
-  if (filtering) {
-    return (
-      <p className="empty">
-        {unreadOnly ? 'Среди новых ничего не нашлось.' : 'Ничего не нашлось по этим условиям'}{' '}
-        {unreadOnly && (
-          <button className="ghost" onClick={() => setUnreadOnly(false)}>
-            Искать по всему архиву
-          </button>
-        )}
-      </p>
-    );
-  }
-
-  if (unreadOnly) {
-    return (
-      <p className="empty">
-        Новых совпадений нет.{' '}
-        <button className="ghost" onClick={() => setUnreadOnly(false)}>
-          Показать все
-        </button>
-      </p>
-    );
-  }
+  const resetSearch = () => {
+    setSearch('');
+    setQuery('');
+    setFrom('');
+    setTo('');
+  };
 
   return (
-    <p className="empty">
-      Пока пусто. Добавьте источники и ключевые слова — совпадения появятся здесь.
-    </p>
+    <div className="feed">
+      <div className="feed__list">
+        <FeedToolbar
+          title={title}
+          unreadCount={unreadCount}
+          search={search}
+          onSearchChange={setSearch}
+          onSearchSubmit={() => setQuery(search.trim())}
+          onSearchClear={() => setQuery('')}
+          searchRef={searchRef}
+          unreadOnly={unreadOnly}
+          onUnreadOnlyChange={setUnreadOnly}
+          from={from}
+          to={to}
+          onFromChange={setFrom}
+          onToChange={setTo}
+          onReadAll={() => readAll.mutate()}
+          readAllPending={readAll.isPending}
+        />
+
+        <div className="feed__scroll">
+          {isLoading && <SkeletonRows />}
+
+          {isError && (
+            <ErrorState title="Не удалось загрузить ленту." onRetry={() => void refetch()} retrying={isFetching}>
+              Сервер не ответил. Проверьте соединение и повторите попытку.
+            </ErrorState>
+          )}
+
+          {!isLoading && !isError && items.length === 0 && (
+            <FeedEmpty
+              filtering={filtering}
+              query={query}
+              unreadOnly={unreadOnly}
+              noSubscriptions={groups !== undefined && groups.length === 0}
+              groupId={groupId}
+              onShowAll={() => setUnreadOnly(false)}
+              onResetSearch={resetSearch}
+            />
+          )}
+
+          {groupByDay(items, (match) => match.message_date).map((day) => (
+            <section key={day.label} aria-label={day.label}>
+              <h2 className="feed__day">{day.label}</h2>
+              <ul className="feed__rows">
+                {day.items.map((match) => (
+                  <MatchRow
+                    key={match.id}
+                    match={match}
+                    selected={match.id === selected?.id}
+                    onSelect={() => select(match.id, !mobile)}
+                    onRead={() => read.mutate(match.id)}
+                  />
+                ))}
+              </ul>
+            </section>
+          ))}
+
+          {data?.nextCursor && (
+            <p className="feed__end">Показаны последние совпадения. Уточните поиск, чтобы увидеть более старые.</p>
+          )}
+        </div>
+      </div>
+
+      <ReadingSheet
+        match={selected}
+        open={sheetOpen}
+        loading={isLoading}
+        onRead={readSelected}
+        readPending={read.isPending}
+        onBack={closeSheet}
+        onPrev={() => move(-1)}
+        onNext={() => move(1)}
+        hasPrev={index > 0}
+        hasNext={index >= 0 && index < items.length - 1}
+      />
+
+      <KeysDialog open={keysOpen} onClose={() => setKeysOpen(false)} />
+    </div>
   );
 }

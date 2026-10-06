@@ -1,0 +1,178 @@
+.match-row {
+  position: relative;
+  border-radius: var(--r-row);
+}
+
+/* Разделитель между рядами: сдвинут под текст и скрыт у активной строки. */
+.match-row::after {
+  content: '';
+  position: absolute;
+  left: 70px;
+  right: var(--s-3);
+  bottom: 0;
+  height: 1px;
+  background: var(--line);
+}
+
+.match-row:hover::after,
+.match-row.is-selected::after,
+.match-row:last-child::after {
+  display: none;
+}
+
+.match-row__main {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  column-gap: var(--s-3);
+  width: 100%;
+  padding: var(--s-3) var(--s-3) var(--s-3) var(--s-5);
+  border: 0;
+  border-radius: var(--r-row);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.match-row:hover .match-row__main {
+  background: var(--hover);
+}
+
+.match-row.is-selected .match-row__main {
+  background: var(--accent-tint);
+  --pill-bg: var(--surface);
+}
+
+/* Непрочитанное: точка, жирное название и текст для скринридера, а не один цвет. */
+.match-row.is-unread::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  left: 7px;
+  top: 27px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.match-row__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+
+.match-row__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+}
+
+.match-row.is-read .match-row__name {
+  font-weight: 500;
+}
+
+.match-row__time {
+  flex: none;
+  color: var(--ink-2);
+  font-size: var(--fs-12);
+}
+
+.match-row__text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  margin-top: 1px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.match-row.is-read .match-row__text {
+  color: var(--ink-2);
+}
+
+.match-row__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 22px;
+  margin-top: var(--s-2);
+  color: var(--ink-2);
+  font-size: var(--fs-12);
+}
+
+.match-row__meta svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Быстрые действия — соседи кнопки выбора. Видны при наведении, фокусе и у выбранной строки. */
+.match-row__actions {
+  position: absolute;
+  right: var(--s-3);
+  bottom: var(--s-2);
+  display: flex;
+  gap: var(--s-2);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.match-row:hover .match-row__actions,
+.match-row:focus-within .match-row__actions,
+.match-row.is-selected .match-row__actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: none) {
+  .match-row__actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+@media (max-width: 859px) {
+  .match-row__main {
+    padding-left: var(--s-4);
+  }
+
+  .match-row.is-unread::before {
+    left: 3px;
+  }
+
+  .match-row__meta {
+    min-height: 36px;
+  }
+
+  .match-row__actions {
+    opacity: 1;
+    pointer-events: auto;
+    bottom: var(--s-3);
+  }
+
+  .match-row::after {
+    left: 66px;
+  }
+
+  /* До тапа ни одна строка не выбрана. */
+  .match-row.is-selected .match-row__main {
+    background: none;
+  }
+
+  .match-row:hover .match-row__main {
+    background: none;
+  }
+
+  .match-row.is-selected::after {
+    display: block;
+  }
+
+  .match-row.is-selected:last-child::after {
+    display: none;
+  }
+}

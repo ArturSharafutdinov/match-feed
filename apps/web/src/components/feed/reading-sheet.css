@@ -1,0 +1,233 @@
+.reading-sheet {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  margin: var(--gap-sheet) var(--gap-sheet) var(--gap-sheet) 0;
+  background: var(--surface);
+  border-radius: var(--r-sheet);
+  overflow: hidden;
+}
+
+.reading-sheet__none {
+  padding: var(--s-6);
+}
+
+.reading-sheet__none h2 {
+  margin: 0;
+  font-size: var(--fs-18);
+  font-weight: 700;
+}
+
+.reading-sheet__none p {
+  margin: var(--s-2) 0 0;
+  color: var(--ink-2);
+}
+
+.reading-sheet__head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-5) var(--s-6) var(--s-4);
+}
+
+.reading-sheet__back {
+  display: none;
+}
+
+.reading-sheet__who {
+  flex: 1;
+  min-width: 0;
+}
+
+.reading-sheet__who h2 {
+  margin: 0;
+  font-size: var(--fs-18);
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.reading-sheet__who p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-13);
+}
+
+.reading-sheet__nav {
+  display: flex;
+  gap: var(--s-2);
+}
+
+.reading-sheet__body {
+  flex: 1;
+  min-height: 0;
+  padding: var(--s-2) var(--s-6) var(--s-6);
+  overflow-y: auto;
+}
+
+.reading-sheet__block {
+  max-width: 640px;
+  margin-top: var(--s-6);
+}
+
+.reading-sheet__block h3 {
+  margin: 0 0 var(--s-2);
+  color: var(--ink-2);
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+
+.reading-sheet__terms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reading-sheet__terms .ui-chip {
+  min-height: 28px;
+  font-weight: 600;
+}
+
+.reading-sheet__dups-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: 40px;
+  padding: 0 var(--s-3) 0 var(--s-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.reading-sheet__dups-toggle:hover {
+  background: var(--hover);
+}
+
+.reading-sheet__stack {
+  display: inline-flex;
+}
+
+.reading-sheet__stack .ui-avatar {
+  border: 2px solid var(--surface);
+}
+
+.reading-sheet__stack .ui-avatar + .ui-avatar {
+  margin-left: -8px;
+}
+
+.reading-sheet__dups-text {
+  flex: 1;
+}
+
+.reading-sheet__dups-chevron {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--ink-2);
+}
+
+.reading-sheet__dups-toggle[aria-expanded='true'] .reading-sheet__dups-chevron {
+  transform: rotate(180deg);
+}
+
+.reading-sheet__dups {
+  margin: var(--s-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reading-sheet__dups a {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: var(--tap);
+  padding: 0 var(--s-2);
+  border-radius: var(--r-field);
+  text-decoration: none;
+}
+
+.reading-sheet__dups a:hover {
+  background: var(--hover);
+}
+
+.reading-sheet__dups a span:last-child {
+  text-decoration: underline;
+  text-decoration-color: var(--line-input);
+  text-underline-offset: 3px;
+}
+
+.reading-sheet__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-4) var(--s-6);
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.reading-sheet__state {
+  margin: 0;
+  color: var(--ink-2);
+  font-weight: 600;
+}
+
+/* На телефоне лист — отдельный экран поверх списка (стек). */
+@media (max-width: 859px) {
+  .reading-sheet {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    margin: 0;
+    border-radius: 0;
+    transform: translateX(100%);
+    visibility: hidden;
+  }
+
+  .reading-sheet.is-open {
+    transform: none;
+    visibility: visible;
+  }
+
+  .reading-sheet__back {
+    display: inline-grid;
+  }
+
+  .reading-sheet__head {
+    padding: var(--s-3) var(--s-4);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .reading-sheet__nav {
+    display: none;
+  }
+
+  .reading-sheet__body {
+    padding: var(--s-4) var(--s-4) var(--s-5);
+  }
+
+  .reading-sheet__actions {
+    padding: var(--s-3) var(--s-4);
+  }
+
+  .reading-sheet__actions > .ui-button {
+    flex: 1 1 auto;
+    min-height: 48px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @media (max-width: 859px) {
+    .reading-sheet {
+      transition: transform 0.2s ease-out, visibility 0.2s;
+    }
+  }
+}

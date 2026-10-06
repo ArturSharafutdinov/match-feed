@@ -1,0 +1,64 @@
+.message-bubble {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  column-gap: var(--s-3);
+  align-items: end;
+  max-width: 640px;
+}
+
+.message-bubble .ui-avatar {
+  --avatar-size: 36px;
+}
+
+.message-bubble__body {
+  position: relative;
+  padding: var(--s-4) var(--s-4) var(--s-3);
+  background: var(--bubble);
+  border-radius: var(--r-bubble) var(--r-bubble) var(--r-bubble) var(--r-tail);
+}
+
+/* «Хвостик» у монограммы: маленький треугольник того же цвета, что и пузырь. */
+.message-bubble__body::before {
+  content: '';
+  position: absolute;
+  left: -7px;
+  bottom: 0;
+  width: 10px;
+  height: 12px;
+  background: var(--bubble);
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+}
+
+.message-bubble__text {
+  margin: 0;
+  font-size: var(--fs-16);
+  line-height: 1.55;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.message-bubble__foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s-2);
+  margin-top: var(--s-2);
+  color: var(--ink-2);
+  font-size: var(--fs-12);
+}
+
+.message-bubble__foot svg {
+  width: 14px;
+  height: 14px;
+}
+
+@media (max-width: 859px) {
+  .message-bubble {
+    grid-template-columns: 30px minmax(0, 1fr);
+    column-gap: var(--s-2);
+  }
+
+  .message-bubble .ui-avatar {
+    --avatar-size: 30px;
+  }
+}

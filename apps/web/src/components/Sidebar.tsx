@@ -17,9 +17,8 @@ const quietClass = (state: { isActive: boolean }): string => cx(itemClass(state)
 
 export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
   const [name, setName] = useState('');
-  const [adding, setAdding] = useState(false);
   const queryClient = useQueryClient();
-  const { sideOpen, setSideOpen } = useShell();
+  const { sideOpen, setSideOpen, composing: adding, setComposing: setAdding } = useShell();
   const location = useLocation();
 
   const { data: groups } = useQuery({ queryKey: ['groups'], queryFn: api.groups });
@@ -66,7 +65,7 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
           <NavLink to="/">Match Feed</NavLink>
         </p>
 
-        <Button variant="accent" className="sidebar__new" aria-expanded={adding} onClick={() => setAdding((current) => !current)}>
+        <Button variant="accent" className="sidebar__new" aria-expanded={adding} onClick={() => setAdding(!adding)}>
           <IconPlus />
           Новая подписка
         </Button>

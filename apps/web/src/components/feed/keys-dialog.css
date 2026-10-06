@@ -1,0 +1,28 @@
+.keys-dialog__list {
+  display: grid;
+  gap: var(--s-3);
+  margin: var(--s-2) 0 0;
+}
+
+.keys-dialog__row {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: var(--s-4);
+  align-items: center;
+}
+
+.keys-dialog__list dt {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s-1);
+}
+
+.keys-dialog__list dd {
+  margin: 0;
+}
+
+.keys-dialog__note {
+  margin: var(--s-5) 0 var(--s-2);
+  color: var(--ink-2);
+  font-size: var(--fs-13);
+}

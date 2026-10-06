@@ -32,7 +32,7 @@
 }
 
 /* Кнопка меню нужна только там, где боковая колонка превращается в ящик. */
-.menu-button {
+.menu-button.ui-icon-button {
   display: none;
 }
 
@@ -62,7 +62,7 @@
     padding: var(--s-2) var(--s-2) 0;
   }
 
-  .menu-button {
+  .menu-button.ui-icon-button {
     display: inline-grid;
   }
 
