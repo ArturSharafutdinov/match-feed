@@ -1,42 +1,5 @@
-:root {
-  --bg: #f6f7f9;
-  --panel: #ffffff;
-  --border: #e3e6ea;
-  --text: #14161a;
-  --muted: #6b7280;
-  --accent: #2f6feb;
-  --accent-soft: #e8f0fe;
-  --danger: #c0392b;
-  --warn-bg: #fff4e0;
-  --warn-border: #f0c987;
-  --hit: #fff1a8;
-  --radius: 10px;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #16181d;
-    --panel: #1e2126;
-    --border: #2e333b;
-    --text: #e8eaed;
-    --muted: #9aa2ad;
-    --accent: #6da2ff;
-    --accent-soft: #253352;
-    --danger: #ef7c6d;
-    --warn-bg: #3a2f1c;
-    --warn-border: #6b5326;
-    --hit: #6b5f1f;
-  }
-}
-
-* { box-sizing: border-box; }
-
-body {
-  margin: 0;
-  font: 14px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  color: var(--text);
-  background: var(--bg);
-}
+/* Переменные и базовые правила переехали в styles/tokens.css и styles/base.css.
+   Ниже остаются стили прежних компонентов; их заменяют по одному, и файл исчезает. */
 
 button {
   font: inherit;
