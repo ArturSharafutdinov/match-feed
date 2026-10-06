@@ -107,6 +107,14 @@
   --radius: var(--r-field);
 }
 
+/* Колонки уже на средних экранах; на ≤859px сетка превращается в стек экранов. */
+@media (max-width: 1240px) {
+  :root {
+    --side: 232px;
+    --list: 360px;
+  }
+}
+
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #18212B;

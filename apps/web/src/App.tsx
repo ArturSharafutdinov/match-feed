@@ -1,8 +1,8 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Sidebar } from './components/Sidebar';
-import { Banners } from './components/Banners';
+import { Layout } from './components/Layout';
+import { MenuButton } from './components/shell/MenuButton';
 import { MatchFeed } from './components/MatchFeed';
 import { GroupPage } from './GroupPage';
 import { InvitesPage } from './components/InvitesPage';
@@ -48,19 +48,27 @@ function Workspace({ isAdmin }: { isAdmin: boolean }): JSX.Element {
   useEvents(handleEvent);
 
   return (
-    <div className="layout">
-      <Sidebar isAdmin={isAdmin} />
-      <main className="main">
-        <Banners throttled={throttled} />
-        <Routes>
-          <Route path="/" element={<MatchFeed title="Все новые" />} />
-          <Route path="/groups/:id" element={<GroupPage />} />
-          <Route path="/groups/:id/:tab" element={<GroupPage />} />
-          <Route path="/source-sets" element={<SourceSetsPage />} />
-          <Route path="/access" element={<InvitesPage />} />
-          <Route path="/guide" element={<GuidePage />} />
-        </Routes>
-      </main>
+    <Layout isAdmin={isAdmin} throttled={throttled}>
+      <Routes>
+        <Route path="/" element={<LegacyPage><MatchFeed title="Все новые" /></LegacyPage>} />
+        <Route path="/groups/:id" element={<LegacyPage><GroupPage /></LegacyPage>} />
+        <Route path="/groups/:id/:tab" element={<LegacyPage><GroupPage /></LegacyPage>} />
+        <Route path="/source-sets" element={<LegacyPage><SourceSetsPage /></LegacyPage>} />
+        <Route path="/access" element={<LegacyPage><InvitesPage /></LegacyPage>} />
+        <Route path="/guide" element={<LegacyPage><GuidePage /></LegacyPage>} />
+      </Routes>
+    </Layout>
+  );
+}
+
+/** ВРЕМЕННО: страницы, которые ещё не переведены на новый дизайн. Исчезнет вместе со старыми стилями. */
+function LegacyPage({ children }: { children: ReactNode }): JSX.Element {
+  return (
+    <div className="legacy-page main">
+      <div className="legacy-page__bar">
+        <MenuButton />
+      </div>
+      {children}
     </div>
   );
 }

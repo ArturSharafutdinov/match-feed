@@ -1,0 +1,77 @@
+.app {
+  display: grid;
+  grid-template-columns: var(--side) minmax(0, 1fr);
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.app__main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.app__main:focus {
+  outline: none;
+}
+
+.app__banners {
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-3) var(--gap-sheet) 0;
+}
+
+.app__content {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Кнопка меню нужна только там, где боковая колонка превращается в ящик. */
+.menu-button {
+  display: none;
+}
+
+/* ВРЕМЕННО: страницы, ещё не переведённые на новый дизайн, живут в старой рамке. Удалить на шаге уборки. */
+.legacy-page {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--s-5) var(--s-6) var(--s-9);
+}
+
+.legacy-page__bar {
+  display: none;
+}
+
+@media (max-width: 859px) {
+  .app {
+    display: block;
+  }
+
+  .app__main {
+    height: 100vh;
+    height: 100dvh;
+  }
+
+  .app__banners {
+    padding: var(--s-2) var(--s-2) 0;
+  }
+
+  .menu-button {
+    display: inline-grid;
+  }
+
+  .legacy-page {
+    padding: var(--s-3) var(--s-4) var(--s-9);
+  }
+
+  .legacy-page__bar {
+    display: block;
+    margin-bottom: var(--s-3);
+  }
+}

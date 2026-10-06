@@ -1,0 +1,170 @@
+/* Боковая колонка: заподлицо с левым краем, на --surface-2. На телефоне — выдвижной ящик. */
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: var(--s-5) var(--s-3) var(--s-4);
+  overflow-y: auto;
+  background: var(--surface-2);
+}
+
+.sidebar__logo {
+  margin: 0 var(--s-3) var(--s-5);
+  font-family: var(--font-display);
+  font-size: var(--fs-18);
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+}
+
+.sidebar__logo a {
+  text-decoration: none;
+}
+
+.sidebar__new {
+  width: 100%;
+  margin-bottom: var(--s-4);
+}
+
+.sidebar__new svg {
+  width: 16px;
+  height: 16px;
+}
+
+.sidebar__form {
+  display: grid;
+  gap: var(--s-2);
+  margin: 0 0 var(--s-4);
+}
+
+.sidebar__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sidebar__item {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  width: 100%;
+  min-height: var(--tap);
+  padding: var(--s-1) var(--s-3);
+  border: 0;
+  border-radius: var(--r-row);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.sidebar__item:hover {
+  background: var(--hover);
+}
+
+/* aria-current ставит NavLink; выделение — плашка и вес, а не только цвет. */
+.sidebar__item[aria-current='page'] {
+  background: var(--surface);
+  font-weight: 600;
+}
+
+.sidebar__item--quiet {
+  color: var(--ink-2);
+}
+
+.sidebar__item--quiet:hover,
+.sidebar__item--quiet[aria-current='page'] {
+  color: var(--ink);
+}
+
+.sidebar__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar__name.is-muted {
+  color: var(--ink-2);
+}
+
+.sidebar__icon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.sidebar__icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.sidebar__heading {
+  margin: var(--s-5) var(--s-3) var(--s-1);
+  color: var(--ink-2);
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+
+.sidebar__empty {
+  padding: var(--s-2) var(--s-3);
+  color: var(--ink-2);
+}
+
+.sidebar__sep {
+  margin: var(--s-3);
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.sidebar__foot {
+  margin-top: auto;
+  padding-top: var(--s-4);
+}
+
+.sidebar__scrim {
+  display: none;
+}
+
+@media (max-width: 859px) {
+  .sidebar {
+    position: fixed;
+    z-index: 40;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: min(86vw, 320px);
+    transform: translateX(-100%);
+    /* Скрытый ящик не ловит фокус клавиатуры. */
+    visibility: hidden;
+  }
+
+  .sidebar.is-open {
+    transform: none;
+    visibility: visible;
+  }
+
+  .sidebar__scrim.is-open {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 35;
+    background: var(--scrim);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @media (max-width: 859px) {
+    .sidebar {
+      transition: transform 0.2s ease-out, visibility 0.2s;
+    }
+  }
+}
