@@ -1,0 +1,318 @@
+/* Карточка-чат на странице входа. Единственное «громкое» место экрана — код в мятном пузыре. */
+.login-chat {
+  --fs-code: clamp(2rem, 7vw, 3.5rem);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--surface);
+  border-radius: var(--r-sheet);
+  overflow: hidden;
+}
+
+.login-chat__head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-5) var(--s-6);
+  border-bottom: 1px solid var(--line);
+}
+
+.login-chat__title {
+  margin: 0;
+  font-size: var(--fs-16);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.login-chat__presence {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 0;
+  color: var(--ink-2);
+  font-size: var(--fs-13);
+}
+
+/* Форма точки несёт смысл: заливка — ждёт, кольцо — не готов, треугольник — сбой. */
+.login-chat__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.login-chat__dot--preparing,
+.login-chat__dot--expired {
+  background: transparent;
+  border: 1.5px solid var(--ink-2);
+}
+
+.login-chat__dot--error {
+  width: 9px;
+  border-radius: 0;
+  background: var(--danger);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.login-chat__life {
+  padding: var(--s-4) var(--s-6) 0;
+}
+
+.login-chat__life p {
+  margin: 0 0 var(--s-2);
+  color: var(--ink-2);
+}
+
+.login-chat__life time {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* Полоса остатка времени — обычный progress: значение задаётся атрибутом, а не стилем. */
+.login-chat__bar {
+  display: block;
+  width: 100%;
+  height: 6px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  overflow: hidden;
+  appearance: none;
+}
+
+.login-chat__bar::-webkit-progress-bar {
+  background: var(--surface-2);
+}
+
+.login-chat__bar::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: var(--r-pill);
+}
+
+.login-chat__bar::-moz-progress-bar {
+  background: var(--accent);
+  border-radius: var(--r-pill);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .login-chat__bar::-webkit-progress-value {
+    transition: width 1s linear;
+  }
+}
+
+.login-chat__body {
+  display: grid;
+  gap: var(--s-4);
+  align-content: start;
+  min-height: 240px;
+  padding: var(--s-6);
+}
+
+.login-chat__out {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Исходящее сообщение: мятный пузырь с хвостиком справа, как у пузырей ленты. */
+.login-chat__bubble {
+  position: relative;
+  display: grid;
+  gap: var(--s-1);
+  max-width: 100%;
+  padding: var(--s-4) var(--s-5) var(--s-3);
+  background: var(--accent);
+  color: var(--on-accent);
+  border-radius: var(--r-bubble) var(--r-bubble) var(--r-tail) var(--r-bubble);
+}
+
+.login-chat__bubble::after {
+  content: '';
+  position: absolute;
+  right: -7px;
+  bottom: 0;
+  width: 10px;
+  height: 12px;
+  background: var(--accent);
+  clip-path: polygon(0 0, 0 100%, 100% 100%);
+}
+
+.login-chat__cmd {
+  font-size: var(--fs-18);
+  font-weight: 500;
+}
+
+.login-chat__digits {
+  font-family: var(--font-display);
+  font-size: var(--fs-code);
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums lining-nums;
+  white-space: nowrap;
+}
+
+.login-chat__stamp {
+  justify-self: end;
+  font-size: var(--fs-12);
+  font-weight: 500;
+}
+
+.login-chat__bubble--pale {
+  background: var(--accent-tint);
+  color: var(--ink-2);
+}
+
+.login-chat__bubble--pale::after {
+  background: var(--accent-tint);
+}
+
+.login-chat__bubble--pale .login-chat__digits {
+  color: var(--surface-2);
+}
+
+/* Устаревший код остаётся в чате, но выцветает и зачёркнут: ясно, что он не подойдёт. */
+.login-chat__bubble--faded {
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+
+.login-chat__bubble--faded::after {
+  background: var(--surface-2);
+}
+
+.login-chat__bubble--faded .login-chat__digits {
+  text-decoration: line-through;
+  text-decoration-thickness: 0.06em;
+  text-decoration-color: var(--danger);
+}
+
+.login-chat__in {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--s-2);
+}
+
+.login-chat__typing {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 40px;
+  padding: 0 var(--s-4);
+  background: var(--bubble);
+  border-radius: var(--r-bubble) var(--r-bubble) var(--r-bubble) var(--r-tail);
+}
+
+.login-chat__typing i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink-2);
+  opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .login-chat__typing i {
+    animation: login-typing 1.3s infinite ease-in-out;
+  }
+
+  .login-chat__typing i:nth-child(2) {
+    animation-delay: 0.15s;
+  }
+
+  .login-chat__typing i:nth-child(3) {
+    animation-delay: 0.3s;
+  }
+
+  @keyframes login-typing {
+    0%,
+    60%,
+    100% {
+      opacity: 0.4;
+      transform: translateY(0);
+    }
+
+    30% {
+      opacity: 1;
+      transform: translateY(-3px);
+    }
+  }
+}
+
+.login-chat__notice h3 {
+  margin: 0;
+  font-size: var(--fs-22);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.login-chat__notice p {
+  margin: var(--s-2) 0 0;
+  max-width: 46ch;
+}
+
+.login-chat__alert {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: var(--s-3);
+  padding: var(--s-4) var(--s-5);
+  background: var(--danger-tint);
+  color: var(--danger);
+  border-radius: var(--r-banner);
+}
+
+.login-chat__alert svg {
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+}
+
+.login-chat__alert h3 {
+  margin: 0;
+  font-size: var(--fs-18);
+  font-weight: 700;
+}
+
+.login-chat__alert p {
+  margin: var(--s-1) 0 0;
+  color: var(--ink);
+}
+
+.login-chat__alert .login-chat__reason {
+  color: var(--ink-2);
+  font-size: var(--fs-13);
+}
+
+.login-chat__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+  padding: var(--s-4) var(--s-6) var(--s-6);
+}
+
+.login-chat__actions .ui-button {
+  min-height: 48px;
+}
+
+.login-chat__hint {
+  margin: 0 var(--s-6) var(--s-6);
+  max-width: 46ch;
+  color: var(--ink-2);
+}
+
+@media (max-width: 560px) {
+  .login-chat__head,
+  .login-chat__life,
+  .login-chat__body,
+  .login-chat__actions {
+    padding-inline: var(--s-4);
+  }
+
+  .login-chat__hint {
+    margin-inline: var(--s-4);
+  }
+
+  .login-chat__actions .ui-button {
+    flex: 1 1 100%;
+  }
+}

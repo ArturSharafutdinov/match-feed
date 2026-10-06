@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react';
 import { api, type LoginCode } from './api';
+import { useHotkeys } from './hooks/useHotkeys';
+import { LoginChat, LOGIN_TTL_SEC, type CopyState, type LoginPhase } from './components/login/LoginChat';
+import './login/login-page.css';
+
+const COPIED_FOR_MS = 2000;
 
 /**
  * Вход без паролей: браузер показывает код, пользователь подтверждает его
@@ -9,13 +14,21 @@ export function LoginPage({ onLoggedIn }: { onLoggedIn: () => void }): JSX.Eleme
   const [login, setLogin] = useState<LoginCode | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
+  const [expiredCode, setExpiredCode] = useState<string | undefined>();
+  const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
+  const [copy, setCopy] = useState<CopyState>('idle');
+  const [announcement, setAnnouncement] = useState('');
 
   const requestCode = () => {
     setError(null);
     setExpired(false);
     api
       .requestLoginCode()
-      .then(setLogin)
+      .then((result) => {
+        setLogin(result);
+        setNow(Math.floor(Date.now() / 1000));
+        setAnnouncement('Новый код готов');
+      })
       .catch((cause: Error) => setError(cause.message));
   };
 
@@ -27,12 +40,6 @@ export function LoginPage({ onLoggedIn }: { onLoggedIn: () => void }): JSX.Eleme
     if (!login) return;
 
     const timer = setInterval(() => {
-      if (Date.now() / 1000 > login.expiresAt) {
-        setExpired(true);
-        setLogin(null);
-        return;
-      }
-
       void api
         .pollLogin(login.code)
         .then((result) => {
@@ -44,46 +51,111 @@ export function LoginPage({ onLoggedIn }: { onLoggedIn: () => void }): JSX.Eleme
     return () => clearInterval(timer);
   }, [login, onLoggedIn]);
 
+  // Секундный тик нужен для обратного отсчёта; по нулю код считается устаревшим.
+  useEffect(() => {
+    if (!login) return;
+
+    const timer = setInterval(() => {
+      const current = Math.floor(Date.now() / 1000);
+      setNow(current);
+
+      const left = login.expiresAt - current;
+      if (left <= 0) {
+        setExpiredCode(login.code);
+        setExpired(true);
+        setLogin(null);
+      } else if (left % 60 === 0) {
+        // Озвучиваем раз в минуту, а не каждую секунду.
+        setAnnouncement(`Код действует ещё ${left / 60} мин`);
+      }
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [login]);
+
+  // «Скопировано» гаснет само.
+  useEffect(() => {
+    if (copy === 'idle') return;
+    const timer = window.setTimeout(() => setCopy('idle'), COPIED_FOR_MS);
+    return () => window.clearTimeout(timer);
+  }, [copy]);
+
+  const phase: LoginPhase = error ? 'error' : expired ? 'expired' : login ? (login.botUsername ? 'code' : 'nobot') : 'preparing';
+  const botUrl = login?.botUsername ? `https://t.me/${login.botUsername}?text=/login%20${login.code}` : undefined;
+
+  const copyCommand = () => {
+    if (!login) return;
+    navigator.clipboard.writeText(`/login ${login.code}`).then(
+      () => {
+        setCopy('copied');
+        setAnnouncement('Команда скопирована');
+      },
+      () => setCopy('failed'),
+    );
+  };
+
+  const openBot = () => {
+    if (botUrl) window.open(botUrl, '_blank', 'noopener,noreferrer');
+  };
+
+  useHotkeys({ c: copyCommand, o: openBot }, phase === 'code' || phase === 'nobot');
+
   return (
-    <div className="login">
-      <h1>Match Feed</h1>
+    <>
+      <a className="skip-link" href="#main">
+        К входу
+      </a>
+      <main className="login" id="main" tabIndex={-1}>
+        <div className="login__split">
+          <div className="login__intro">
+            <h1 className="login__logo">Match Feed</h1>
+            <p className="login__lede">Следит за публичными телеграм-каналами по ключевым словам. Совпадения приходят в ленту и в бота.</p>
+          </div>
 
-      {error && <p className="error">{error}</p>}
+          <LoginChat
+            phase={phase}
+            code={login?.code ?? expiredCode}
+            remaining={login ? Math.max(0, login.expiresAt - now) : 0}
+            total={LOGIN_TTL_SEC}
+            botUrl={botUrl}
+            copy={copy}
+            error={error}
+            onCopy={copyCommand}
+            onRetry={requestCode}
+          />
 
-      {expired && (
-        <>
-          <p>Код устарел.</p>
-          <button className="primary" onClick={requestCode}>
-            Получить новый
-          </button>
-        </>
-      )}
-
-      {login && (
-        <>
-          <p className="hint">Отправьте боту команду с этим кодом:</p>
-          <code className="login-code">/login {login.code}</code>
-
-          {login.botUsername && (
-            <p>
-              <a
-                className="button-link"
-                href={`https://t.me/${login.botUsername}?text=/login%20${login.code}`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Открыть бота
-              </a>
+          <div className="login__how">
+            <h2 className="sr-only">Как войти</h2>
+            <ol className="login__steps">
+              <li>
+                <div>
+                  <strong>Отправьте боту команду с кодом</strong>
+                  <p>С любого устройства, где у вас есть Telegram.</p>
+                </div>
+              </li>
+              <li>
+                <div>
+                  <strong>Бот подтвердит вход</strong>
+                  <p>Он ответит, что код принят.</p>
+                </div>
+              </li>
+              <li>
+                <div>
+                  <strong>Эта страница откроется сама</strong>
+                  <p>Обновлять её не нужно.</p>
+                </div>
+              </li>
+            </ol>
+            <p className="login__invite">
+              <strong>Нет доступа?</strong> Нужна ссылка-приглашение от администратора.
             </p>
-          )}
+          </div>
+        </div>
 
-          <p className="hint">
-            Код действует пять минут. Как только бот подтвердит его, страница откроется сама.
-          </p>
-        </>
-      )}
-
-      {!login && !expired && !error && <p className="hint">Готовлю код…</p>}
-    </div>
+        <p className="sr-only" role="status">
+          {announcement}
+        </p>
+      </main>
+    </>
   );
 }

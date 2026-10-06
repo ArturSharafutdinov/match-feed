@@ -36,18 +36,6 @@
   display: none;
 }
 
-/* ВРЕМЕННО: страницы, ещё не переведённые на новый дизайн, живут в старой рамке. Удалить на шаге уборки. */
-.legacy-page {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: var(--s-5) var(--s-6) var(--s-9);
-}
-
-.legacy-page__bar {
-  display: none;
-}
-
 @media (max-width: 859px) {
   .app {
     display: block;
@@ -64,14 +52,5 @@
 
   .menu-button.ui-icon-button {
     display: inline-grid;
-  }
-
-  .legacy-page {
-    padding: var(--s-3) var(--s-4) var(--s-9);
-  }
-
-  .legacy-page__bar {
-    display: block;
-    margin-bottom: var(--s-3);
   }
 }

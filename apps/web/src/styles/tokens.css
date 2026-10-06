@@ -94,17 +94,6 @@
   --list: 400px;
   --gap-sheet: 12px;
   --tap: 44px;
-
-  /* временные имена прежней вёрстки: исчезнут, когда её заменят (шаг уборки) */
-  --panel: var(--surface);
-  --border: var(--line);
-  --text: var(--ink);
-  --muted: var(--ink-2);
-  --accent-soft: var(--accent-tint);
-  --warn-bg: var(--accent-tint);
-  --warn-border: var(--accent);
-  --hit: var(--accent-tint);
-  --radius: var(--r-field);
 }
 
 /* Колонки уже на средних экранах; на ≤859px сетка превращается в стек экранов. */

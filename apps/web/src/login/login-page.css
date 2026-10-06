@@ -1,0 +1,151 @@
+/* Вход: логотип и шаги слева, чат с ботом справа. Вне каркаса приложения: боковой колонки нет. */
+.login {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+}
+
+.login:focus {
+  outline: none;
+}
+
+.login__split {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  gap: var(--s-8) 64px;
+  align-items: center;
+  width: 100%;
+  max-width: 1180px;
+  margin-inline: auto;
+  padding: var(--s-8) var(--s-6);
+}
+
+/* Левая колонка делится на две строки, чат стоит справа на обе. */
+.login__intro {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: end;
+}
+
+.login__how {
+  grid-column: 1;
+  grid-row: 2;
+  align-self: start;
+  padding-top: var(--s-8);
+}
+
+.login__split > .login-chat {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+
+.login__logo {
+  margin: 0 0 var(--s-6);
+  font-family: var(--font-display);
+  font-size: var(--fs-28);
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+}
+
+.login__lede {
+  margin: 0;
+  max-width: 32ch;
+  color: var(--ink-2);
+  font-size: var(--fs-18);
+  line-height: 1.45;
+}
+
+/* Шаги идут по порядку, поэтому нумерация настоящая. */
+.login__steps {
+  display: grid;
+  gap: var(--s-5);
+  max-width: 440px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.login__steps li {
+  counter-increment: step;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: var(--s-4);
+  align-items: start;
+}
+
+.login__steps li::before {
+  content: counter(step);
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+  font-variant-numeric: lining-nums;
+}
+
+.login__steps strong {
+  display: block;
+  font-size: var(--fs-16);
+  line-height: 1.3;
+}
+
+.login__steps p {
+  margin: 2px 0 0;
+  color: var(--ink-2);
+}
+
+.login__invite {
+  margin: var(--s-8) 0 0;
+  color: var(--ink-2);
+}
+
+.login__invite strong {
+  color: var(--ink);
+}
+
+@media (max-width: 960px) {
+  .login__split {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-6);
+    padding: var(--s-6) var(--s-4);
+    align-items: start;
+  }
+
+  .login__intro,
+  .login__split > .login-chat,
+  .login__how {
+    grid-column: 1;
+    grid-row: auto;
+    padding-top: 0;
+  }
+
+  .login__intro {
+    order: 1;
+  }
+
+  .login__split > .login-chat {
+    order: 2;
+  }
+
+  .login__how {
+    order: 3;
+  }
+}
+
+@media (max-width: 560px) {
+  .login__logo {
+    margin-bottom: var(--s-3);
+    font-size: var(--fs-22);
+  }
+
+  .login__lede {
+    font-size: var(--fs-16);
+  }
+}

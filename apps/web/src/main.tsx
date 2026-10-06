@@ -5,7 +5,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { App } from './App';
 import '@fontsource-variable/onest/wght.css';
 import '@fontsource-variable/unbounded/wght.css';
-import './styles.css';
 import './styles/tokens.css';
 import './styles/base.css';
 

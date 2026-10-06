@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Layout } from './components/Layout';
+import { BootScreen } from './components/shell/BootScreen';
 import { MatchFeed } from './components/MatchFeed';
 import { GroupPage } from './GroupPage';
 import { InvitesPage } from './components/InvitesPage';
@@ -21,7 +22,7 @@ export function App(): JSX.Element {
     retry: (_count, error) => !(error instanceof UnauthorizedError),
   });
 
-  if (isLoading) return <p className="empty">Загрузка…</p>;
+  if (isLoading) return <BootScreen />;
 
   if (!me) {
     return <LoginPage onLoggedIn={() => void queryClient.invalidateQueries()} />;
