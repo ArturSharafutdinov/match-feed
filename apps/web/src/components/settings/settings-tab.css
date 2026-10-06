@@ -1,0 +1,81 @@
+/* Вкладка «Настройки»: плоские разделы, как на вкладках «Источники» и «Ключевые слова». */
+.settings__section + .settings__section {
+  margin-top: var(--s-8);
+}
+
+.settings__heading {
+  margin: 0 0 var(--s-4);
+  font-size: var(--fs-16);
+  font-weight: 700;
+}
+
+.settings__fields {
+  display: grid;
+  gap: var(--s-5);
+}
+
+.settings__field {
+  max-width: 62ch;
+}
+
+/* Поле уже подсказки: подсказка длиннее самого поля и занимает ширину колонки. */
+.settings__field .ui-field__control,
+.settings__field .ui-select {
+  max-width: 360px;
+}
+
+.settings__field--narrow .ui-field__control {
+  max-width: 200px;
+}
+
+.settings__hint {
+  margin: var(--s-1) 0 0;
+  max-width: 62ch;
+  color: var(--ink-2);
+  font-size: var(--fs-13);
+}
+
+.settings__failure {
+  margin: var(--s-1) 0 0;
+  color: var(--danger);
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+
+/* Подтверждение сохранения: слово и галочка, а не только цвет. */
+.settings__saved {
+  color: var(--accent-text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.settings__hours {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+  margin-top: var(--s-2);
+}
+
+.settings__hour {
+  width: 140px;
+}
+
+.settings__note {
+  margin-bottom: var(--s-3);
+}
+
+.settings__delete {
+  margin-top: var(--s-4);
+}
+
+@media (max-width: 859px) {
+  .settings__field .ui-field__control,
+  .settings__field .ui-select,
+  .settings__field--narrow .ui-field__control {
+    max-width: none;
+  }
+
+  .settings__hour {
+    flex: 1;
+  }
+}

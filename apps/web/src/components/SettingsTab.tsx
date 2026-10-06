@@ -1,8 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { api, type DeliveryMode, type Subscription, type SubscriptionPatch } from '../api';
-import { Toggle } from './Toggle';
+import { Button } from './ui/Button';
+import { Checkbox } from './ui/Checkbox';
+import { ConfirmDialog } from './ui/ConfirmDialog';
+import { Note } from './ui/Note';
+import { Select } from './ui/Select';
+import { Switch } from './ui/Switch';
+import { TextField } from './ui/TextField';
+import './settings/settings-tab.css';
 
 const DELIVERY_HINT: Record<DeliveryMode, string> = {
   instant: 'Уведомление приходит сразу. Подходит для объявлений, где важна каждая находка.',
@@ -10,184 +17,266 @@ const DELIVERY_HINT: Record<DeliveryMode, string> = {
   silent: 'Уведомлений нет, всё просто копится в ленте и архиве.',
 };
 
+/** Поле, которое сохранилось или не сохранилось: подтверждение показывается рядом с ним. */
+type Field = 'enabled' | 'name' | 'delivery' | 'digest' | 'quiet' | 'poll' | 'dedup' | 'retention';
+
+type Status = { field: Field; kind: 'saved' } | { field: Field; kind: 'error'; message: string };
+
+type NumericSetting = 'poll_interval_sec' | 'digest_interval_min' | 'dedup_window_hours' | 'retention_days';
+
+const SAVED_FOR_MS = 2000;
+
 export function SettingsTab({ group }: { group: Subscription }): JSX.Element {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const [saved, setSaved] = useState(false);
+  const [status, setStatus] = useState<Status | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   const quiet = group.quiet_hours ? (JSON.parse(group.quiet_hours) as { from: number; to: number }) : null;
   const [quietEnabled, setQuietEnabled] = useState(quiet !== null);
   const [quietFrom, setQuietFrom] = useState(quiet?.from ?? 23);
   const [quietTo, setQuietTo] = useState(quiet?.to ?? 8);
 
+  // «Сохранено» держится две секунды и гаснет само.
+  useEffect(() => {
+    if (status?.kind !== 'saved') return;
+    const timer = window.setTimeout(() => setStatus(null), SAVED_FOR_MS);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+
   const save = useMutation({
-    mutationFn: (patch: SubscriptionPatch) => api.updateGroup(group.id, patch),
-    onSuccess: () => {
-      setSaved(true);
-      setTimeout(() => setSaved(false), 1500);
+    mutationFn: ({ patch }: { field: Field; patch: SubscriptionPatch }) => api.updateGroup(group.id, patch),
+    onSuccess: (_result, { field }) => {
+      setStatus({ field, kind: 'saved' });
       void queryClient.invalidateQueries({ queryKey: ['groups'] });
     },
+    onError: (cause: Error, { field }) => setStatus({ field, kind: 'error', message: cause.message }),
   });
 
-  const update = (patch: SubscriptionPatch) => save.mutate(patch);
+  const update = (field: Field, patch: SubscriptionPatch) => save.mutate({ field, patch });
+
+  const remove = useMutation({
+    mutationFn: () => api.deleteGroup(group.id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['groups'] });
+      navigate('/');
+    },
+    onError: () => setConfirmOpen(false),
+  });
 
   const paused = group.enabled === 0;
 
-  return (
+  /** Подсказка поля; после сохранения в её конце появляется «✓ Сохранено». Строка есть всегда, поэтому вёрстка не прыгает. */
+  const hint = (field: Field, text: string): ReactNode => (
     <>
-      <div className="field">
-        <span className="row" style={{ gap: 8 }}>
-          <Toggle
-            checked={!paused}
-            onChange={(next) => update({ enabled: next })}
-            label={paused ? 'Возобновить подписку' : 'Приостановить подписку'}
-          />
-          <span>Подписка активна</span>
-        </span>
-        <p className="hint">
-          {paused
-            ? 'На паузе: источники не опрашиваются, новые совпадения не появляются. Настройки, слова и уже найденное сохраняются. При включении подписка продолжит с текущего момента — то, что вышло за время паузы, не подтянется.'
-            : 'Снимите галочку, чтобы приостановить подписку, не удаляя её. Опрос прекратится, а источники, ключевые слова и найденное останутся на месте.'}
-        </p>
-      </div>
+      {text}
+      {status?.field === field && status.kind === 'saved' && <span className="settings__saved"> ✓ Сохранено</span>}
+    </>
+  );
+  const failure = (field: Field): string | null => (status?.field === field && status.kind === 'error' ? status.message : null);
 
-      <div className="field">
-        <label>Название</label>
-        <input
-          defaultValue={group.name}
-          onBlur={(event) => {
-            const name = event.target.value.trim();
-            if (name && name !== group.name) update({ name });
-          }}
-        />
-      </div>
+  /** Число сохраняется, когда поле потеряло фокус и значение действительно изменилось. */
+  const saveNumber = (field: Field, current: number, key: NumericSetting) => (event: { target: HTMLInputElement }) => {
+    const value = Number(event.target.value);
+    if (value !== current) update(field, { [key]: value });
+  };
 
-      <div className="field">
-        <label>Интервал опроса, секунд</label>
-        <input
-          type="number"
-          min={60}
-          max={86400}
-          defaultValue={group.poll_interval_sec}
-          onBlur={(event) => update({ poll_interval_sec: Number(event.target.value) })}
-        />
-        <p className="hint">
-          Минимум 60 секунд. Опрос идёт последовательно, поэтому очень частая проверка десятка
-          источников всё равно упрётся в очередь запросов к Telegram.
-        </p>
-      </div>
+  return (
+    <div className="settings">
+      <p className="sr-only" role="status">
+        {status?.kind === 'saved' ? 'Сохранено' : ''}
+      </p>
 
-      <div className="field">
-        <label>Уведомления</label>
-        <select
-          value={group.delivery_mode}
-          onChange={(event) => update({ delivery_mode: event.target.value as DeliveryMode })}
-        >
-          <option value="instant">Сразу</option>
-          <option value="digest">Сводкой</option>
-          <option value="silent">Тихо</option>
-        </select>
-        <p className="hint">{DELIVERY_HINT[group.delivery_mode]}</p>
-      </div>
+      <section className="settings__section" aria-labelledby="settings-main">
+        <h2 className="settings__heading" id="settings-main">
+          Основное
+        </h2>
+        <div className="settings__fields">
+          <div className="settings__switch">
+            <Switch
+              checked={!paused}
+              disabled={save.isPending}
+              onChange={(next) => update('enabled', { enabled: next })}
+              label={paused ? 'Подписка на паузе' : 'Подписка активна'}
+            />
+            <p className="settings__hint">
+              {paused
+                ? 'На паузе: источники не опрашиваются, новые совпадения не появляются. Настройки, слова и уже найденное сохраняются. При включении подписка продолжит с текущего момента — то, что вышло за время паузы, не подтянется.'
+                : 'Выключите переключатель, чтобы приостановить подписку, не удаляя её. Опрос прекратится, а источники, ключевые слова и найденное останутся на месте.'}
+              {status?.field === 'enabled' && status.kind === 'saved' && <span className="settings__saved"> ✓ Сохранено</span>}
+            </p>
+            {failure('enabled') && <p className="settings__failure">{failure('enabled')}</p>}
+          </div>
 
-      {group.delivery_mode === 'digest' && (
-        <div className="field">
-          <label>Сводка раз в, минут</label>
-          <input
-            type="number"
-            min={1}
-            max={1440}
-            defaultValue={group.digest_interval_min}
-            onBlur={(event) => update({ digest_interval_min: Number(event.target.value) })}
-          />
-        </div>
-      )}
-
-      <div className="field">
-        <label className="row" style={{ gap: 6 }}>
-          <input
-            type="checkbox"
-            checked={quietEnabled}
-            onChange={(event) => {
-              setQuietEnabled(event.target.checked);
-              update({ quiet_hours: event.target.checked ? { from: quietFrom, to: quietTo } : null });
+          <TextField
+            className="settings__field"
+            label="Название"
+            defaultValue={group.name}
+            hint={hint('name', 'Название видно в боковой колонке и в ленте.')}
+            error={failure('name')}
+            onBlur={(event) => {
+              const name = event.target.value.trim();
+              if (name && name !== group.name) update('name', { name });
             }}
           />
-          Тихие часы
-        </label>
-        {quietEnabled && (
-          <div className="row">
-            <HourSelect value={quietFrom} onChange={(value) => {
-              setQuietFrom(value);
-              update({ quiet_hours: { from: value, to: quietTo } });
-            }} />
-            <span>—</span>
-            <HourSelect value={quietTo} onChange={(value) => {
-              setQuietTo(value);
-              update({ quiet_hours: { from: quietFrom, to: value } });
-            }} />
+        </div>
+      </section>
+
+      <section className="settings__section" aria-labelledby="settings-notify">
+        <h2 className="settings__heading" id="settings-notify">
+          Уведомления
+        </h2>
+        <div className="settings__fields">
+          <Select
+            className="settings__field"
+            label="Уведомления"
+            value={group.delivery_mode}
+            hint={hint('delivery', DELIVERY_HINT[group.delivery_mode])}
+            error={failure('delivery')}
+            onChange={(event) => update('delivery', { delivery_mode: event.target.value as DeliveryMode })}
+          >
+            <option value="instant">Сразу</option>
+            <option value="digest">Сводкой</option>
+            <option value="silent">Тихо</option>
+          </Select>
+
+          {group.delivery_mode === 'digest' && (
+            <TextField
+              className="settings__field settings__field--narrow"
+              type="number"
+              min={1}
+              max={1440}
+              label="Сводка раз в, минут"
+              defaultValue={group.digest_interval_min}
+              hint={hint('digest', 'Столько минут совпадения копятся до отправки одной сводки.')}
+              error={failure('digest')}
+              onBlur={saveNumber('digest', group.digest_interval_min, 'digest_interval_min')}
+            />
+          )}
+
+          <div>
+            <Checkbox
+              label="Тихие часы"
+              checked={quietEnabled}
+              onChange={(event) => {
+                setQuietEnabled(event.target.checked);
+                update('quiet', { quiet_hours: event.target.checked ? { from: quietFrom, to: quietTo } : null });
+              }}
+            />
+            {quietEnabled && (
+              <div className="settings__hours">
+                <HourSelect
+                  label="С"
+                  value={quietFrom}
+                  onChange={(value) => {
+                    setQuietFrom(value);
+                    update('quiet', { quiet_hours: { from: value, to: quietTo } });
+                  }}
+                />
+                <HourSelect
+                  label="До"
+                  value={quietTo}
+                  onChange={(value) => {
+                    setQuietTo(value);
+                    update('quiet', { quiet_hours: { from: quietFrom, to: value } });
+                  }}
+                />
+              </div>
+            )}
+            <p className="settings__hint">
+              {hint('quiet', 'В этом окне уведомления не приходят. Накопленное придёт первой же сводкой после окончания тишины.')}
+            </p>
+            {failure('quiet') && <p className="settings__failure">{failure('quiet')}</p>}
           </div>
+        </div>
+      </section>
+
+      <section className="settings__section" aria-labelledby="settings-storage">
+        <h2 className="settings__heading" id="settings-storage">
+          Опрос и хранение
+        </h2>
+        <div className="settings__fields">
+          <TextField
+            className="settings__field settings__field--narrow"
+            type="number"
+            min={60}
+            max={86400}
+            label="Интервал опроса, секунд"
+            defaultValue={group.poll_interval_sec}
+            hint={hint(
+              'poll',
+              'Минимум 60 секунд. Опрос идёт последовательно, поэтому очень частая проверка десятка источников всё равно упрётся в очередь запросов к Telegram.',
+            )}
+            error={failure('poll')}
+            onBlur={saveNumber('poll', group.poll_interval_sec, 'poll_interval_sec')}
+          />
+
+          <TextField
+            className="settings__field settings__field--narrow"
+            type="number"
+            min={0}
+            max={168}
+            label="Схлопывать дубли в пределах, часов"
+            defaultValue={group.dedup_window_hours}
+            hint={hint('dedup', 'Один и тот же пост из нескольких источников даёт одну запись. 0 — не схлопывать.')}
+            error={failure('dedup')}
+            onBlur={saveNumber('dedup', group.dedup_window_hours, 'dedup_window_hours')}
+          />
+
+          <TextField
+            className="settings__field settings__field--narrow"
+            type="number"
+            min={0}
+            max={3650}
+            label="Хранить прочитанное, дней"
+            defaultValue={group.retention_days}
+            hint={hint('retention', 'Непрочитанное не удаляется никогда. 0 — хранить всё.')}
+            error={failure('retention')}
+            onBlur={saveNumber('retention', group.retention_days, 'retention_days')}
+          />
+        </div>
+      </section>
+
+      <section className="settings__section" aria-labelledby="settings-delete">
+        <h2 className="settings__heading" id="settings-delete">
+          Удаление
+        </h2>
+        <p className="settings__hint">
+          Подписка удалится вместе со своими совпадениями и ключевыми словами. Источники и наборы останутся и пригодятся в других подписках.
+        </p>
+        {remove.error && (
+          <Note tone="danger" className="settings__note">
+            {remove.error.message}
+          </Note>
         )}
-        <p className="hint">
-          В этом окне уведомления не приходят. Накопленное придёт первой же сводкой после
-          окончания тишины.
-        </p>
-      </div>
+        <Button variant="danger" className="settings__delete" onClick={() => setConfirmOpen(true)}>
+          Удалить подписку
+        </Button>
+      </section>
 
-      <div className="field">
-        <label>Схлопывать дубли в пределах, часов</label>
-        <input
-          type="number"
-          min={0}
-          max={168}
-          defaultValue={group.dedup_window_hours}
-          onBlur={(event) => update({ dedup_window_hours: Number(event.target.value) })}
-        />
-        <p className="hint">
-          Один и тот же пост из нескольких источников даёт одну карточку. 0 — не схлопывать.
-        </p>
-      </div>
-
-      <div className="field">
-        <label>Хранить прочитанное, дней</label>
-        <input
-          type="number"
-          min={0}
-          max={3650}
-          defaultValue={group.retention_days}
-          onBlur={(event) => update({ retention_days: Number(event.target.value) })}
-        />
-        <p className="hint">Непрочитанное не удаляется никогда. 0 — хранить всё.</p>
-      </div>
-
-      {saved && <p className="hint">Сохранено</p>}
-
-      <hr style={{ margin: '24px 0', border: 'none', borderTop: '1px solid var(--border)' }} />
-
-      <button
-        className="ghost"
-        onClick={() => {
-          if (!confirm(`Удалить подписку «${group.name}» вместе со всеми совпадениями?`)) return;
-          void api.deleteGroup(group.id).then(() => {
-            void queryClient.invalidateQueries({ queryKey: ['groups'] });
-            navigate('/');
-          });
-        }}
+      <ConfirmDialog
+        open={confirmOpen}
+        tone="danger"
+        title="Удалить подписку?"
+        confirmLabel="Удалить подписку"
+        busy={remove.isPending}
+        onConfirm={() => remove.mutate()}
+        onCancel={() => setConfirmOpen(false)}
       >
-        Удалить подписку
-      </button>
-    </>
+        Подписка «{group.name}» удалится вместе со всеми совпадениями. Это нельзя отменить.
+      </ConfirmDialog>
+    </div>
   );
 }
 
-function HourSelect({ value, onChange }: { value: number; onChange: (value: number) => void }): JSX.Element {
+function HourSelect({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }): JSX.Element {
   return (
-    <select value={value} onChange={(event) => onChange(Number(event.target.value))}>
+    <Select className="settings__hour" label={label} value={value} onChange={(event) => onChange(Number(event.target.value))}>
       {Array.from({ length: 24 }, (_, hour) => (
         <option key={hour} value={hour}>
           {String(hour).padStart(2, '0')}:00
         </option>
       ))}
-    </select>
+    </Select>
   );
 }
