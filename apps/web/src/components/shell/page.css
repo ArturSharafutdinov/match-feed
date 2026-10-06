@@ -1,0 +1,81 @@
+/* Внутренняя страница: шапка на фоне и белый лист с собственной прокруткой. */
+.page {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.page__head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  padding: var(--s-6) var(--gap-sheet) var(--s-4) var(--s-5);
+}
+
+.page__who {
+  flex: 1;
+  min-width: 0;
+}
+
+.page__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-22);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.page__lead {
+  margin: var(--s-1) 0 0;
+  max-width: 62ch;
+  color: var(--ink-2);
+}
+
+.page__actions {
+  flex: none;
+}
+
+.page__sheet {
+  flex: 1;
+  min-height: 0;
+  margin: 0 var(--gap-sheet) var(--gap-sheet) 0;
+  padding: var(--s-6) var(--s-8) var(--s-10);
+  overflow-y: auto;
+  background: var(--surface);
+  border-radius: var(--r-sheet);
+}
+
+.page__column {
+  max-width: 880px;
+}
+
+/* Длинный текст читается в колонке до ~68 знаков. */
+.page__column--reading {
+  max-width: 68ch;
+}
+
+@media (max-width: 1024px) {
+  .page__sheet {
+    padding-inline: var(--s-6);
+  }
+}
+
+@media (max-width: 859px) {
+  .page__head {
+    gap: var(--s-3);
+    padding: var(--s-3) var(--s-4) var(--s-3);
+  }
+
+  .page__title {
+    font-size: var(--fs-18);
+  }
+
+  .page__sheet {
+    margin: 0;
+    padding: var(--s-4) var(--s-4) var(--s-9);
+    border-radius: var(--r-sheet) var(--r-sheet) 0 0;
+  }
+}

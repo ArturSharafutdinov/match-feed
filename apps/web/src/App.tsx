@@ -53,7 +53,7 @@ function Workspace({ isAdmin }: { isAdmin: boolean }): JSX.Element {
         <Route path="/" element={<MatchFeed title="Все новые" />} />
         <Route path="/groups/:id" element={<GroupPage />} />
         <Route path="/groups/:id/:tab" element={<GroupPage />} />
-        <Route path="/source-sets" element={<LegacyPage><SourceSetsPage /></LegacyPage>} />
+        <Route path="/source-sets" element={<SourceSetsPage />} />
         <Route path="/access" element={<LegacyPage><InvitesPage /></LegacyPage>} />
         <Route path="/guide" element={<LegacyPage><GuidePage /></LegacyPage>} />
       </Routes>

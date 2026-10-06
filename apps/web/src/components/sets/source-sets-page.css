@@ -1,0 +1,60 @@
+/* Страница «Наборы источников»: пояснение, форма создания и два раздела со списками. */
+.sets__hint {
+  margin: 0;
+  max-width: 62ch;
+  color: var(--ink-2);
+  font-size: var(--fs-13);
+}
+
+.sets__hint--section {
+  margin-bottom: var(--s-3);
+}
+
+.sets__create {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+  margin-top: var(--s-5);
+}
+
+.sets__input {
+  flex: 1;
+  min-width: 0;
+}
+
+.sets__submit {
+  min-height: 48px;
+}
+
+.sets__note {
+  margin-top: var(--s-4);
+}
+
+.sets__section {
+  margin-top: var(--s-8);
+}
+
+.sets__heading {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0 0 var(--s-3);
+  font-size: var(--fs-16);
+  font-weight: 700;
+}
+
+/* Скелет рассчитан на колонку списка с отступом 20px; здесь отступ листа уже есть. */
+.sets__skeleton .ui-skeleton__label,
+.sets__skeleton .ui-skeleton__row {
+  padding-inline: var(--s-3);
+}
+
+@media (max-width: 859px) {
+  .sets__create {
+    flex-wrap: wrap;
+  }
+
+  .sets__submit {
+    flex: 1 1 100%;
+  }
+}

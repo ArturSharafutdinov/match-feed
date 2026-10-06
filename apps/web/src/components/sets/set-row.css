@@ -1,0 +1,114 @@
+/* Ряд набора поверх Disclosure. Панель выровнена по тексту шапки: 12px + 40px аватар + 12px зазор. */
+.ui-disclosure.set-row {
+  --disclosure-indent: 64px;
+}
+
+.set-row__id {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  column-gap: var(--s-3);
+  align-items: center;
+}
+
+.set-row__text {
+  min-width: 0;
+}
+
+.set-row__name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+}
+
+.set-row__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-3);
+  margin-top: 2px;
+  color: var(--ink-2);
+  font-size: var(--fs-13);
+}
+
+.set-row__line {
+  margin: 0 0 var(--s-4);
+  max-width: 62ch;
+  color: var(--ink-2);
+}
+
+.set-row__note {
+  margin-bottom: var(--s-4);
+}
+
+.set-row__title {
+  margin: 0 0 var(--s-1);
+  font-size: var(--fs-15);
+  font-weight: 600;
+}
+
+.set-row__title--next {
+  margin-top: var(--s-5);
+}
+
+.set-row__status {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.set-row__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.set-row__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-4);
+  min-height: 48px;
+  padding: var(--s-1) 0;
+}
+
+.set-row__item + .set-row__item {
+  border-top: 1px solid var(--line);
+}
+
+.set-row__source {
+  min-width: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.set-row__delete {
+  margin-top: var(--s-5);
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--danger);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.set-row__delete:disabled {
+  color: var(--ink-2);
+  cursor: default;
+}
+
+@media (max-width: 859px) {
+  .ui-disclosure.set-row .ui-disclosure__panel {
+    padding-left: var(--s-3);
+  }
+
+  .set-row__item .ui-button {
+    flex: 1 1 100%;
+    min-height: var(--tap);
+  }
+}
