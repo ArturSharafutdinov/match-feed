@@ -1,0 +1,43 @@
+/* Вкладка «Ключевые слова»: вводная фраза и два раздела, как и на вкладке «Источники». */
+.keywords__lead {
+  margin: 0;
+  max-width: 62ch;
+  color: var(--ink-2);
+}
+
+.keywords__section {
+  margin-top: var(--s-8);
+}
+
+.keywords__heading {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0 0 var(--s-4);
+  font-size: var(--fs-16);
+  font-weight: 700;
+}
+
+/* Три вида слов идут столбцом с воздухом между ними: у каждого своё правило и своя подсказка. */
+.keywords__kinds {
+  display: grid;
+  gap: var(--s-6);
+}
+
+.keywords__source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-3);
+}
+
+.keywords__source-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* Скелет рассчитан на колонку списка с отступом 20px; здесь отступ листа уже есть. */
+.keywords__skeleton .ui-skeleton__label,
+.keywords__skeleton .ui-skeleton__row {
+  padding-inline: var(--s-3);
+}

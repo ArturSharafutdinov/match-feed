@@ -1,0 +1,56 @@
+/* Блок слов одного вида: правило, чипы и поле добавления. */
+.keyword-section__title {
+  margin: 0;
+  font-size: var(--fs-15);
+  font-weight: 600;
+}
+
+.keyword-section__hint {
+  margin: var(--s-1) 0 0;
+  max-width: 62ch;
+  color: var(--ink-2);
+  font-size: var(--fs-13);
+}
+
+.keyword-section__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin: var(--s-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.keyword-section__none {
+  margin: var(--s-3) 0 0;
+  color: var(--ink-2);
+}
+
+/* Стоп-слово зачёркнуто: «минус» читается и без цвета. */
+.keyword-section__struck {
+  text-decoration: line-through;
+  text-decoration-color: var(--ink-2);
+}
+
+.keyword-section__error {
+  margin-top: var(--s-3);
+}
+
+.keyword-section__form {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+  margin-top: var(--s-3);
+}
+
+.keyword-section__field {
+  flex: 1;
+  min-width: 0;
+  max-width: 360px;
+}
+
+@media (max-width: 859px) {
+  .keyword-section__field {
+    max-width: none;
+  }
+}

@@ -1,29 +1,24 @@
-import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, type Keyword, type KeywordKind } from '../api';
-
-const SECTIONS: { kind: KeywordKind; title: string; hint: string }[] = [
-  {
-    kind: 'require',
-    title: 'Обязательные слова',
-    hint: 'Должны присутствовать все. Это логика «И»: «apple» + «чип» найдёт только посты, где есть оба.',
-  },
-  {
-    kind: 'include',
-    title: 'Любое из слов',
-    hint: 'Достаточно одного попадания. Если список пуст, из источника забирается всё подряд.',
-  },
-  {
-    kind: 'exclude',
-    title: 'Стоп-слова',
-    hint: 'Любое попадание отменяет совпадение. Например «куплю» или «реклама».',
-  },
-];
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { api } from '../api';
+import { KEYWORD_SECTIONS, KeywordSection } from './keywords/KeywordSection';
+import { Avatar } from './ui/Avatar';
+import { Count } from './ui/Count';
+import { Disclosure } from './ui/Disclosure';
+import { ErrorState } from './ui/ErrorState';
+import { Pill } from './ui/Pill';
+import { SkeletonRows } from './ui/Skeleton';
+import './keywords/keywords-tab.css';
 
 export function KeywordsTab({ groupId }: { groupId: number }): JSX.Element {
   const queryClient = useQueryClient();
 
-  const { data: keywords } = useQuery({
+  const {
+    data: keywords,
+    isLoading,
+    isError,
+    isFetching,
+    refetch,
+  } = useQuery({
     queryKey: ['keywords', groupId],
     queryFn: () => api.keywords(groupId),
   });
@@ -34,107 +29,82 @@ export function KeywordsTab({ groupId }: { groupId: number }): JSX.Element {
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['keywords', groupId] });
   const all = keywords ?? [];
+  const perSource = sources ?? [];
+
+  if (isLoading) return <SkeletonRows className="keywords__skeleton" label="Загружаю ключевые слова…" count={3} />;
+
+  if (isError) {
+    return (
+      <ErrorState title="Не удалось загрузить ключевые слова." onRetry={() => void refetch()} retrying={isFetching}>
+        Сервер не ответил. Проверьте соединение и повторите попытку.
+      </ErrorState>
+    );
+  }
 
   return (
-    <>
-      <div className="group-block">
-        <h3 style={{ marginTop: 0 }}>Общие для всей подписки</h3>
-        {SECTIONS.map((section) => (
-          <KeywordSection
-            key={section.kind}
-            groupId={groupId}
-            sourceId={null}
-            section={section}
-            keywords={all.filter((k) => k.source_id === null && k.kind === section.kind)}
-            onChange={refresh}
-          />
-        ))}
-      </div>
+    <div className="keywords">
+      <p className="keywords__lead">
+        Сообщение попадает в ленту, если в нём есть все обязательные слова, хотя бы одно из «любого из» и ни одного стоп-слова.
+      </p>
 
-      {(sources ?? []).map((source) => (
-        <details key={source.binding_id} className="group-block">
-          <summary style={{ cursor: 'pointer', marginBottom: 8 }}>
-            Только для «{source.title ?? source.input}»
-            {source.use_own_keywords_only === 1 && ' — общие слова отключены'}
-          </summary>
-          {SECTIONS.map((section) => (
+      <section className="keywords__section" aria-labelledby="keywords-common">
+        <h2 className="keywords__heading" id="keywords-common">
+          Общие для всей подписки
+        </h2>
+        <div className="keywords__kinds">
+          {KEYWORD_SECTIONS.map((section) => (
             <KeywordSection
               key={section.kind}
               groupId={groupId}
-              sourceId={source.source_id}
+              sourceId={null}
               section={section}
-              keywords={all.filter((k) => k.source_id === source.source_id && k.kind === section.kind)}
+              keywords={all.filter((keyword) => keyword.source_id === null && keyword.kind === section.kind)}
               onChange={refresh}
             />
           ))}
-        </details>
-      ))}
-    </>
-  );
-}
+        </div>
+      </section>
 
-interface SectionProps {
-  groupId: number;
-  sourceId: number | null;
-  section: (typeof SECTIONS)[number];
-  keywords: Keyword[];
-  onChange: () => void;
-}
-
-function KeywordSection({ groupId, sourceId, section, keywords, onChange }: SectionProps): JSX.Element {
-  const [term, setTerm] = useState('');
-  const [error, setError] = useState<string | null>(null);
-
-  const add = useMutation({
-    mutationFn: (value: string) =>
-      api.addKeyword(groupId, { term: value, kind: section.kind, source_id: sourceId }),
-    onSuccess: () => {
-      setTerm('');
-      setError(null);
-      onChange();
-    },
-    onError: (cause: Error) => setError(cause.message),
-  });
-
-  return (
-    <div className="group-block">
-      <h4>{section.title}</h4>
-      <p className="hint" style={{ margin: 0 }}>
-        {section.hint}
-      </p>
-
-      <div className="chips">
-        {keywords.map((keyword) => (
-          <span className="chip" key={keyword.id}>
-            {keyword.term}
-            <button
-              title="Удалить"
-              onClick={() => void api.deleteKeyword(keyword.id).then(onChange)}
-            >
-              ×
-            </button>
-          </span>
-        ))}
-        {keywords.length === 0 && <span className="hint">пусто</span>}
-      </div>
-
-      <form
-        className="row"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (term.trim()) add.mutate(term.trim());
-        }}
-      >
-        <input
-          placeholder="Добавить слово или фразу"
-          value={term}
-          onChange={(event) => setTerm(event.target.value)}
-        />
-        <button type="submit" disabled={add.isPending}>
-          Добавить
-        </button>
-      </form>
-      {error && <p className="error">{error}</p>}
+      {perSource.length > 0 && (
+        <section className="keywords__section" aria-labelledby="keywords-per-source">
+          <h2 className="keywords__heading" id="keywords-per-source">
+            Только для источника
+            <Count value={perSource.length} variant="soft" />
+          </h2>
+          <ul className="ui-disclosure-list">
+            {perSource.map((source) => {
+              const name = source.title ?? source.input;
+              return (
+                <li key={source.binding_id}>
+                  <Disclosure
+                    header={
+                      <span className="keywords__source">
+                        <Avatar name={name} size="sm" />
+                        <span className="keywords__source-name">Только для «{name}»</span>
+                        {source.use_own_keywords_only === 1 && <Pill>общие слова отключены</Pill>}
+                      </span>
+                    }
+                  >
+                    <div className="keywords__kinds">
+                      {KEYWORD_SECTIONS.map((section) => (
+                        <KeywordSection
+                          key={section.kind}
+                          groupId={groupId}
+                          sourceId={source.source_id}
+                          section={section}
+                          headingLevel={3}
+                          keywords={all.filter((keyword) => keyword.source_id === source.source_id && keyword.kind === section.kind)}
+                          onChange={refresh}
+                        />
+                      ))}
+                    </div>
+                  </Disclosure>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }
