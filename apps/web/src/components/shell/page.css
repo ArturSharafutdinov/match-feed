@@ -65,12 +65,22 @@
 
 @media (max-width: 859px) {
   .page__head {
+    flex-wrap: wrap;
     gap: var(--s-3);
     padding: var(--s-3) var(--s-4) var(--s-3);
   }
 
   .page__title {
     font-size: var(--fs-18);
+  }
+
+  /* Действие страницы уходит на свою строку и тянется на всю ширину. */
+  .page__actions {
+    flex: 1 1 100%;
+  }
+
+  .page__actions > .ui-button {
+    width: 100%;
   }
 
   .page__sheet {

@@ -1,0 +1,90 @@
+/* Страница «Доступ»: пояснение, три шага и два списка. */
+.access__hint {
+  margin: 0;
+  max-width: 62ch;
+  color: var(--ink-2);
+  font-size: var(--fs-13);
+}
+
+/* Шаги идут по порядку, поэтому нумерация здесь настоящая. */
+.access__steps {
+  display: grid;
+  gap: var(--s-3);
+  max-width: 62ch;
+  margin: var(--s-4) 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.access__steps li {
+  counter-increment: step;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  column-gap: var(--s-3);
+  align-items: center;
+}
+
+.access__steps li::before {
+  content: counter(step);
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+}
+
+.access__note {
+  margin-top: var(--s-4);
+}
+
+.access__section {
+  margin-top: var(--s-8);
+}
+
+.access__heading {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0 0 var(--s-3);
+  font-size: var(--fs-16);
+  font-weight: 700;
+}
+
+.access__none {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.access__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.access__list > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.access__user {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-3);
+  min-height: 48px;
+  padding: var(--s-2) 0;
+}
+
+.access__user-name {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+/* Скелет рассчитан на колонку списка с отступом 20px; здесь отступ листа уже есть. */
+.access__skeleton .ui-skeleton__label,
+.access__skeleton .ui-skeleton__row {
+  padding-inline: var(--s-3);
+}

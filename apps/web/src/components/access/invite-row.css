@@ -1,0 +1,58 @@
+/* Строка приглашения: код слева, действия справа, подсказки ниже. Разделитель между строками рисует список. */
+.invite-row {
+  padding: var(--s-4) 0;
+}
+
+.invite-row__main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-4);
+}
+
+.invite-row__code {
+  flex: 1;
+  min-width: 0;
+  padding: var(--s-2) var(--s-3);
+  word-break: break-all;
+}
+
+.invite-row__actions {
+  display: flex;
+  gap: var(--s-2);
+}
+
+.invite-row__actions .ui-button svg {
+  width: 14px;
+  height: 14px;
+}
+
+.invite-row__hint {
+  margin: var(--s-2) 0 0;
+  max-width: 62ch;
+  color: var(--ink-2);
+  font-size: var(--fs-13);
+}
+
+.invite-row__failure {
+  margin: var(--s-2) 0 0;
+  color: var(--danger);
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+
+@media (max-width: 859px) {
+  .invite-row__code {
+    flex: 1 1 100%;
+  }
+
+  .invite-row__actions {
+    flex: 1 1 100%;
+  }
+
+  .invite-row__actions .ui-button {
+    flex: 1;
+    min-height: var(--tap);
+  }
+}

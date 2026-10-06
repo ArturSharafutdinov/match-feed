@@ -1,5 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, type Invite } from '../api';
+import { api } from '../api';
+import { InviteRow } from './access/InviteRow';
+import { Page } from './shell/Page';
+import { Avatar } from './ui/Avatar';
+import { Button } from './ui/Button';
+import { Count } from './ui/Count';
+import { Note } from './ui/Note';
+import { Pill } from './ui/Pill';
+import { SkeletonRows } from './ui/Skeleton';
+import './access/access-page.css';
 
 /** Управление доступом: приглашения и список пользователей. Только для админа. */
 export function InvitesPage(): JSX.Element {
@@ -9,85 +18,90 @@ export function InvitesPage(): JSX.Element {
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ['invites'] });
   const create = useMutation({ mutationFn: api.createInvite, onSuccess: refresh });
 
-  if (isLoading) return <p className="empty">Загрузка…</p>;
-  if (error) return <p className="empty">Раздел доступен только администратору</p>;
-
   const active = (data?.invites ?? []).filter((invite) => !invite.used_by);
+  const users = data?.users ?? [];
 
   return (
-    <>
-      <header>
-        <h2>Доступ</h2>
-        <button className="primary" onClick={() => create.mutate()} disabled={create.isPending}>
-          Создать приглашение
-        </button>
-      </header>
+    <Page
+      title="Доступ"
+      lead="Кто может пользоваться приложением."
+      actions={
+        !error && (
+          <Button variant="accent" onClick={() => create.mutate()} disabled={create.isPending} aria-busy={create.isPending || undefined}>
+            Создать приглашение
+          </Button>
+        )
+      }
+    >
+      {isLoading && <SkeletonRows className="access__skeleton" label="Загружаю доступ…" count={3} />}
 
-      <p className="hint">
-        Приглашение действует неделю и срабатывает один раз. Все пользователи делят один
-        аккаунт-парсер, поэтому открытой регистрации нет.
-      </p>
+      {error && <Note>Раздел доступен только администратору.</Note>}
 
-      <ol className="hint" style={{ paddingLeft: 18, marginTop: 4 }}>
-        <li>Создайте приглашение и передайте человеку ссылку.</li>
-        <li>Он открывает её — бот заводит аккаунт.</li>
-        <li>
-          Дальше вход в приложение: кнопка «Войти», а показанный код он отправляет боту
-          командой <code>/login код</code>.
-        </li>
-      </ol>
+      {data && (
+        <>
+          <p className="access__hint">
+            Приглашение действует неделю и срабатывает один раз. Все пользователи делят один аккаунт-парсер, поэтому открытой регистрации нет.
+          </p>
 
-      <h3>Активные приглашения</h3>
-      {active.length === 0 && <p className="hint">Нет ни одного</p>}
-      {active.map((invite) => (
-        <InviteRow key={invite.code} invite={invite} onRevoke={refresh} />
-      ))}
+          <ol className="access__steps">
+            <li>
+              <span>Создайте приглашение и передайте человеку ссылку.</span>
+            </li>
+            <li>
+              <span>Он открывает её — бот заводит аккаунт.</span>
+            </li>
+            <li>
+              <span>
+                Дальше вход в приложение: кнопка «Войти», а показанный код он отправляет боту командой <code>/login код</code>.
+              </span>
+            </li>
+          </ol>
 
-      <h3 style={{ marginTop: 28 }}>Пользователи</h3>
-      {(data?.users ?? []).map((user) => (
-        <div className="card" key={user.id}>
-          <div className="row">
-            <strong>{user.name ?? `Пользователь ${user.id}`}</strong>
-            {user.isAdmin && <span className="status ok">администратор</span>}
-            {!user.telegramLinked && <span className="status pending">без телеграма</span>}
-          </div>
-        </div>
-      ))}
-    </>
-  );
-}
+          {create.error && (
+            <Note tone="danger" className="access__note">
+              {create.error.message}
+            </Note>
+          )}
 
-function InviteRow({ invite, onRevoke }: { invite: Invite; onRevoke: () => void }): JSX.Element {
-  // Без имени бота готовой ссылки не собрать, поэтому копируем команду:
-  // её можно просто переслать, и она сработает в любом чате с ботом.
-  const copyable = invite.link ?? `/start ${invite.code}`;
+          <section className="access__section" aria-labelledby="access-invites">
+            <h2 className="access__heading" id="access-invites">
+              Активные приглашения
+              <Count value={active.length} variant="soft" />
+            </h2>
+            {active.length === 0 ? (
+              <p className="access__none">Активных приглашений нет.</p>
+            ) : (
+              <ul className="access__list">
+                {active.map((invite) => (
+                  <li key={invite.code}>
+                    <InviteRow invite={invite} onRevoke={refresh} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
 
-  return (
-    <div className="card">
-      <div className="row">
-        <code style={{ flex: 1, wordBreak: 'break-all' }}>{copyable}</code>
-        <button onClick={() => void navigator.clipboard.writeText(copyable)}>Копировать</button>
-        <button className="ghost" onClick={() => void api.revokeInvite(invite.code).then(onRevoke)}>
-          Отозвать
-        </button>
-      </div>
-
-      <p className="hint">
-        {invite.link
-          ? 'Отправьте эту ссылку человеку — при открытии бот создаст ему аккаунт.'
-          : 'Имя бота не задано, поэтому готовой ссылки нет. Попросите человека открыть вашего бота в Telegram и отправить ему эту команду.'}
-      </p>
-
-      {!invite.link && (
-        <p className="hint">
-          Чтобы вместо команды выдавалась ссылка, задайте переменную окружения{' '}
-          <code>TG_BOT_USERNAME</code> — имя бота без «@» — и перезапустите приложение.
-        </p>
+          <section className="access__section" aria-labelledby="access-users">
+            <h2 className="access__heading" id="access-users">
+              Пользователи
+              <Count value={users.length} variant="soft" />
+            </h2>
+            <ul className="access__list">
+              {users.map((user) => {
+                const name = user.name ?? `Пользователь ${user.id}`;
+                return (
+                  <li key={user.id} className="access__user">
+                    <Avatar name={name} size="sm" />
+                    <span className="access__user-name">{name}</span>
+                    {user.isAdmin && <Pill variant="soft">администратор</Pill>}
+                    {!user.telegramLinked && <Pill variant="outline">без телеграма</Pill>}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        </>
       )}
-
-      <p className="hint">
-        Действует до {new Date(invite.expires_at * 1000).toLocaleString('ru-RU')}
-      </p>
-    </div>
+    </Page>
   );
 }
