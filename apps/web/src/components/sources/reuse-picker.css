@@ -1,0 +1,75 @@
+/* Добавление источника из другой подписки: мятная текстовая кнопка и плоский список под ней. */
+.reuse-picker {
+  margin-top: var(--s-3);
+}
+
+/* Текстовая кнопка тянется к левому краю колонки, чтобы выровняться с подсказкой над ней. */
+.reuse-picker__toggle.ui-button--text {
+  margin-left: calc(var(--s-3) * -1);
+  color: var(--accent-text);
+}
+
+.reuse-picker__toggle.ui-button--text:hover:not(:disabled) {
+  background: var(--accent-tint);
+  color: var(--accent-text);
+}
+
+.reuse-picker__status {
+  margin: var(--s-2) 0 0;
+  color: var(--ink-2);
+}
+
+.reuse-picker__error {
+  margin-top: var(--s-2);
+}
+
+.reuse-picker__list {
+  margin: var(--s-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reuse-picker__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-4);
+  min-height: 48px;
+  padding: var(--s-2) 0;
+}
+
+.reuse-picker__item + .reuse-picker__item {
+  border-top: 1px solid var(--line);
+}
+
+.reuse-picker__text {
+  min-width: 0;
+}
+
+.reuse-picker__name {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.reuse-picker__where {
+  margin-left: var(--s-2);
+  color: var(--ink-2);
+  font-size: var(--fs-13);
+}
+
+.reuse-picker__close {
+  margin-top: var(--s-1);
+}
+
+@media (max-width: 859px) {
+  .reuse-picker__where {
+    display: block;
+    margin-left: 0;
+  }
+
+  .reuse-picker__item .ui-button {
+    flex: 1 1 100%;
+    min-height: var(--tap);
+  }
+}

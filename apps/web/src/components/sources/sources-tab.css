@@ -1,0 +1,62 @@
+/* Вкладка «Источники»: форма добавления, пояснения и два раздела. Разделы отделяет воздух, а не линии. */
+.sources__add {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+}
+
+.sources__input {
+  flex: 1;
+  min-width: 0;
+}
+
+.sources__submit {
+  min-height: 48px;
+}
+
+.sources__hint {
+  margin: var(--s-2) 0 0;
+  max-width: 62ch;
+  color: var(--ink-2);
+  font-size: var(--fs-13);
+}
+
+.sources__note {
+  margin-top: var(--s-4);
+}
+
+/* Вторая фраза плашки: что делать, если так и задумано. Тише основной. */
+.sources__quiet {
+  display: block;
+  margin-top: var(--s-2);
+  color: var(--ink-2);
+}
+
+.sources__section {
+  margin-top: var(--s-8);
+}
+
+.sources__heading {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0 0 var(--s-3);
+  font-size: var(--fs-16);
+  font-weight: 700;
+}
+
+/* Скелет рассчитан на колонку списка с отступом 20px; здесь отступ листа уже есть. */
+.sources__skeleton .ui-skeleton__label,
+.sources__skeleton .ui-skeleton__row {
+  padding-inline: var(--s-3);
+}
+
+@media (max-width: 859px) {
+  .sources__add {
+    flex-wrap: wrap;
+  }
+
+  .sources__submit {
+    flex: 1 1 100%;
+  }
+}

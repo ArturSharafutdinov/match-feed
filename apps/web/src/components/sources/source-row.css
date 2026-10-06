@@ -1,0 +1,158 @@
+/* Ряд источника поверх Disclosure. Панель выровнена по тексту шапки: 12px отступ кнопки + 40px аватар + 12px зазор. */
+.ui-disclosure.source-row {
+  --disclosure-indent: 64px;
+}
+
+.source-row__id {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  column-gap: var(--s-3);
+  align-items: center;
+}
+
+.source-row__text {
+  min-width: 0;
+}
+
+.source-row__name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+}
+
+.source-row__handle {
+  color: var(--ink-2);
+  font-size: var(--fs-13);
+}
+
+.source-row__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-3);
+  margin-top: 2px;
+  color: var(--ink-2);
+  font-size: var(--fs-13);
+}
+
+/* Выключенный источник не пропадает, но уходит на задний план. */
+.source-row.is-off .source-row__name {
+  color: var(--ink-2);
+  font-weight: 500;
+}
+
+.source-row.is-off .ui-avatar {
+  opacity: 0.6;
+}
+
+.source-row__line {
+  margin: 0 0 var(--s-3);
+  max-width: 62ch;
+}
+
+.source-row__line--error {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.source-row__line--quiet {
+  color: var(--ink-2);
+}
+
+.source-row__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin-bottom: var(--s-2);
+}
+
+.source-row__remove {
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--danger);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.source-row__remove:disabled {
+  color: var(--ink-2);
+  cursor: default;
+}
+
+.source-row__result {
+  margin-top: var(--s-4);
+}
+
+.source-row__result-title {
+  margin: 0 0 var(--s-3);
+  font-weight: 700;
+}
+
+.source-row__hits {
+  display: grid;
+  gap: var(--s-2);
+  margin: 0 0 var(--s-3);
+  padding: 0;
+  list-style: none;
+}
+
+/* Найденный пост — маленький пузырь с хвостиком, как сообщение в ленте. */
+.source-row__hit {
+  display: block;
+  max-width: 600px;
+  padding: var(--s-3) var(--s-4);
+  border-radius: 18px 18px 18px var(--r-tail);
+  background: var(--bubble);
+  color: inherit;
+  text-decoration: none;
+}
+
+.source-row__hit:hover {
+  background: var(--accent-tint);
+}
+
+.source-row__hit-text {
+  display: block;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.source-row__hit-terms {
+  display: block;
+  margin-top: var(--s-1);
+  color: var(--ink-2);
+  font-size: var(--fs-12);
+}
+
+@media (max-width: 859px) {
+  /* Статус уходит под название, шеврон остаётся в правом верхнем углу. */
+  .source-row__id {
+    grid-template-columns: 40px minmax(0, 1fr);
+  }
+
+  .source-row__status {
+    grid-column: 2;
+    justify-self: start;
+    margin-top: var(--s-2);
+  }
+
+  .ui-disclosure.source-row .ui-disclosure__panel {
+    padding-left: var(--s-3);
+  }
+
+  .source-row__actions .ui-button {
+    flex: 1 1 100%;
+    min-height: var(--tap);
+  }
+
+  .source-row__hit {
+    max-width: none;
+  }
+}

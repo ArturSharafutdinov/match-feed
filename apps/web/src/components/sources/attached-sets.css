@@ -1,0 +1,41 @@
+/* Подключённые наборы: заголовок, пояснение и одна строка чипов с выбором набора в конце. */
+.attached-sets {
+  margin-top: var(--s-8);
+}
+
+.attached-sets__heading {
+  margin: 0 0 var(--s-1);
+  font-size: var(--fs-16);
+  font-weight: 700;
+}
+
+.attached-sets__hint {
+  margin: 0;
+  max-width: 62ch;
+  color: var(--ink-2);
+  font-size: var(--fs-13);
+}
+
+.attached-sets__list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  margin: var(--s-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.attached-sets__none {
+  color: var(--ink-2);
+}
+
+.attached-sets__error {
+  margin-top: var(--s-3);
+}
+
+@media (max-width: 859px) {
+  .attached-sets__pick {
+    flex: 1 1 100%;
+  }
+}

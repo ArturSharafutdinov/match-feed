@@ -1,5 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
+import { Chip } from './ui/Chip';
+import { Note } from './ui/Note';
+import { Select } from './ui/Select';
+import './sources/attached-sets.css';
 
 /**
  * Наборы, подключённые к подписке. Связь живая, поэтому здесь не список
@@ -33,56 +37,68 @@ export function AttachedSets({
     mutationFn: (setId: number) => api.attachSet(subscriptionId, setId),
     onSuccess: refresh,
   });
+  const detach = useMutation({
+    mutationFn: (setId: number) => api.detachSet(subscriptionId, setId),
+    onSuccess: refresh,
+  });
 
-  const attachedIds = new Set((attached ?? []).map((set) => set.id));
+  const attachedList = attached ?? [];
+  const attachedIds = new Set(attachedList.map((set) => set.id));
   const available = (all ?? []).filter((set) => !attachedIds.has(set.id));
 
   if ((all ?? []).length === 0) return null;
 
+  const failure = attach.error ?? detach.error;
+
   return (
-    <div style={{ marginTop: 18 }}>
-      <h4 style={{ margin: '0 0 6px' }}>Наборы источников</h4>
-      <p className="hint" style={{ marginTop: 0 }}>
-        Источники из подключённого набора добавляются сюда сами и обновляются вслед за ним.
-        В списке есть и общие наборы других участников.
+    <section className="attached-sets" aria-labelledby="attached-sets-heading">
+      <h2 className="attached-sets__heading" id="attached-sets-heading">
+        Наборы источников
+      </h2>
+      <p className="attached-sets__hint">
+        Источники из подключённого набора добавляются сюда сами и обновляются вслед за ним. В списке есть и общие наборы других участников.
       </p>
 
-      <div className="chips">
-        {(attached ?? []).map((set) => (
-          <span className="chip" key={set.id}>
-            {set.name}
-            <button
-              title="Отключить"
-              onClick={() => void api.detachSet(subscriptionId, set.id).then(refresh)}
-            >
-              ×
-            </button>
-          </span>
+      <ul className="attached-sets__list">
+        {attachedList.map((set) => (
+          <li key={set.id}>
+            <Chip onRemove={() => detach.mutate(set.id)} removeLabel={`Отключить набор «${set.name}»`}>
+              {set.name}
+            </Chip>
+          </li>
         ))}
-        {(attached ?? []).length === 0 && <span className="hint">не подключено</span>}
-      </div>
+        {attachedList.length === 0 && <li className="attached-sets__none">Пока ни один набор не подключён.</li>}
+        {available.length > 0 && (
+          <li className="attached-sets__pick">
+            <Select
+              size="sm"
+              hideLabel
+              label="Подключить набор"
+              value=""
+              disabled={attach.isPending}
+              onChange={(event) => {
+                const value = Number(event.target.value);
+                const chosen = available.find((set) => set.id === value);
+                if (chosen) guard(chosen.name, () => attach.mutate(value));
+              }}
+            >
+              <option value="">Подключить набор…</option>
+              {available.map((set) => (
+                <option key={set.id} value={set.id}>
+                  {set.name} ({set.source_count})
+                  {set.is_own === 0 && ` — от ${set.owner_name ?? 'участника'}`}
+                </option>
+              ))}
+            </Select>
+          </li>
+        )}
+      </ul>
 
-      {available.length > 0 && (
-        <div className="row">
-          <select
-            defaultValue=""
-            onChange={(event) => {
-              const value = Number(event.target.value);
-              const chosen = available.find((set) => set.id === value);
-              if (chosen) guard(chosen.name, () => attach.mutate(value));
-              event.target.value = '';
-            }}
-          >
-            <option value="">Подключить набор…</option>
-            {available.map((set) => (
-              <option key={set.id} value={set.id}>
-                {set.name} ({set.source_count})
-                {set.is_own === 0 && ` — от ${set.owner_name ?? 'участника'}`}
-              </option>
-            ))}
-          </select>
-        </div>
+      {failure && (
+        <Note tone="danger" className="attached-sets__error">
+          {failure.message}
+        </Note>
       )}
-    </div>
+    </section>
   );
 }

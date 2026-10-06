@@ -8,6 +8,11 @@ export interface SwitchProps {
   label: string;
   /** Скрывает подпись визуально; имя для скринридера остаётся. */
   hideLabel?: boolean;
+  /**
+   * Полное имя для скринридера, когда видимая подпись одинакова у многих переключателей
+   * («включён» в каждом ряду списка). Должно содержать видимую подпись.
+   */
+  accessibleName?: string;
   disabled?: boolean;
   /** Изменение отправлено и ждёт ответа. */
   busy?: boolean;
@@ -18,12 +23,13 @@ export interface SwitchProps {
  * Переключатель, который применяется сразу, без кнопки «Сохранить»
  * (в отличие от флажка, который меняет значение формы).
  */
-export function Switch({ checked, onChange, label, hideLabel, disabled, busy, className }: SwitchProps): JSX.Element {
+export function Switch({ checked, onChange, label, hideLabel, accessibleName, disabled, busy, className }: SwitchProps): JSX.Element {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
+      aria-label={accessibleName}
       aria-busy={busy || undefined}
       disabled={disabled}
       className={cx('ui-switch', className)}
