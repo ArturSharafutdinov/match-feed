@@ -1,0 +1,110 @@
+.ui-empty {
+  padding: var(--s-5) var(--s-5) var(--s-8);
+}
+
+.ui-empty__win {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+}
+
+/* Тот же элемент, что счётчик в боковой колонке, только выросший. Onest: у Unbounded нуль похож на букву «О». */
+.ui-empty__zero {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  min-width: 64px;
+  height: 64px;
+  padding: 0 var(--s-5);
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-family: var(--font-ui);
+  font-size: var(--fs-28);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.ui-empty__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-22);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+
+.ui-empty__title--sm {
+  font-size: var(--fs-18);
+}
+
+.ui-empty__text {
+  max-width: 44ch;
+  margin-top: var(--s-3);
+  font-size: var(--fs-15);
+  line-height: 1.5;
+}
+
+.ui-empty__text p {
+  margin: 0;
+}
+
+.ui-empty__steps {
+  display: grid;
+  gap: var(--s-4);
+  margin: var(--s-5) 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.ui-empty__steps li {
+  counter-increment: step;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  column-gap: var(--s-3);
+  align-items: start;
+}
+
+.ui-empty__steps li::before {
+  content: counter(step);
+  grid-row: 1 / span 2;
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+}
+
+.ui-empty__steps strong {
+  font-size: var(--fs-15);
+  line-height: 1.3;
+}
+
+.ui-empty__steps p {
+  margin: 2px 0 0;
+  color: var(--ink-2);
+  font-size: var(--fs-14);
+}
+
+.ui-empty__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3) var(--s-5);
+  margin-top: var(--s-5);
+}
+
+@media (max-width: 859px) {
+  .ui-empty {
+    padding-left: var(--s-4);
+    padding-right: var(--s-4);
+  }
+
+  .ui-empty__actions > .ui-button {
+    flex: 1 1 100%;
+  }
+}

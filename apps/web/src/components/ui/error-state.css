@@ -1,0 +1,22 @@
+.ui-error {
+  padding: var(--s-2) var(--s-5) var(--s-8);
+}
+
+/* Заголовок ошибки — отдельной крупной строкой над пояснением. */
+.ui-error .ui-note__title {
+  display: block;
+  margin-bottom: var(--s-1);
+  font-size: var(--fs-18);
+  font-weight: 700;
+}
+
+.ui-error .ui-note__text {
+  font-size: var(--fs-15);
+}
+
+@media (max-width: 859px) {
+  .ui-error {
+    padding-left: var(--s-4);
+    padding-right: var(--s-4);
+  }
+}

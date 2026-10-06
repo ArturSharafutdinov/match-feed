@@ -1,0 +1,35 @@
+.ui-segmented {
+  display: inline-flex;
+  padding: 3px;
+  background: var(--surface-2);
+  border-radius: var(--r-pill);
+}
+
+.ui-segmented__option {
+  min-height: 32px;
+  padding: 0 var(--s-4);
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-14);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ui-segmented__option:hover {
+  color: var(--ink);
+}
+
+/* Выбранный вариант получает «плашку»: различие не держится на одном цвете. */
+.ui-segmented__option[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+@media (pointer: coarse) {
+  .ui-segmented__option {
+    min-height: 40px;
+  }
+}

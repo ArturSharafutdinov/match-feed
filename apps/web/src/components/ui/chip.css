@@ -1,0 +1,76 @@
+.ui-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  max-width: 100%;
+  min-height: 36px;
+  padding: 0 var(--s-1) 0 var(--s-4);
+  border: 1.5px solid transparent;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: var(--fs-14);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.ui-chip--static {
+  padding-right: var(--s-4);
+}
+
+.ui-chip--prefixed {
+  padding-left: var(--s-3);
+}
+
+.ui-chip__prefix {
+  display: inline-flex;
+  align-items: center;
+  margin-right: var(--s-1);
+  font-weight: 700;
+}
+
+.ui-chip__prefix svg {
+  width: 14px;
+  height: 14px;
+}
+
+.ui-chip--soft {
+  background: var(--accent-tint);
+  color: var(--accent-text);
+}
+
+.ui-chip--outline {
+  background: transparent;
+  border-color: var(--ink);
+}
+
+.ui-chip__remove {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.ui-chip__remove svg {
+  width: 10px;
+  height: 10px;
+}
+
+.ui-chip__remove:hover {
+  background: var(--surface);
+  color: var(--danger);
+}
+
+@media (pointer: coarse) {
+  .ui-chip__remove {
+    width: 36px;
+    height: 36px;
+  }
+}

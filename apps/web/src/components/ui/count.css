@@ -1,0 +1,21 @@
+.ui-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 var(--s-2);
+  background: var(--accent);
+  color: var(--on-accent);
+  border-radius: var(--r-pill);
+  font-size: var(--fs-12);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.ui-count--soft {
+  background: var(--accent-tint);
+  color: var(--accent-text);
+}

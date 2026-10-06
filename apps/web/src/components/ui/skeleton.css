@@ -1,0 +1,87 @@
+/* Скелет статичный: мерцание отвлекает, а загрузка обычно короткая. Цвет виден на --bg в обеих темах. */
+.ui-skeleton__label {
+  margin: 0;
+  padding: var(--s-2) var(--s-5) var(--s-3);
+  color: var(--ink-2);
+  font-size: var(--fs-14);
+}
+
+.ui-skeleton__row {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-5);
+}
+
+.ui-skeleton__avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--line);
+}
+
+.ui-skeleton__avatar--lg {
+  width: 48px;
+  height: 48px;
+}
+
+.ui-skeleton__lines {
+  display: block;
+}
+
+.ui-skeleton__line {
+  display: block;
+  height: 12px;
+  border-radius: var(--s-2);
+  background: var(--line);
+}
+
+.ui-skeleton__line + .ui-skeleton__line {
+  margin-top: var(--s-2);
+}
+
+.ui-skeleton__line--w30 {
+  width: 30%;
+}
+.ui-skeleton__line--w45 {
+  width: 45%;
+}
+.ui-skeleton__line--w60 {
+  width: 60%;
+}
+.ui-skeleton__line--w80 {
+  width: 80%;
+}
+.ui-skeleton__line--w100 {
+  width: 100%;
+}
+
+.ui-skeleton__sheet {
+  padding: var(--s-6);
+}
+
+.ui-skeleton__sheet-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+}
+
+.ui-skeleton__sheet-head .ui-skeleton__lines {
+  flex: 1;
+}
+
+.ui-skeleton__bubble {
+  max-width: 560px;
+  height: 150px;
+  margin-top: var(--s-6);
+  border-radius: var(--r-bubble) var(--r-bubble) var(--r-bubble) var(--r-tail);
+  background: var(--line);
+}
+
+@media (max-width: 859px) {
+  .ui-skeleton__label,
+  .ui-skeleton__row {
+    padding-left: var(--s-4);
+    padding-right: var(--s-4);
+  }
+}

@@ -1,0 +1,89 @@
+/* Отступ панели под аватар: 40px аватар + 12px зазор. Переопределяется там, где аватара нет. */
+.ui-disclosure {
+  --disclosure-indent: 52px;
+  border-radius: var(--r-row);
+}
+
+.ui-disclosure-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ui-disclosure-list > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.ui-disclosure:hover {
+  background: var(--hover);
+}
+
+.ui-disclosure__head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding-right: var(--s-2);
+}
+
+.ui-disclosure__toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-3);
+  border: 0;
+  border-radius: var(--r-row);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ui-disclosure__header {
+  flex: 1;
+  min-width: 0;
+}
+
+.ui-disclosure__chevron {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--ink-2);
+  transition: transform 0.15s;
+}
+
+.ui-disclosure__toggle[aria-expanded='true'] .ui-disclosure__chevron {
+  transform: rotate(180deg);
+}
+
+.ui-disclosure__aside {
+  flex: none;
+}
+
+.ui-disclosure__panel {
+  padding: var(--s-1) var(--s-4) var(--s-5) var(--disclosure-indent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-disclosure__chevron {
+    transition: none;
+  }
+}
+
+/* На телефоне слот справа переносится под кнопку, с тем же отступом, что у панели. */
+@media (max-width: 859px) {
+  .ui-disclosure__head {
+    flex-wrap: wrap;
+  }
+
+  .ui-disclosure__aside {
+    flex: 1 1 100%;
+    padding: 0 0 var(--s-2) var(--disclosure-indent);
+  }
+
+  .ui-disclosure__panel {
+    padding-right: var(--s-3);
+  }
+}

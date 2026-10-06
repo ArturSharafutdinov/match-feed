@@ -1,0 +1,74 @@
+.ui-checkbox {
+  --checkbox-radius: 7px;
+}
+
+.ui-checkbox__row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: var(--tap);
+  cursor: pointer;
+}
+
+/* Нативный input скрыт визуально, но остаётся фокусируемым. */
+.ui-checkbox__input {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.ui-checkbox__box {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  background: var(--surface);
+  border: 1.5px solid var(--line-input);
+  border-radius: var(--checkbox-radius);
+  color: transparent;
+}
+
+.ui-checkbox__box svg {
+  width: 14px;
+  height: 14px;
+}
+
+.ui-checkbox__row:hover .ui-checkbox__box {
+  border-color: var(--ink-2);
+}
+
+.ui-checkbox__input:checked + .ui-checkbox__box {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.ui-checkbox__input:focus-visible + .ui-checkbox__box {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.ui-checkbox__input:disabled + .ui-checkbox__box {
+  background: var(--surface-2);
+  border-color: var(--line);
+}
+
+.ui-checkbox__input:disabled ~ .ui-checkbox__label {
+  color: var(--ink-2);
+}
+
+.ui-checkbox__label {
+  font-size: var(--fs-14);
+  color: var(--ink);
+}
+
+.ui-checkbox__hint {
+  margin: 0 0 var(--s-2) calc(22px + var(--s-3));
+  color: var(--ink-2);
+  font-size: var(--fs-13);
+}

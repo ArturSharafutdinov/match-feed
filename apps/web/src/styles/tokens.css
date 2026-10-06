@@ -42,6 +42,7 @@
 
   /* ошибка */
   --danger: #B53428;
+  --on-danger: #FFFFFF;
   --danger-tint: #FBE4E0;
 
   --focus: var(--accent-text);
@@ -126,6 +127,7 @@
     --accent-tint: #1F4A40;
 
     --danger: #FF8F80;
+    --on-danger: #2A0F0B;
     --danger-tint: #3A2426;
 
     --av-bg-l: 28%;

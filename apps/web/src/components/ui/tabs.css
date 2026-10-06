@@ -1,0 +1,52 @@
+.ui-tabs {
+  display: flex;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-8) var(--s-4);
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ui-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.ui-tabs__item {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 var(--s-4);
+  border-radius: var(--r-pill);
+  color: var(--ink-2);
+  font-size: var(--fs-15);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.ui-tabs__item:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+/* Активная вкладка отличается плашкой и весом, а не только цветом. */
+.ui-tabs__item[aria-current='page'] {
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+@media (max-width: 859px) {
+  .ui-tabs {
+    gap: var(--s-1);
+    padding: var(--s-1) var(--s-4) var(--s-3);
+    /* Размытый правый край: видно, что вкладки продолжаются за экраном. */
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  }
+
+  .ui-tabs__item {
+    padding: 0 var(--s-3);
+    font-size: var(--fs-14);
+  }
+}

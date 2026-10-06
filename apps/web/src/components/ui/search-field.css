@@ -1,0 +1,51 @@
+.ui-search {
+  position: relative;
+}
+
+.ui-search__input {
+  padding-left: 44px;
+  padding-right: 52px;
+}
+
+/* Родной крестик браузера заменён собственной кнопкой очистки. */
+.ui-search__input::-webkit-search-cancel-button,
+.ui-search__input::-webkit-search-decoration {
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.ui-search__icon {
+  position: absolute;
+  left: var(--s-3);
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  margin-top: -9px;
+  color: var(--ink-2);
+  pointer-events: none;
+}
+
+.ui-search__key {
+  position: absolute;
+  right: var(--s-3);
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.ui-search__clear {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+/* На тач-экране клавиши «/» нет, и подсказка только мешает. */
+@media (pointer: coarse) {
+  .ui-search__key {
+    display: none;
+  }
+
+  .ui-search__clear {
+    right: 0;
+  }
+}

@@ -1,0 +1,13 @@
+.ui-confirm__text {
+  max-width: 46ch;
+  font-size: var(--fs-15);
+  line-height: 1.5;
+}
+
+.ui-confirm__text p {
+  margin: 0;
+}
+
+.ui-confirm__text p + p {
+  margin-top: var(--s-2);
+}

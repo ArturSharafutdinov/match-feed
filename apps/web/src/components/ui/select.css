@@ -1,0 +1,37 @@
+.ui-select {
+  position: relative;
+}
+
+.ui-select__control {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 40px;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+
+.ui-select__control--sm {
+  min-height: 36px;
+  font-size: var(--fs-14);
+}
+
+.ui-select__control:hover:not(:disabled) {
+  border-color: var(--ink-2);
+}
+
+.ui-select__chevron {
+  position: absolute;
+  right: var(--s-3);
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  margin-top: -8px;
+  color: var(--ink-2);
+  pointer-events: none;
+}
+
+@media (pointer: coarse) {
+  .ui-select__control--sm {
+    min-height: var(--tap);
+  }
+}

@@ -1,0 +1,62 @@
+/* Общие стили поля ввода: TextField, SearchField и Select. */
+.ui-field {
+  display: grid;
+  gap: var(--s-1);
+  min-width: 0;
+}
+
+.ui-field__label {
+  color: var(--ink);
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+
+.ui-field__control {
+  width: 100%;
+  min-height: var(--tap);
+  padding: 0 var(--s-4);
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line-input);
+  border-radius: var(--r-field);
+  font: inherit;
+  font-size: var(--fs-15);
+}
+
+.ui-field__control--lg {
+  min-height: 48px;
+}
+
+.ui-field__control::placeholder {
+  color: var(--ink-2);
+  opacity: 1;
+}
+
+/* Явно: прежнее правило `input:focus` слабее нужного кольца, а оно должно быть видно всегда. */
+.ui-field__control:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  border-color: var(--accent-text);
+}
+
+.ui-field__control:disabled {
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+
+.ui-field__control[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.ui-field__hint {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-13);
+}
+
+.ui-field__error {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--fs-13);
+  font-weight: 600;
+}

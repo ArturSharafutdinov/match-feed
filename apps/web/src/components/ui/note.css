@@ -1,0 +1,58 @@
+.ui-note {
+  display: flex;
+  gap: var(--s-3);
+  padding: var(--s-4) var(--s-5);
+  background: var(--accent-tint);
+  color: var(--ink);
+  border-radius: var(--r-banner);
+  font-size: var(--fs-14);
+  line-height: 1.5;
+}
+
+.ui-note--danger {
+  --icon-cut: var(--danger-tint);
+  background: var(--danger-tint);
+}
+
+.ui-note__icon {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  color: var(--danger);
+}
+
+.ui-note__body {
+  min-width: 0;
+}
+
+.ui-note__text {
+  margin: 0;
+  max-width: 70ch;
+}
+
+.ui-note--danger .ui-note__title {
+  color: var(--danger);
+}
+
+.ui-note__title {
+  font-weight: 600;
+}
+
+.ui-note__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  margin-top: var(--s-4);
+}
+
+@media (max-width: 559px) {
+  .ui-note {
+    padding: var(--s-3) var(--s-4);
+  }
+
+  .ui-note__actions > * {
+    flex: 1 1 100%;
+  }
+}

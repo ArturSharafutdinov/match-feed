@@ -1,0 +1,39 @@
+.ui-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 var(--s-3);
+  border: 1.5px solid transparent;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-13);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.ui-status svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
+
+.ui-status--ok {
+  background: var(--accent-tint);
+  color: var(--accent-text);
+}
+
+.ui-status--pending {
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+
+.ui-status--needs_join {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.ui-status--error {
+  border-color: var(--danger);
+  color: var(--danger);
+}

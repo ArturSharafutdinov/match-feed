@@ -1,0 +1,58 @@
+.ui-avatar {
+  --avatar-size: 40px;
+  --h: 165;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: var(--avatar-size);
+  height: var(--avatar-size);
+  border-radius: 50%;
+  background: hsl(var(--h) var(--av-s) var(--av-bg-l));
+  color: hsl(var(--h) var(--av-s) var(--av-fg-l));
+  font-size: calc(var(--avatar-size) * 0.33);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  user-select: none;
+}
+
+.ui-avatar--xs {
+  --avatar-size: 24px;
+}
+
+.ui-avatar--sm {
+  --avatar-size: 28px;
+}
+
+.ui-avatar--lg {
+  --avatar-size: 48px;
+}
+
+/* Тон не бывает фиолетовым: набор подобран под мятный акцент. */
+.ui-avatar--tone-0 {
+  --h: 165;
+}
+.ui-avatar--tone-1 {
+  --h: 215;
+}
+.ui-avatar--tone-2 {
+  --h: 30;
+}
+.ui-avatar--tone-3 {
+  --h: 340;
+}
+.ui-avatar--tone-4 {
+  --h: 90;
+}
+.ui-avatar--tone-5 {
+  --h: 195;
+}
+.ui-avatar--tone-6 {
+  --h: 55;
+}
+
+.ui-avatar--muted {
+  background: transparent;
+  border: 2px solid var(--line);
+  color: var(--ink-2);
+}
