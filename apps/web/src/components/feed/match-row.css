@@ -136,7 +136,7 @@
   }
 }
 
-@media (max-width: 859px) {
+@media (max-width: 1023px) {
   .match-row__main {
     padding-left: var(--s-4);
   }

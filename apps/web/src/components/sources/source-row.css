@@ -131,7 +131,7 @@
   font-size: var(--fs-12);
 }
 
-@media (max-width: 859px) {
+@media (max-width: 1023px) {
   /* Статус уходит под название, шеврон остаётся в правом верхнем углу. */
   .source-row__id {
     grid-template-columns: 40px minmax(0, 1fr);

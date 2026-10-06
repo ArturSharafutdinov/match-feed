@@ -78,7 +78,7 @@
   background: var(--line);
 }
 
-@media (max-width: 859px) {
+@media (max-width: 1023px) {
   .ui-skeleton__label,
   .ui-skeleton__row {
     padding-left: var(--s-4);

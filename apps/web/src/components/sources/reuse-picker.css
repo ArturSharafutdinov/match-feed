@@ -62,7 +62,7 @@
   margin-top: var(--s-1);
 }
 
-@media (max-width: 859px) {
+@media (max-width: 1023px) {
   .reuse-picker__where {
     display: block;
     margin-left: 0;

@@ -73,7 +73,7 @@
 }
 
 /* На телефоне слот справа переносится под кнопку, с тем же отступом, что у панели. */
-@media (max-width: 859px) {
+@media (max-width: 1023px) {
   .ui-disclosure__head {
     flex-wrap: wrap;
   }

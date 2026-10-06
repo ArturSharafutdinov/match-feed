@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-/** Следит за медиа-запросом, например `(max-width: 859px)`. */
+/** Следит за медиа-запросом, например `(max-width: 1023px)`. */
 export function useMediaQuery(query: string): boolean {
   const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
 

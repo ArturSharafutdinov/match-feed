@@ -181,7 +181,7 @@
 }
 
 /* На телефоне лист — отдельный экран поверх списка (стек). */
-@media (max-width: 859px) {
+@media (max-width: 1023px) {
   .reading-sheet {
     position: fixed;
     inset: 0;
@@ -225,7 +225,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  @media (max-width: 859px) {
+  @media (max-width: 1023px) {
     .reading-sheet {
       transition: transform 0.2s ease-out, visibility 0.2s;
     }

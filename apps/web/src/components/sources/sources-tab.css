@@ -51,7 +51,7 @@
   padding-inline: var(--s-3);
 }
 
-@media (max-width: 859px) {
+@media (max-width: 1023px) {
   .sources__add {
     flex-wrap: wrap;
   }

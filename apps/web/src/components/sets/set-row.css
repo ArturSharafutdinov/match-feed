@@ -102,7 +102,7 @@
   cursor: default;
 }
 
-@media (max-width: 859px) {
+@media (max-width: 1023px) {
   .ui-disclosure.set-row .ui-disclosure__panel {
     padding-left: var(--s-3);
   }

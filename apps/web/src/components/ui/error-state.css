@@ -14,7 +14,7 @@
   font-size: var(--fs-15);
 }
 
-@media (max-width: 859px) {
+@media (max-width: 1023px) {
   .ui-error {
     padding-left: var(--s-4);
     padding-right: var(--s-4);

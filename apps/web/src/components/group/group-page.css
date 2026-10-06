@@ -80,7 +80,7 @@
   }
 }
 
-@media (max-width: 859px) {
+@media (max-width: 1023px) {
   .group__head {
     flex-wrap: wrap;
     gap: var(--s-3);

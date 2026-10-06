@@ -98,7 +98,7 @@
   margin-top: var(--s-5);
 }
 
-@media (max-width: 859px) {
+@media (max-width: 1023px) {
   .ui-empty {
     padding-left: var(--s-4);
     padding-right: var(--s-4);

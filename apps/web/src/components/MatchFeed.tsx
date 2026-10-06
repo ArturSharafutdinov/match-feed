@@ -30,7 +30,7 @@ export function MatchFeed({ groupId, title }: Props): JSX.Element {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const mobile = useMediaQuery('(max-width: 859px)');
+  const mobile = useMediaQuery('(max-width: 1023px)');
   const searchRef = useRef<HTMLInputElement>(null);
 
   // Лента по умолчанию показывает только новое: смысл приложения в том, что

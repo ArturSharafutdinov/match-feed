@@ -42,7 +42,7 @@
   font-weight: 600;
 }
 
-@media (max-width: 859px) {
+@media (max-width: 1023px) {
   .invite-row__code {
     flex: 1 1 100%;
   }

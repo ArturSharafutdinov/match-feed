@@ -68,7 +68,7 @@
   margin-top: var(--s-4);
 }
 
-@media (max-width: 859px) {
+@media (max-width: 1023px) {
   .settings__field .ui-field__control,
   .settings__field .ui-select,
   .settings__field--narrow .ui-field__control {
