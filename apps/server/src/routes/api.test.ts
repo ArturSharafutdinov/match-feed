@@ -3,6 +3,10 @@ import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../app.js';
 import { getDb } from '../db/index.js';
 import { createSession, SESSION_COOKIE } from '../auth/session.js';
+import { getSubscription, insertMatch } from '../db/repo.js';
+import { dispatchMatch, pendingMatches } from '../notify/dispatch.js';
+import { runDigestTick } from '../notify/digest.js';
+import { subscribe, type FeedEvent } from '../notify/feed.js';
 
 let app: FastifyInstance;
 /** Сессионные куки двух пользователей: второй нужен для проверок изоляции. */
@@ -111,6 +115,76 @@ describe('группы поиска', () => {
       payload: { poll_interval_sec: 5 },
     });
     expect(response.statusCode).toBe(400);
+  });
+});
+
+describe('возврат из тихого режима', () => {
+  /** Свежее совпадение в группе: вставка и решение о доставке, как это делает поллер. */
+  function arrive(groupId: number, sourceId: number, messageId: number): void {
+    const id = insertMatch({
+      subscriptionId: groupId,
+      sourceId,
+      tgMessageId: messageId,
+      text: `объявление ${messageId}`,
+      textHash: `hash-${messageId}`,
+      messageDate: 0,
+      link: `https://t.me/x/${messageId}`,
+      matchedTerms: [],
+      senderTitle: null,
+      hasMedia: false,
+      dupOfMatchId: null,
+    });
+    const match = getDb().prepare('SELECT * FROM matches WHERE id = ?').get(id) as Parameters<typeof dispatchMatch>[1];
+    dispatchMatch(getSubscription(groupId)!, match);
+  }
+
+  const setMode = (groupId: number, delivery_mode: string) =>
+    as(1)({ method: 'PATCH', url: `/api/subscriptions/${groupId}`, payload: { delivery_mode } });
+
+  it.each(['instant', 'digest'])(
+    'накопленное до тишины и за её время не приходит в Telegram после возврата в %s',
+    async (mode) => {
+      const groupId = await createGroup();
+      const sourceId = seedSource(groupId, 'alpha');
+
+      // Две находки копятся в сводке и в Telegram ещё не ушли.
+      await setMode(groupId, 'digest');
+      arrive(groupId, sourceId, 1);
+      arrive(groupId, sourceId, 2);
+      expect(pendingMatches(groupId)).toHaveLength(2);
+
+      // Рассылку выключили, ещё одно объявление пришло в тишине.
+      await setMode(groupId, 'silent');
+      arrive(groupId, sourceId, 3);
+
+      // Рассылку включили: старое пропускается, а в ленте оно остаётся.
+      await setMode(groupId, mode);
+      expect(pendingMatches(groupId)).toHaveLength(0);
+
+      const events: FeedEvent[] = [];
+      const stop = subscribe(({ event }) => events.push(event));
+      runDigestTick();
+      stop();
+      expect(events.filter((event) => event.type === 'digest')).toEqual([]);
+
+      const feed = await as(1)({ method: 'GET', url: '/api/matches' });
+      expect(feed.json().items).toHaveLength(3);
+
+      // А вот новое после включения доставляется как обычно.
+      arrive(groupId, sourceId, 4);
+      expect(pendingMatches(groupId)).toHaveLength(mode === 'digest' ? 1 : 0);
+    },
+  );
+
+  it('смена одного режима на другой без тишины ничего не пропускает', async () => {
+    const groupId = await createGroup();
+    const sourceId = seedSource(groupId, 'alpha');
+
+    await setMode(groupId, 'digest');
+    arrive(groupId, sourceId, 1);
+    await setMode(groupId, 'instant');
+
+    expect(pendingMatches(groupId)).toHaveLength(1);
   });
 });
 

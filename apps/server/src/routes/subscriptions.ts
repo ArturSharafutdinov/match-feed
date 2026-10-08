@@ -5,6 +5,7 @@ import { getOwnedSubscription, getSubscription, listSubscriptions } from '../db/
 import { currentUser } from '../auth/plugin.js';
 import { nowSec } from '../db/types.js';
 import { unreadStats } from '../db/matchesQuery.js';
+import { skipPending } from '../notify/dispatch.js';
 
 const quietHours = z.object({ from: z.number().int().min(0).max(23), to: z.number().int().min(0).max(23) });
 
@@ -72,6 +73,12 @@ export async function subscriptionRoutes(app: FastifyInstance): Promise<void> {
       getDb()
         .prepare(`UPDATE subscriptions SET ${fields.join(', ')} WHERE id = ?`)
         .run(...values, id);
+    }
+
+    // Выход из «тихо» — тот же принцип, что и после паузы: ловим новое, а не разгребаем накопленное.
+    // Находки, которые копились до тишины (сводка, тихие часы), в Telegram не уходят; в ленте они остаются.
+    if (existing.delivery_mode === 'silent' && body.delivery_mode !== undefined && body.delivery_mode !== 'silent') {
+      skipPending(id);
     }
     return getSubscription(id);
   });

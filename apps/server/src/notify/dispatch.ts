@@ -73,6 +73,17 @@ export function markNotified(matchIds: number[]): void {
     .run(nowSec(), ...matchIds);
 }
 
+/**
+ * Пропускает всё, что ещё не ушло в Telegram: совпадения остаются в ленте и архиве,
+ * но ни уведомлением, ни сводкой больше не придут. Нужно при возврате из `silent`:
+ * то, что копилось до тишины, не должно вывалиться пачкой, приходит только новое.
+ */
+export function skipPending(subscriptionId: number): number {
+  const ids = pendingMatches(subscriptionId).map((match) => match.id);
+  markNotified(ids);
+  return ids.length;
+}
+
 /** Совпадения, которые ещё никого не уведомили. */
 export function pendingMatches(subscriptionId: number): MatchRow[] {
   return getDb()
