@@ -1,0 +1,187 @@
+/*
+ * Плашка над выделенным словом. Плоская и инвертированная (тёмная на светлом листе, светлая в тёмной теме):
+ * без тени она отделяется от белого листа и серого пузыря контрастом, а не обводкой.
+ * «Хвостик» повторяет хвост пузыря сообщения и указывает на выделение.
+ * Радиус ряда снаружи, радиус поля у кнопок внутри: 16 − 4 отступа = 12.
+ */
+.keyword-popup {
+  --pop-bg: var(--ink);
+  --pop-fg: var(--surface);
+  --pop-dim: color-mix(in srgb, var(--pop-fg) 72%, var(--pop-bg));
+  --pop-hover: color-mix(in srgb, var(--pop-fg) 16%, var(--pop-bg));
+
+  position: fixed;
+  left: var(--kw-x, 0);
+  top: var(--kw-y, 0);
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  max-width: calc(100vw - 16px);
+  padding: var(--s-1);
+  border-radius: var(--r-row);
+  background: var(--pop-bg);
+  color: var(--pop-fg);
+  font-size: var(--fs-14);
+  line-height: 1.25;
+}
+
+.keyword-popup[data-offscreen] {
+  visibility: hidden;
+}
+
+.keyword-popup::after {
+  content: '';
+  position: absolute;
+  left: var(--kw-notch, 24px);
+  width: 10px;
+  height: 8px;
+  background: var(--pop-bg);
+}
+
+.keyword-popup[data-side='above']::after {
+  top: 100%;
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+
+.keyword-popup[data-side='below']::after {
+  bottom: 100%;
+  clip-path: polygon(0 100%, 100% 100%, 0 0);
+}
+
+.keyword-popup :focus-visible {
+  outline: 3px solid var(--pop-fg);
+  outline-offset: 1px;
+}
+
+.keyword-popup__term {
+  max-width: 24ch;
+  margin-right: var(--s-1);
+  padding: 0 var(--s-3);
+  border-right: 1px solid var(--pop-hover);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.keyword-popup__actions {
+  display: flex;
+  gap: 2px;
+}
+
+.keyword-popup__button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  min-height: 36px;
+  padding: 0 var(--s-3);
+  border: 0;
+  border-radius: var(--r-field);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.keyword-popup__button:hover:not(:disabled) {
+  background: var(--pop-hover);
+}
+
+.keyword-popup__button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.keyword-popup__glyph {
+  font-weight: 700;
+}
+
+/* Итог: что добавлено (до двух строк, это главное) и куда (одна строка, название обрезается), справа кнопка. */
+.keyword-popup--outcome {
+  flex-wrap: nowrap;
+  gap: var(--s-2);
+  max-width: min(440px, calc(100vw - 16px));
+  padding: var(--s-1) var(--s-1) var(--s-1) var(--s-4);
+}
+
+.keyword-popup__message {
+  display: grid;
+  flex: 1;
+  gap: 1px;
+  min-width: 0;
+  margin: 0;
+  padding: var(--s-2) 0;
+}
+
+.keyword-popup__message b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-weight: 600;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.keyword-popup__message span {
+  color: var(--pop-dim);
+  font-size: var(--fs-13);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.keyword-popup--outcome .keyword-popup__button {
+  flex: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .keyword-popup {
+    animation: keyword-popup-in 0.12s ease-out;
+  }
+
+  .keyword-popup[data-side='below'] {
+    --kw-shift: -4px;
+  }
+
+  @keyframes keyword-popup-in {
+    from {
+      opacity: 0;
+      translate: 0 var(--kw-shift, 4px);
+    }
+  }
+}
+
+@media (pointer: coarse) {
+  .keyword-popup__button {
+    min-height: var(--tap);
+  }
+}
+
+/* Узкий экран: слово отдельной строкой, три кнопки делят остальную ширину. */
+@media (max-width: 560px) {
+  .keyword-popup:not(.keyword-popup--outcome) {
+    width: calc(100vw - 16px);
+    max-width: 420px;
+  }
+
+  .keyword-popup__term {
+    flex: 1 0 100%;
+    max-width: none;
+    margin: 0;
+    padding: var(--s-2) var(--s-3) var(--s-1);
+    border-right: 0;
+  }
+
+  .keyword-popup__actions {
+    flex: 1 0 100%;
+  }
+
+  .keyword-popup__actions .keyword-popup__button {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 0 var(--s-2);
+  }
+}

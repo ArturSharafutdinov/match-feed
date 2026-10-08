@@ -11,6 +11,8 @@ import './keyword-section.css';
 export interface KeywordSectionInfo {
   kind: KeywordKind;
   title: string;
+  /** Короткое имя вида в единственном числе: подпись кнопки, когда слово добавляют из текста сообщения. */
+  action: string;
   hint: string;
 }
 
@@ -18,16 +20,19 @@ export const KEYWORD_SECTIONS: KeywordSectionInfo[] = [
   {
     kind: 'require',
     title: 'Обязательные слова',
+    action: 'Обязательное',
     hint: 'Должны присутствовать все. Это логика «И»: «apple» + «чип» найдёт только посты, где есть оба.',
   },
   {
     kind: 'include',
     title: 'Любое из слов',
+    action: 'Любое',
     hint: 'Достаточно одного попадания. Если список пуст, из источника забирается всё подряд.',
   },
   {
     kind: 'exclude',
     title: 'Стоп-слова',
+    action: 'Стоп-слово',
     hint: 'Любое попадание отменяет совпадение. Например «куплю» или «реклама».',
   },
 ];
@@ -36,7 +41,7 @@ export const KEYWORD_SECTIONS: KeywordSectionInfo[] = [
  * Вид слова читается формой, а не цветом: обязательное — мятная заливка и «+»,
  * «любое из» — серая заливка без значка, стоп-слово — контур, «−» и зачёркивание.
  */
-const CHIP: Record<KeywordKind, { tone: 'soft' | 'neutral' | 'outline'; prefix?: string }> = {
+export const KEYWORD_CHIP: Record<KeywordKind, { tone: 'soft' | 'neutral' | 'outline'; prefix?: string }> = {
   require: { tone: 'soft', prefix: '+' },
   include: { tone: 'neutral' },
   exclude: { tone: 'outline', prefix: '−' },
@@ -57,7 +62,7 @@ export function KeywordSection({ groupId, sourceId, section, keywords, onChange,
   const [term, setTerm] = useState('');
   const [error, setError] = useState<string | null>(null);
   const Heading = headingLevel === 3 ? 'h3' : 'h4';
-  const chip = CHIP[section.kind];
+  const chip = KEYWORD_CHIP[section.kind];
 
   const add = useMutation({
     mutationFn: (value: string) => api.addKeyword(groupId, { term: value, kind: section.kind, source_id: sourceId }),

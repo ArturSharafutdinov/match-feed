@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api, type Match } from '../../api';
 import { plural } from '../../format';
@@ -11,6 +11,7 @@ import { IconButton } from '../ui/IconButton';
 import { IconArrowDown, IconArrowLeft, IconArrowUp, IconChevronDown } from '../ui/icons';
 import { Pill } from '../ui/Pill';
 import { SkeletonSheet } from '../ui/Skeleton';
+import { KeywordPopup } from './KeywordPopup';
 import { MessageBubble } from './MessageBubble';
 import './reading-sheet.css';
 
@@ -59,6 +60,7 @@ function Selected({ match, open, onRead, readPending, onBack, onPrev, onNext, ha
   const name = sourceName(match);
   const terms = termsOf(match);
   const unread = match.is_read === 0;
+  const textRef = useRef<HTMLParagraphElement>(null);
 
   return (
     <section className={cx('reading-sheet', open && 'is-open')} aria-label="Выбранное сообщение">
@@ -82,7 +84,8 @@ function Selected({ match, open, onRead, readPending, onBack, onPrev, onNext, ha
       </header>
 
       <div className="reading-sheet__body">
-        <MessageBubble name={name} text={match.text} terms={terms} timestamp={match.message_date} hasMedia={match.has_media === 1} />
+        <MessageBubble name={name} text={match.text} terms={terms} timestamp={match.message_date} hasMedia={match.has_media === 1} textRef={textRef} />
+        <KeywordPopup key={match.id} scope={textRef} groupId={match.subscription_id} groupName={match.group_name} />
 
         {terms.length > 0 && (
           <div className="reading-sheet__block">
