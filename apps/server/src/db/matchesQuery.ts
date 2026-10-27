@@ -31,10 +31,23 @@ export interface MatchPage {
   nextCursor: number | null;
 }
 
+/**
+ * Прочитано ли совпадение для этого зрителя.
+ *
+ * У владельца это флаг самой записи, у участника — личная строка в
+ * `member_matches`. Строки нет — значит, совпадение накопилось до его
+ * подключения (или пока подписка была у него заглушена) и новым не считается.
+ */
+const VIEWER_READ = 'CASE WHEN g.user_id = ? THEN m.is_read ELSE COALESCE(mm.is_read, 1) END';
+
 export function queryMatches(filter: MatchFilter): MatchPage {
   const limit = Math.min(filter.limit ?? DEFAULT_LIMIT, MAX_LIMIT);
-  const where: string[] = ['m.dup_of_match_id IS NULL', 'g.user_id = ?'];
-  const params: unknown[] = [filter.userId];
+
+  // Порядок параметров повторяет порядок вхождения в SQL: сначала список
+  // выбора и соединение, затем условия.
+  const params: unknown[] = [filter.userId, filter.userId];
+  const where: string[] = ['m.dup_of_match_id IS NULL', '(g.user_id = ? OR sm.id IS NOT NULL)'];
+  params.push(filter.userId);
 
   if (filter.subscriptionId !== undefined) {
     where.push('m.subscription_id = ?');
@@ -44,7 +57,10 @@ export function queryMatches(filter: MatchFilter): MatchPage {
     where.push('m.source_id = ?');
     params.push(filter.sourceId);
   }
-  if (filter.unreadOnly) where.push('m.is_read = 0');
+  if (filter.unreadOnly) {
+    where.push(`(${VIEWER_READ}) = 0`);
+    params.push(filter.userId);
+  }
   if (filter.from !== undefined) {
     where.push('m.message_date >= ?');
     params.push(filter.from);
@@ -64,9 +80,10 @@ export function queryMatches(filter: MatchFilter): MatchPage {
     params.push(fts);
   }
 
-  const items = getDb()
+  const rows = getDb()
     .prepare(
       `SELECT m.*,
+              (${VIEWER_READ}) AS viewer_read,
               s.title AS source_title,
               s.username AS source_username,
               g.name AS group_name,
@@ -74,11 +91,20 @@ export function queryMatches(filter: MatchFilter): MatchPage {
          FROM matches m
          JOIN sources s ON s.id = m.source_id
          JOIN subscriptions g ON g.id = m.subscription_id
+         LEFT JOIN subscription_members sm
+                ON sm.subscription_id = g.id AND sm.user_id = ?
+         LEFT JOIN member_matches mm
+                ON mm.member_id = sm.id AND mm.match_id = m.id
         WHERE ${where.join(' AND ')}
         ORDER BY m.id DESC
         LIMIT ?`,
     )
-    .all(...params, limit + 1) as MatchView[];
+    .all(...params, limit + 1) as (MatchView & { viewer_read: number })[];
+
+  const items = rows.map(({ viewer_read: viewerRead, ...rest }) => ({
+    ...rest,
+    is_read: viewerRead,
+  }));
 
   const page = items.slice(0, limit);
   const last = page.at(-1);
@@ -104,6 +130,10 @@ function ftsExpression(query: string | undefined): string | null {
   return terms.map((term) => `"${term}"`).join(' AND ');
 }
 
+/** Доступ к подписке на чтение: своя либо та, в которой пользователь участник. */
+const READABLE = `(g.user_id = ? OR EXISTS (
+  SELECT 1 FROM subscription_members sm WHERE sm.subscription_id = g.id AND sm.user_id = ?))`;
+
 export function duplicatesOf(matchId: number, userId: number): MatchView[] {
   return getDb()
     .prepare(
@@ -112,10 +142,10 @@ export function duplicatesOf(matchId: number, userId: number): MatchView[] {
          FROM matches m
          JOIN sources s ON s.id = m.source_id
          JOIN subscriptions g ON g.id = m.subscription_id
-        WHERE m.dup_of_match_id = ? AND g.user_id = ?
+        WHERE m.dup_of_match_id = ? AND ${READABLE}
         ORDER BY m.created_at`,
     )
-    .all(matchId, userId) as MatchView[];
+    .all(matchId, userId, userId) as MatchView[];
 }
 
 export interface Stats {
@@ -124,7 +154,9 @@ export interface Stats {
 }
 
 export function unreadStats(userId: number): Stats {
-  const rows = getDb()
+  const db = getDb();
+
+  const own = db
     .prepare(
       `SELECT m.subscription_id AS gid, COUNT(*) AS n
          FROM matches m
@@ -134,9 +166,21 @@ export function unreadStats(userId: number): Stats {
     )
     .all(userId) as { gid: number; n: number }[];
 
+  // У участника непрочитанное считается по его личным строкам, а не по флагу владельца.
+  const shared = db
+    .prepare(
+      `SELECT sm.subscription_id AS gid, COUNT(*) AS n
+         FROM member_matches mm
+         JOIN subscription_members sm ON sm.id = mm.member_id
+         JOIN matches m ON m.id = mm.match_id
+        WHERE sm.user_id = ? AND mm.is_read = 0 AND m.dup_of_match_id IS NULL
+        GROUP BY sm.subscription_id`,
+    )
+    .all(userId) as { gid: number; n: number }[];
+
   const unreadByGroup: Record<number, number> = {};
   let unreadTotal = 0;
-  for (const row of rows) {
+  for (const row of [...own, ...shared]) {
     unreadByGroup[row.gid] = row.n;
     unreadTotal += row.n;
   }
@@ -144,23 +188,43 @@ export function unreadStats(userId: number): Stats {
 }
 
 const OWNED = `subscription_id IN (SELECT id FROM subscriptions WHERE user_id = ?)`;
+const MY_MEMBERSHIPS = `member_id IN (SELECT id FROM subscription_members WHERE user_id = ?)`;
 
 export function markRead(matchId: number, userId: number): void {
-  getDb()
-    .prepare(`UPDATE matches SET is_read = 1 WHERE id = ? AND ${OWNED}`)
-    .run(matchId, userId);
+  const db = getDb();
+  db.prepare(`UPDATE matches SET is_read = 1 WHERE id = ? AND ${OWNED}`).run(matchId, userId);
+  db.prepare(`UPDATE member_matches SET is_read = 1 WHERE match_id = ? AND ${MY_MEMBERSHIPS}`).run(
+    matchId,
+    userId,
+  );
 }
 
 export function markAllRead(userId: number, subscriptionId?: number): number {
   const db = getDb();
-  const result =
-    subscriptionId === undefined
-      ? db.prepare(`UPDATE matches SET is_read = 1 WHERE is_read = 0 AND ${OWNED}`).run(userId)
-      : db
-          .prepare(
-            `UPDATE matches SET is_read = 1
-              WHERE is_read = 0 AND subscription_id = ? AND ${OWNED}`,
-          )
-          .run(subscriptionId, userId);
-  return result.changes;
+
+  if (subscriptionId === undefined) {
+    const own = db
+      .prepare(`UPDATE matches SET is_read = 1 WHERE is_read = 0 AND ${OWNED}`)
+      .run(userId);
+    const shared = db
+      .prepare(`UPDATE member_matches SET is_read = 1 WHERE is_read = 0 AND ${MY_MEMBERSHIPS}`)
+      .run(userId);
+    return own.changes + shared.changes;
+  }
+
+  const own = db
+    .prepare(
+      `UPDATE matches SET is_read = 1
+        WHERE is_read = 0 AND subscription_id = ? AND ${OWNED}`,
+    )
+    .run(subscriptionId, userId);
+  const shared = db
+    .prepare(
+      `UPDATE member_matches SET is_read = 1
+        WHERE is_read = 0
+          AND member_id IN (SELECT id FROM subscription_members
+                             WHERE user_id = ? AND subscription_id = ?)`,
+    )
+    .run(userId, subscriptionId);
+  return own.changes + shared.changes;
 }

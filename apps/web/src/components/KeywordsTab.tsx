@@ -9,7 +9,8 @@ import { Pill } from './ui/Pill';
 import { SkeletonRows } from './ui/Skeleton';
 import './keywords/keywords-tab.css';
 
-export function KeywordsTab({ groupId }: { groupId: number }): JSX.Element {
+export function KeywordsTab({ groupId, readOnlyFor }: { groupId: number; readOnlyFor?: string }): JSX.Element {
+  const readOnly = readOnlyFor !== undefined;
   const queryClient = useQueryClient();
 
   const {
@@ -43,6 +44,7 @@ export function KeywordsTab({ groupId }: { groupId: number }): JSX.Element {
 
   return (
     <div className="keywords">
+      {readOnly && <p className="keywords__lead keywords__lead--readonly">Слова ведёт {readOnlyFor}. Здесь они только для чтения.</p>}
       <p className="keywords__lead">
         Сообщение попадает в ленту, если в нём есть все обязательные слова, хотя бы одно из «любого из» и ни одного стоп-слова.
       </p>
@@ -60,6 +62,7 @@ export function KeywordsTab({ groupId }: { groupId: number }): JSX.Element {
               section={section}
               keywords={all.filter((keyword) => keyword.source_id === null && keyword.kind === section.kind)}
               onChange={refresh}
+              readOnly={readOnly}
             />
           ))}
         </div>
@@ -95,6 +98,7 @@ export function KeywordsTab({ groupId }: { groupId: number }): JSX.Element {
                           headingLevel={3}
                           keywords={all.filter((keyword) => keyword.source_id === source.source_id && keyword.kind === section.kind)}
                           onChange={refresh}
+                          readOnly={readOnly}
                         />
                       ))}
                     </div>

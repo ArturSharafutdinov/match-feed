@@ -55,10 +55,12 @@ interface Props {
   keywords: Keyword[];
   onChange: () => void;
   headingLevel?: 3 | 4;
+  /** Чужая подписка: слова видны, добавлять и удалять их нельзя. */
+  readOnly?: boolean;
 }
 
 /** Блок слов одного вида: правило, список чипов и поле добавления. */
-export function KeywordSection({ groupId, sourceId, section, keywords, onChange, headingLevel = 3 }: Props): JSX.Element {
+export function KeywordSection({ groupId, sourceId, section, keywords, onChange, headingLevel = 3, readOnly = false }: Props): JSX.Element {
   const [term, setTerm] = useState('');
   const [error, setError] = useState<string | null>(null);
   const Heading = headingLevel === 3 ? 'h3' : 'h4';
@@ -88,9 +90,15 @@ export function KeywordSection({ groupId, sourceId, section, keywords, onChange,
         <ul className="keyword-section__list">
           {keywords.map((keyword) => (
             <li key={keyword.id}>
-              <Chip tone={chip.tone} prefix={chip.prefix} onRemove={() => remove.mutate(keyword.id)} removeLabel={`Удалить слово «${keyword.term}»`}>
-                <span className={cx(section.kind === 'exclude' && 'keyword-section__struck')}>{keyword.term}</span>
-              </Chip>
+              {readOnly ? (
+                <Chip tone={chip.tone} prefix={chip.prefix}>
+                  <span className={cx(section.kind === 'exclude' && 'keyword-section__struck')}>{keyword.term}</span>
+                </Chip>
+              ) : (
+                <Chip tone={chip.tone} prefix={chip.prefix} onRemove={() => remove.mutate(keyword.id)} removeLabel={`Удалить слово «${keyword.term}»`}>
+                  <span className={cx(section.kind === 'exclude' && 'keyword-section__struck')}>{keyword.term}</span>
+                </Chip>
+              )}
             </li>
           ))}
         </ul>
@@ -104,27 +112,29 @@ export function KeywordSection({ groupId, sourceId, section, keywords, onChange,
         </Note>
       )}
 
-      <form
-        className="keyword-section__form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const value = term.trim();
-          if (value) add.mutate(value);
-        }}
-      >
-        <TextField
-          className="keyword-section__field"
-          label={`Новое слово: ${section.title.toLowerCase()}`}
-          hideLabel
-          placeholder="Добавить слово или фразу"
-          value={term}
-          error={error}
-          onChange={(event) => setTerm(event.target.value)}
-        />
-        <Button type="submit" disabled={add.isPending || !term.trim()}>
-          Добавить
-        </Button>
-      </form>
+      {!readOnly && (
+        <form
+          className="keyword-section__form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const value = term.trim();
+            if (value) add.mutate(value);
+          }}
+        >
+          <TextField
+            className="keyword-section__field"
+            label={`Новое слово: ${section.title.toLowerCase()}`}
+            hideLabel
+            placeholder="Добавить слово или фразу"
+            value={term}
+            error={error}
+            onChange={(event) => setTerm(event.target.value)}
+          />
+          <Button type="submit" disabled={add.isPending || !term.trim()}>
+            Добавить
+          </Button>
+        </form>
+      )}
     </div>
   );
 }

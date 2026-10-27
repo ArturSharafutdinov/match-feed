@@ -73,6 +73,11 @@ export function MatchFeed({ groupId, title }: Props): JSX.Element {
 
   const items = data?.items ?? [];
 
+  // Чужую подписку можно читать, но не править: слова из текста сообщения и пустая лента с
+  // призывом добавить источники имеют смысл только у владельца.
+  const canEdit = (subscriptionId: number): boolean =>
+    groups?.find((group) => group.id === subscriptionId)?.is_own === 1;
+
   // Выбранное сообщение живёт в адресе (?m=ID). На широком экране без выбора берётся первое,
   // на телефоне лист открывается только по явному выбору.
   const requestedId = Number(searchParams.get('m')) || undefined;
@@ -194,6 +199,7 @@ export function MatchFeed({ groupId, title }: Props): JSX.Element {
               unreadOnly={unreadOnly}
               noSubscriptions={groups !== undefined && groups.length === 0}
               groupId={groupId}
+              canEdit={groupId === undefined || canEdit(groupId)}
               onShowAll={() => setUnreadOnly(false)}
               onResetSearch={resetSearch}
             />
@@ -226,6 +232,7 @@ export function MatchFeed({ groupId, title }: Props): JSX.Element {
         match={selected}
         open={sheetOpen}
         loading={isLoading}
+        canAddKeywords={selected ? canEdit(selected.subscription_id) : false}
         onRead={readSelected}
         readPending={read.isPending}
         onBack={closeSheet}

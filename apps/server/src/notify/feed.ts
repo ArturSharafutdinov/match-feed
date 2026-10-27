@@ -12,7 +12,9 @@ export type FeedEvent =
   | { type: 'digest'; subscriptionId: number; count: number; matchIds: number[] }
   | { type: 'source-status'; sourceId: number; status: string }
   | { type: 'flood-wait'; until: number | null }
-  | { type: 'throttled'; subscriptionId: number };
+  | { type: 'throttled'; subscriptionId: number }
+  /** Подписку включили или выключили не из веб-приложения, например из бота. */
+  | { type: 'subscription-changed'; subscriptionId: number };
 
 /**
  * Кому адресовано событие. Подписка на ленту у каждого пользователя своя,

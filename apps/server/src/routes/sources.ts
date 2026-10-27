@@ -4,8 +4,6 @@ import { getDb } from '../db/index.js';
 import {
   findSourceByUsername,
   getBoundSource,
-  getOwnedBinding,
-  getOwnedSubscription,
   getSource,
   linkSource,
   listSources,
@@ -14,6 +12,7 @@ import {
   userCanUseSource,
 } from '../db/repo.js';
 import { currentUser } from '../auth/plugin.js';
+import { ownedBinding, ownedSubscription, readableSubscription } from '../auth/access.js';
 import { nowSec } from '../db/types.js';
 import { parseSourceInput, UnsupportedSourceError } from '../telegram/link.js';
 import { resolveSource } from '../telegram/resolve.js';
@@ -36,8 +35,8 @@ const updateBody = z.object({
 export async function sourceRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Params: { id: string } }>('/api/subscriptions/:id/sources', async (request, reply) => {
     const groupId = Number(request.params.id);
-    if (!getOwnedSubscription(groupId, currentUser(request).id)) {
-      return reply.code(404).send({ error: 'Группа поиска не найдена' });
+    if (!readableSubscription(reply, groupId, currentUser(request).id, 'Группа поиска не найдена')) {
+      return reply;
     }
     return listSources(groupId);
   });
@@ -51,9 +50,7 @@ export async function sourceRoutes(app: FastifyInstance): Promise<void> {
   app.post<{ Params: { id: string } }>('/api/subscriptions/:id/sources', async (request, reply) => {
     const groupId = Number(request.params.id);
     const user = currentUser(request);
-    if (!getOwnedSubscription(groupId, user.id)) {
-      return reply.code(404).send({ error: 'Группа поиска не найдена' });
-    }
+    if (!ownedSubscription(reply, groupId, user.id, 'Группа поиска не найдена')) return reply;
 
     const body = createBody.parse(request.body);
 
@@ -120,9 +117,7 @@ export async function sourceRoutes(app: FastifyInstance): Promise<void> {
   /** Настройки привязки, а не самого источника: они у каждой группы свои. */
   app.patch<{ Params: { bindingId: string } }>('/api/bindings/:bindingId', async (request, reply) => {
     const bindingId = Number(request.params.bindingId);
-    if (!getOwnedBinding(bindingId, currentUser(request).id)) {
-      return reply.code(404).send({ error: 'Источник не найден' });
-    }
+    if (!ownedBinding(reply, bindingId, currentUser(request).id)) return reply;
 
     const body = updateBody.parse(request.body);
     const fields: string[] = [];
@@ -146,16 +141,14 @@ export async function sourceRoutes(app: FastifyInstance): Promise<void> {
    */
   app.delete<{ Params: { bindingId: string } }>('/api/bindings/:bindingId', async (request, reply) => {
     const bindingId = Number(request.params.bindingId);
-    if (!getOwnedBinding(bindingId, currentUser(request).id)) {
-      return reply.code(404).send({ error: 'Источник не найден' });
-    }
+    if (!ownedBinding(reply, bindingId, currentUser(request).id)) return reply;
     unlinkSource(bindingId);
     reply.code(204);
   });
 
   app.post<{ Params: { bindingId: string } }>('/api/bindings/:bindingId/test', async (request, reply) => {
-    const binding = getOwnedBinding(Number(request.params.bindingId), currentUser(request).id);
-    if (!binding) return reply.code(404).send({ error: 'Источник не найден' });
+    const binding = ownedBinding(reply, Number(request.params.bindingId), currentUser(request).id);
+    if (!binding) return reply;
     if (binding.status !== 'ok') {
       return reply.code(409).send({ error: binding.last_error ?? 'Источник ещё не готов' });
     }

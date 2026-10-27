@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api } from '../api';
+import { api, type Subscription } from '../api';
 import { cx } from '../lib/cx';
 import { Avatar } from './ui/Avatar';
 import { Button } from './ui/Button';
@@ -49,8 +49,12 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
   }, [sideOpen, setSideOpen]);
 
   // Приостановленные уезжают вниз: нового они не приносят и в повседневном списке мешают.
-  // Сортировка стабильная, порядок активных сохраняется.
-  const ordered = [...(groups ?? [])].sort((a, b) => b.enabled - a.enabled);
+  // Сортировка стабильная, порядок активных сохраняется. Для чужой подписки «не приносит нового»
+  // значит и заглушенную мной, и остановленную владельцем.
+  const flowing = (group: Subscription): number => (group.enabled === 1 && group.paused_by_owner === 0 ? 1 : 0);
+  const byActivity = (a: Subscription, b: Subscription): number => flowing(b) - flowing(a);
+  const own = (groups ?? []).filter((group) => group.is_own === 1).sort(byActivity);
+  const shared = (groups ?? []).filter((group) => group.is_own === 0).sort(byActivity);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -102,7 +106,7 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
 
         <p className="sidebar__heading">Подписки</p>
         <ul className="sidebar__list">
-          {ordered.map((group) => (
+          {own.map((group) => (
             <li key={group.id}>
               <NavLink to={`/groups/${group.id}`} className={itemClass}>
                 <Avatar name={group.name} size="sm" muted={group.enabled === 0} />
@@ -115,8 +119,37 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
               </NavLink>
             </li>
           ))}
-          {ordered.length === 0 && <li className="sidebar__empty">Пока ни одной</li>}
+          {own.length === 0 && <li className="sidebar__empty">Пока ни одной</li>}
         </ul>
+
+        {shared.length > 0 && (
+          <>
+            <p className="sidebar__heading">Общие со мной</p>
+            <ul className="sidebar__list">
+              {shared.map((group) => {
+                const idle = flowing(group) === 0;
+                return (
+                  <li key={group.id}>
+                    <NavLink to={`/groups/${group.id}`} className={itemClass}>
+                      <Avatar name={group.name} size="sm" muted={idle} />
+                      <span className="sidebar__text">
+                        <span className={cx('sidebar__name', idle && 'is-muted')}>{group.name}</span>
+                        <span className="sidebar__caption">{group.owner_name ?? 'другой участник'}</span>
+                      </span>
+                      {group.enabled === 0 ? (
+                        <Pill variant="outline">заглушена</Pill>
+                      ) : group.paused_by_owner === 1 ? (
+                        <Pill variant="outline">пауза</Pill>
+                      ) : (
+                        <Count value={group.unread} srSuffix="непрочитанных" />
+                      )}
+                    </NavLink>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
 
         <hr className="sidebar__sep" />
 

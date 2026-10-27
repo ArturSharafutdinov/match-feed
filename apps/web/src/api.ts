@@ -15,6 +15,20 @@ export interface Subscription {
   /** Момент последнего включения после паузы; старее него совпадения не собираются. */
   resumed_at: number | null;
   unread: number;
+  /**
+   * 1 — подписку ведёт сам пользователь. 0 — она чужая, он её участник: читает ленту,
+   * видит источники и слова, но правит только свои уведомления.
+   */
+  is_own: number;
+  /** Владелец чужой подписки. У своей — null. */
+  owner_name: string | null;
+  /**
+   * Для чужой подписки `enabled`, режим доставки и тихие часы — личные настройки
+   * участника. Остановил ли подписку сам владелец, говорит этот признак.
+   */
+  paused_by_owner: number;
+  /** Сколько человек пользуется своей подпиской как участники. */
+  member_count: number;
 }
 
 /**
@@ -136,6 +150,19 @@ export interface SourceSet {
   used_by_others: number;
 }
 
+/** Участник своей подписки: человек с доступом на чтение. */
+export interface Member {
+  user_id: number;
+  name: string | null;
+  joined_at: number;
+}
+
+/** Пользователь, которого можно добавить в подписку. */
+export interface DirectoryUser {
+  id: number;
+  name: string | null;
+}
+
 export interface Invite {
   code: string;
   expires_at: number;
@@ -182,6 +209,19 @@ export const api = {
   updateGroup: (id: number, patch: SubscriptionPatch) =>
     request<Subscription>(`/api/subscriptions/${id}`, { method: 'PATCH', ...json(patch) }),
   deleteGroup: (id: number) => request<void>(`/api/subscriptions/${id}`, { method: 'DELETE' }),
+
+  members: (groupId: number) => request<Member[]>(`/api/subscriptions/${groupId}/members`),
+  addMember: (groupId: number, userId: number) =>
+    request<{ user_id: number; name: string | null }>(`/api/subscriptions/${groupId}/members`, {
+      method: 'POST',
+      ...json({ user_id: userId }),
+    }),
+  removeMember: (groupId: number, userId: number) =>
+    request<void>(`/api/subscriptions/${groupId}/members/${userId}`, { method: 'DELETE' }),
+  /** Участник отключается от чужой подписки сам. */
+  leaveGroup: (groupId: number) =>
+    request<void>(`/api/subscriptions/${groupId}/membership`, { method: 'DELETE' }),
+  users: () => request<DirectoryUser[]>('/api/users'),
 
   sources: (groupId: number) => request<Source[]>(`/api/subscriptions/${groupId}/sources`),
   allSources: () => request<KnownSource[]>('/api/sources'),

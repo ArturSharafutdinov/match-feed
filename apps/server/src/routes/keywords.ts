@@ -1,8 +1,10 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { getDb } from '../db/index.js';
-import { getOwnedSubscription, listKeywords } from '../db/repo.js';
+import { listKeywords } from '../db/repo.js';
+import { getAccess } from '../db/members.js';
 import { currentUser } from '../auth/plugin.js';
+import { ownedSubscription, readableSubscription, READ_ONLY_MESSAGE } from '../auth/access.js';
 import { nowSec } from '../db/types.js';
 import { normalizeTerm } from '../matching/normalize.js';
 
@@ -16,16 +18,16 @@ const createBody = z.object({
 export async function keywordRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Params: { id: string } }>('/api/subscriptions/:id/keywords', async (request, reply) => {
     const groupId = Number(request.params.id);
-    if (!getOwnedSubscription(groupId, currentUser(request).id)) {
-      return reply.code(404).send({ error: 'Группа поиска не найдена' });
+    if (!readableSubscription(reply, groupId, currentUser(request).id, 'Группа поиска не найдена')) {
+      return reply;
     }
     return listKeywords(groupId);
   });
 
   app.post<{ Params: { id: string } }>('/api/subscriptions/:id/keywords', async (request, reply) => {
     const groupId = Number(request.params.id);
-    if (!getOwnedSubscription(groupId, currentUser(request).id)) {
-      return reply.code(404).send({ error: 'Группа поиска не найдена' });
+    if (!ownedSubscription(reply, groupId, currentUser(request).id, 'Группа поиска не найдена')) {
+      return reply;
     }
 
     const body = createBody.parse(request.body);
@@ -67,13 +69,20 @@ export async function keywordRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.delete<{ Params: { keywordId: string } }>('/api/keywords/:keywordId', async (request, reply) => {
-    getDb()
-      .prepare(
-        `DELETE FROM keywords
-          WHERE id = ?
-            AND subscription_id IN (SELECT id FROM subscriptions WHERE user_id = ?)`,
-      )
-      .run(Number(request.params.keywordId), currentUser(request).id);
+    const keywordId = Number(request.params.keywordId);
+    const user = currentUser(request);
+
+    const keyword = getDb()
+      .prepare('SELECT subscription_id FROM keywords WHERE id = ?')
+      .get(keywordId) as { subscription_id: number } | undefined;
+    const access = keyword ? getAccess(keyword.subscription_id, user.id) : undefined;
+
+    if (access?.role === 'member') {
+      return reply.code(403).send({ error: READ_ONLY_MESSAGE });
+    }
+
+    // Чужое слово, как и раньше, удаляется «успешно» и без последствий.
+    if (access) getDb().prepare('DELETE FROM keywords WHERE id = ?').run(keywordId);
     reply.code(204);
   });
 }

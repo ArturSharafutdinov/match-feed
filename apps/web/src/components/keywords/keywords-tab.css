@@ -5,6 +5,10 @@
   color: var(--ink-2);
 }
 
+.keywords__lead--readonly {
+  margin-bottom: var(--s-2);
+}
+
 .keywords__section {
   margin-top: var(--s-8);
 }

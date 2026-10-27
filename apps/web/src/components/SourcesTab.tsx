@@ -19,7 +19,9 @@ interface PendingAdd {
   run: () => void;
 }
 
-export function SourcesTab({ groupId }: { groupId: number }): JSX.Element {
+export function SourcesTab({ groupId, readOnlyFor }: { groupId: number; readOnlyFor?: string }): JSX.Element {
+  // Чужую подписку участник только читает: имя владельца в подсказке заодно говорит, к кому идти с просьбой.
+  const readOnly = readOnlyFor !== undefined;
   const [input, setInput] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingAdd | null>(null);
@@ -93,6 +95,9 @@ export function SourcesTab({ groupId }: { groupId: number }): JSX.Element {
 
   return (
     <div className="sources">
+      {readOnly && <p className="sources__hint sources__hint--lead">Источники ведёт {readOnlyFor}. Здесь они только для чтения.</p>}
+
+      {!readOnly && (
       <form
         className="sources__add"
         aria-label="Добавить источник"
@@ -115,7 +120,8 @@ export function SourcesTab({ groupId }: { groupId: number }): JSX.Element {
           {add.isPending ? 'Проверяю…' : 'Добавить'}
         </Button>
       </form>
-      <p className="sources__hint">Только публичные группы и каналы. Приватные чаты и ссылки-приглашения читать нельзя.</p>
+      )}
+      {!readOnly && <p className="sources__hint">Только публичные группы и каналы. Приватные чаты и ссылки-приглашения читать нельзя.</p>}
 
       {error && (
         <Note tone="danger" className="sources__note">
@@ -152,9 +158,9 @@ export function SourcesTab({ groupId }: { groupId: number }): JSX.Element {
         </Note>
       )}
 
-      <ReusePicker groupId={groupId} linked={list} onChange={refresh} guard={guard} />
+      {!readOnly && <ReusePicker groupId={groupId} linked={list} onChange={refresh} guard={guard} />}
 
-      <AttachedSets subscriptionId={groupId} onChange={refresh} guard={guard} />
+      <AttachedSets subscriptionId={groupId} onChange={refresh} guard={guard} readOnly={readOnly} />
 
       <section className="sources__section" aria-labelledby="sources-heading">
         <h2 className="sources__heading" id="sources-heading">
@@ -172,7 +178,9 @@ export function SourcesTab({ groupId }: { groupId: number }): JSX.Element {
 
         {sources && list.length === 0 && (
           <EmptyState size="sm" headingLevel={3} title="Источников пока нет">
-            Вставьте ссылку на публичный канал или группу в поле выше либо подключите набор источников.
+            {readOnly
+              ? 'Владелец пока ничего не добавил.'
+              : 'Вставьте ссылку на публичный канал или группу в поле выше либо подключите набор источников.'}
           </EmptyState>
         )}
 
@@ -180,7 +188,7 @@ export function SourcesTab({ groupId }: { groupId: number }): JSX.Element {
           <ul className="ui-disclosure-list">
             {list.map((source) => (
               <li key={source.binding_id}>
-                <SourceRow source={source} setName={setNameBySource.get(source.source_id)} onChange={refresh} />
+                <SourceRow source={source} setName={setNameBySource.get(source.source_id)} onChange={refresh} readOnly={readOnly} />
               </li>
             ))}
           </ul>

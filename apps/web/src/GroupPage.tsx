@@ -17,6 +17,8 @@ import './components/group/group-page.css';
 
 const SOURCE_FORMS: [string, string, string] = ['источник', 'источника', 'источников'];
 const SET_FORMS: [string, string, string] = ['подключённый набор', 'подключённых набора', 'подключённых наборов'];
+/** После «у»: «у 1 человека», «у 2 человек». */
+const MEMBER_GENITIVE_FORMS: [string, string, string] = ['человека', 'человек', 'человек'];
 
 /** Страница подписки: шапка с паузой, вкладки и содержимое выбранной вкладки. */
 export function GroupPage(): JSX.Element {
@@ -63,9 +65,14 @@ export function GroupPage(): JSX.Element {
   if (!group) return <Navigate to="/" replace />;
 
   const active = group.enabled === 1;
+  const own = group.is_own === 1;
   const base = `/groups/${groupId}`;
 
+  // Чужая подписка читается и настраивается только в части уведомлений: это единственный
+  // сигнал «только чтение» в шапке, плашек на каждой вкладке нет.
   const parts: string[] = [];
+  if (!own) parts.push(`Ведёт ${group.owner_name ?? 'другой участник'}, только чтение`);
+  else if (group.member_count > 0) parts.push(`Доступ у ${group.member_count} ${plural(group.member_count, MEMBER_GENITIVE_FORMS)}`);
   if (sources) {
     parts.push(sources.length === 0 ? 'Источников пока нет' : `${sources.length} ${plural(sources.length, SOURCE_FORMS)}`);
     if (sets && sets.length > 0) parts.push(`${sets.length} ${plural(sets.length, SET_FORMS)}`);
@@ -86,7 +93,7 @@ export function GroupPage(): JSX.Element {
           busy={setEnabled.isPending}
           disabled={setEnabled.isPending}
           onChange={(next) => setEnabled.mutate(next)}
-          label={active ? 'Подписка активна' : 'Подписка на паузе'}
+          label={own ? (active ? 'Подписка активна' : 'Подписка на паузе') : active ? 'Получаю подписку' : 'Заглушена для меня'}
         />
       </header>
 
@@ -101,9 +108,19 @@ export function GroupPage(): JSX.Element {
         ]}
       />
 
-      {!active && (
+      {own && !active && (
         <Note className="group__paused">
           Подписка на паузе — источники не опрашиваются. Включить её можно переключателем в шапке страницы.
+        </Note>
+      )}
+
+      {!own && group.paused_by_owner === 1 && (
+        <Note className="group__paused">Владелец приостановил подписку, поэтому новых совпадений пока нет. Всё найденное раньше осталось в ленте.</Note>
+      )}
+
+      {!own && !active && (
+        <Note className="group__paused">
+          Подписка заглушена для вас: новое не копится и уведомления не приходят. Включить её можно переключателем в шапке страницы.
         </Note>
       )}
 
@@ -114,8 +131,8 @@ export function GroupPage(): JSX.Element {
       ) : (
         <div className="group__sheet">
           <div className="group__column">
-            {tab === 'sources' && <SourcesTab groupId={groupId} />}
-            {tab === 'keywords' && <KeywordsTab groupId={groupId} />}
+            {tab === 'sources' && <SourcesTab groupId={groupId} readOnlyFor={own ? undefined : (group.owner_name ?? 'владелец')} />}
+            {tab === 'keywords' && <KeywordsTab groupId={groupId} readOnlyFor={own ? undefined : (group.owner_name ?? 'владелец')} />}
             {tab === 'settings' && <SettingsTab group={group} />}
           </div>
         </div>

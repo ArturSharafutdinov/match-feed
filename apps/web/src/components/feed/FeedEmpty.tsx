@@ -11,6 +11,8 @@ export interface FeedEmptyProps {
   noSubscriptions: boolean;
   /** Лента одной подписки; без него — общая. */
   groupId?: number;
+  /** Подписка своя: только тогда лента зовёт добавить источники и слова. */
+  canEdit?: boolean;
   onShowAll: () => void;
   onResetSearch: () => void;
 }
@@ -19,7 +21,7 @@ export interface FeedEmptyProps {
  * Пустая лента значит разное, и текст это различает: не нашлось по условиям,
  * не осталось непрочитанного или совсем ничего нет.
  */
-export function FeedEmpty({ filtering, query, unreadOnly, noSubscriptions, groupId, onShowAll, onResetSearch }: FeedEmptyProps): JSX.Element {
+export function FeedEmpty({ filtering, query, unreadOnly, noSubscriptions, groupId, canEdit = true, onShowAll, onResetSearch }: FeedEmptyProps): JSX.Element {
   const { setComposing, setSideOpen } = useShell();
 
   // Поиск с включённым фильтром идёт только по непрочитанному: без подсказки пустой результат
@@ -57,7 +59,7 @@ export function FeedEmpty({ filtering, query, unreadOnly, noSubscriptions, group
             <Button variant="accent" onClick={onShowAll}>
               Показать все совпадения
             </Button>
-            {groupId !== undefined && (
+            {groupId !== undefined && canEdit && (
               <Button variant="text" to={`/groups/${groupId}/keywords`}>
                 Настроить слова
               </Button>
@@ -105,7 +107,8 @@ export function FeedEmpty({ filtering, query, unreadOnly, noSubscriptions, group
     <EmptyState
       title="Пока пусто."
       actions={
-        groupId !== undefined && (
+        groupId !== undefined &&
+        canEdit && (
           <>
             <Button variant="accent" to={`/groups/${groupId}/sources`}>
               Добавить источники
@@ -117,7 +120,9 @@ export function FeedEmpty({ filtering, query, unreadOnly, noSubscriptions, group
         )
       }
     >
-      Добавьте источники и ключевые слова — совпадения появятся здесь.
+      {canEdit
+        ? 'Добавьте источники и ключевые слова — совпадения появятся здесь.'
+        : 'Совпадений пока нет. Как только в источниках появится что-то подходящее, оно окажется здесь.'}
     </EmptyState>
   );
 }

@@ -111,15 +111,14 @@ export function revokeInvite(code: string): void {
   getDb().prepare('DELETE FROM invites WHERE code = ? AND used_by IS NULL').run(code);
 }
 
-/** Чат для доставки уведомлений владельцу группы поиска. */
-export function chatIdForGroup(subscriptionId: number): string | null {
+/**
+ * Чат, куда доставлять уведомления этому пользователю. Адресат берётся из самого
+ * события, а не из владельца подписки: участник получает уведомления у себя.
+ */
+export function chatIdForUser(userId: number): string | null {
   const row = getDb()
-    .prepare(
-      `SELECT u.telegram_chat_id AS chat FROM subscriptions g
-         JOIN users u ON u.id = g.user_id
-        WHERE g.id = ?`,
-    )
-    .get(subscriptionId) as { chat: string | null } | undefined;
+    .prepare('SELECT telegram_chat_id AS chat FROM users WHERE id = ?')
+    .get(userId) as { chat: string | null } | undefined;
   return row?.chat ?? null;
 }
 

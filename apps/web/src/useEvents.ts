@@ -6,7 +6,8 @@ export type FeedEvent =
   | { type: 'digest'; subscriptionId: number; count: number }
   | { type: 'source-status'; sourceId: number; status: string }
   | { type: 'flood-wait'; until: number | null }
-  | { type: 'throttled'; subscriptionId: number };
+  | { type: 'throttled'; subscriptionId: number }
+  | { type: 'subscription-changed'; subscriptionId: number };
 
 /**
  * Живое обновление: сервер шлёт событие, мы просто инвалидируем кэш.

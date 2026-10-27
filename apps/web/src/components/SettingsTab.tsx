@@ -2,6 +2,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { api, type DeliveryMode, type Subscription, type SubscriptionPatch } from '../api';
+import { plural } from '../format';
+import { MembersPanel } from './members/MembersPanel';
 import { Button } from './ui/Button';
 import { Checkbox } from './ui/Checkbox';
 import { ConfirmDialog } from './ui/ConfirmDialog';
@@ -25,6 +27,8 @@ type Status = { field: Field; kind: 'saved' } | { field: Field; kind: 'error'; m
 type NumericSetting = 'poll_interval_sec' | 'digest_interval_min' | 'dedup_window_hours' | 'retention_days';
 
 const SAVED_FOR_MS = 2000;
+
+const MEMBER_FORMS: [string, string, string] = ['человек', 'человека', 'человек'];
 
 export function SettingsTab({ group }: { group: Subscription }): JSX.Element {
   const queryClient = useQueryClient();
@@ -55,15 +59,19 @@ export function SettingsTab({ group }: { group: Subscription }): JSX.Element {
 
   const update = (field: Field, patch: SubscriptionPatch) => save.mutate({ field, patch });
 
+  // Для чужой подписки «удалить» значит «отключиться»: она остаётся у владельца и других участников.
   const remove = useMutation({
-    mutationFn: () => api.deleteGroup(group.id),
+    mutationFn: () => (own ? api.deleteGroup(group.id) : api.leaveGroup(group.id)),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['groups'] });
+      void queryClient.invalidateQueries({ queryKey: ['matches'] });
+      void queryClient.invalidateQueries({ queryKey: ['stats'] });
       navigate('/');
     },
     onError: () => setConfirmOpen(false),
   });
 
+  const own = group.is_own === 1;
   const paused = group.enabled === 0;
 
   /** Подсказка поля; после сохранения в её конце появляется «✓ Сохранено». Строка есть всегда, поэтому вёрстка не прыгает. */
@@ -97,28 +105,36 @@ export function SettingsTab({ group }: { group: Subscription }): JSX.Element {
               checked={!paused}
               disabled={save.isPending}
               onChange={(next) => update('enabled', { enabled: next })}
-              label={paused ? 'Подписка на паузе' : 'Подписка активна'}
+              label={own ? (paused ? 'Подписка на паузе' : 'Подписка активна') : paused ? 'Заглушена для меня' : 'Получаю подписку'}
             />
             <p className="settings__hint">
-              {paused
-                ? 'На паузе: источники не опрашиваются, новые совпадения не появляются. Настройки, слова и уже найденное сохраняются. При включении подписка продолжит с текущего момента — то, что вышло за время паузы, не подтянется.'
-                : 'Выключите переключатель, чтобы приостановить подписку, не удаляя её. Опрос прекратится, а источники, ключевые слова и найденное останутся на месте.'}
+              {own ? (
+                paused
+                  ? 'На паузе: источники не опрашиваются, новые совпадения не появляются. Настройки, слова и уже найденное сохраняются. При включении подписка продолжит с текущего момента — то, что вышло за время паузы, не подтянется.'
+                  : 'Выключите переключатель, чтобы приостановить подписку, не удаляя её. Опрос прекратится, а источники, ключевые слова и найденное останутся на месте.'
+              ) : paused ? (
+                'Заглушена: новые совпадения для вас не копятся и уведомления не приходят. При включении придёт только то, что появится дальше. У владельца и других участников всё идёт как прежде.'
+              ) : (
+                'Выключите переключатель, чтобы временно ничего не получать от этой подписки. Для других она продолжит работать.'
+              )}
               {status?.field === 'enabled' && status.kind === 'saved' && <span className="settings__saved"> ✓ Сохранено</span>}
             </p>
             {failure('enabled') && <p className="settings__failure">{failure('enabled')}</p>}
           </div>
 
-          <TextField
-            className="settings__field"
-            label="Название"
-            defaultValue={group.name}
-            hint={hint('name', 'Название видно в боковой колонке и в ленте.')}
-            error={failure('name')}
-            onBlur={(event) => {
-              const name = event.target.value.trim();
-              if (name && name !== group.name) update('name', { name });
-            }}
-          />
+          {own && (
+            <TextField
+              className="settings__field"
+              label="Название"
+              defaultValue={group.name}
+              hint={hint('name', 'Название видно в боковой колонке и в ленте.')}
+              error={failure('name')}
+              onBlur={(event) => {
+                const name = event.target.value.trim();
+                if (name && name !== group.name) update('name', { name });
+              }}
+            />
+          )}
         </div>
       </section>
 
@@ -126,6 +142,11 @@ export function SettingsTab({ group }: { group: Subscription }): JSX.Element {
         <h2 className="settings__heading" id="settings-notify">
           Уведомления
         </h2>
+        {!own && (
+          <p className="settings__hint settings__hint--lead">
+            Эти настройки только ваши: они не влияют на владельца и других участников. Уведомления приходят вам в Telegram.
+          </p>
+        )}
         <div className="settings__fields">
           <Select
             className="settings__field"
@@ -191,58 +212,90 @@ export function SettingsTab({ group }: { group: Subscription }): JSX.Element {
         </div>
       </section>
 
-      <section className="settings__section" aria-labelledby="settings-storage">
-        <h2 className="settings__heading" id="settings-storage">
-          Опрос и хранение
-        </h2>
-        <div className="settings__fields">
-          <TextField
-            className="settings__field settings__field--narrow"
-            type="number"
-            min={60}
-            max={86400}
-            label="Интервал опроса, секунд"
-            defaultValue={group.poll_interval_sec}
-            hint={hint(
-              'poll',
-              'Минимум 60 секунд. Опрос идёт последовательно, поэтому очень частая проверка десятка источников всё равно упрётся в очередь запросов к Telegram.',
-            )}
-            error={failure('poll')}
-            onBlur={saveNumber('poll', group.poll_interval_sec, 'poll_interval_sec')}
-          />
+      {own ? (
+        <section className="settings__section" aria-labelledby="settings-storage">
+          <h2 className="settings__heading" id="settings-storage">
+            Опрос и хранение
+          </h2>
+          <div className="settings__fields">
+            <TextField
+              className="settings__field settings__field--narrow"
+              type="number"
+              min={60}
+              max={86400}
+              label="Интервал опроса, секунд"
+              defaultValue={group.poll_interval_sec}
+              hint={hint(
+                'poll',
+                'Минимум 60 секунд. Опрос идёт последовательно, поэтому очень частая проверка десятка источников всё равно упрётся в очередь запросов к Telegram.',
+              )}
+              error={failure('poll')}
+              onBlur={saveNumber('poll', group.poll_interval_sec, 'poll_interval_sec')}
+            />
 
-          <TextField
-            className="settings__field settings__field--narrow"
-            type="number"
-            min={0}
-            max={168}
-            label="Схлопывать дубли в пределах, часов"
-            defaultValue={group.dedup_window_hours}
-            hint={hint('dedup', 'Один и тот же пост из нескольких источников даёт одну запись. 0 — не схлопывать.')}
-            error={failure('dedup')}
-            onBlur={saveNumber('dedup', group.dedup_window_hours, 'dedup_window_hours')}
-          />
+            <TextField
+              className="settings__field settings__field--narrow"
+              type="number"
+              min={0}
+              max={168}
+              label="Схлопывать дубли в пределах, часов"
+              defaultValue={group.dedup_window_hours}
+              hint={hint('dedup', 'Один и тот же пост из нескольких источников даёт одну запись. 0 — не схлопывать.')}
+              error={failure('dedup')}
+              onBlur={saveNumber('dedup', group.dedup_window_hours, 'dedup_window_hours')}
+            />
 
-          <TextField
-            className="settings__field settings__field--narrow"
-            type="number"
-            min={0}
-            max={3650}
-            label="Хранить прочитанное, дней"
-            defaultValue={group.retention_days}
-            hint={hint('retention', 'Непрочитанное не удаляется никогда. 0 — хранить всё.')}
-            error={failure('retention')}
-            onBlur={saveNumber('retention', group.retention_days, 'retention_days')}
-          />
-        </div>
-      </section>
+            <TextField
+              className="settings__field settings__field--narrow"
+              type="number"
+              min={0}
+              max={3650}
+              label="Хранить прочитанное, дней"
+              defaultValue={group.retention_days}
+              hint={hint('retention', 'Непрочитанное не удаляется никогда. 0 — хранить всё.')}
+              error={failure('retention')}
+              onBlur={saveNumber('retention', group.retention_days, 'retention_days')}
+            />
+          </div>
+        </section>
+      ) : (
+        <section className="settings__section" aria-labelledby="settings-storage">
+          <h2 className="settings__heading" id="settings-storage">
+            Опрос и хранение
+          </h2>
+          <p className="settings__hint settings__hint--lead">Общие параметры подписки задаёт владелец, поэтому здесь они только для чтения.</p>
+          <ul className="settings__facts">
+            <li>Источники опрашиваются раз в {formatInterval(group.poll_interval_sec)}.</li>
+            <li>
+              {group.dedup_window_hours === 0
+                ? 'Одинаковые посты из разных источников не схлопываются.'
+                : `Один и тот же пост из нескольких источников в пределах ${group.dedup_window_hours} ч даёт одну запись.`}
+            </li>
+            <li>
+              {group.retention_days === 0
+                ? 'Прочитанное хранится без срока.'
+                : `Прочитанное хранится ${group.retention_days} ${plural(group.retention_days, ['день', 'дня', 'дней'])}, непрочитанное не удаляется.`}
+            </li>
+          </ul>
+        </section>
+      )}
+
+      {own && <MembersPanel groupId={group.id} groupName={group.name} />}
 
       <section className="settings__section" aria-labelledby="settings-delete">
         <h2 className="settings__heading" id="settings-delete">
-          Удаление
+          {own ? 'Удаление' : 'Отключение'}
         </h2>
         <p className="settings__hint">
-          Подписка удалится вместе со своими совпадениями и ключевыми словами. Источники и наборы останутся и пригодятся в других подписках.
+          {own
+            ? 'Подписка удалится вместе со своими совпадениями и ключевыми словами. Источники и наборы останутся и пригодятся в других подписках.'
+            : 'Подписка пропадёт из вашего списка, а у владельца и других участников останется. Вернуться можно, только если владелец добавит вас снова.'}
+          {own && group.member_count > 0 && (
+            <>
+              {' '}
+              Сейчас ею пользуются ещё {group.member_count} {plural(group.member_count, MEMBER_FORMS)}: они тоже её потеряют.
+            </>
+          )}
         </p>
         {remove.error && (
           <Note tone="danger" className="settings__note">
@@ -250,23 +303,44 @@ export function SettingsTab({ group }: { group: Subscription }): JSX.Element {
           </Note>
         )}
         <Button variant="danger" className="settings__delete" onClick={() => setConfirmOpen(true)}>
-          Удалить подписку
+          {own ? 'Удалить подписку' : 'Отключиться от подписки'}
         </Button>
       </section>
 
       <ConfirmDialog
         open={confirmOpen}
         tone="danger"
-        title="Удалить подписку?"
-        confirmLabel="Удалить подписку"
+        title={own ? 'Удалить подписку?' : 'Отключиться от подписки?'}
+        confirmLabel={own ? 'Удалить подписку' : 'Отключиться'}
         busy={remove.isPending}
         onConfirm={() => remove.mutate()}
         onCancel={() => setConfirmOpen(false)}
       >
-        Подписка «{group.name}» удалится вместе со всеми совпадениями. Это нельзя отменить.
+        {own ? (
+          <>
+            Подписка «{group.name}» удалится вместе со всеми совпадениями.
+            {group.member_count > 0 && (
+              <>
+                {' '}
+                Её потеряют и {group.member_count} {plural(group.member_count, MEMBER_FORMS)}, у которых она подключена.
+              </>
+            )}{' '}
+            Это нельзя отменить.
+          </>
+        ) : (
+          <>
+            Подписка «{group.name}» пропадёт из вашего списка вместе с вашими непрочитанными. У владельца она останется. Вернуться можно, только если
+            владелец добавит вас снова.
+          </>
+        )}
       </ConfirmDialog>
     </div>
   );
+}
+
+/** 120 секунд — «2 мин», 90 — «90 с»: целые минуты читаются проще. */
+function formatInterval(seconds: number): string {
+  return seconds % 60 === 0 ? `${seconds / 60} мин` : `${seconds} с`;
 }
 
 function HourSelect({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }): JSX.Element {

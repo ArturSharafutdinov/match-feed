@@ -35,6 +35,20 @@
   font-size: var(--fs-13);
 }
 
+.settings__hint--lead {
+  margin: 0 0 var(--s-4);
+}
+
+/* Общие параметры чужой подписки: просто фразы, без полей, которые нельзя изменить. */
+.settings__facts {
+  display: grid;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  max-width: 62ch;
+  list-style: none;
+}
+
 .settings__failure {
   margin: var(--s-1) 0 0;
   color: var(--danger);

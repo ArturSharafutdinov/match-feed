@@ -13,11 +13,14 @@ export function AttachedSets({
   subscriptionId,
   onChange,
   guard,
+  readOnly = false,
 }: {
   subscriptionId: number;
   onChange: () => void;
   /** Подтверждение перед добавлением, когда у подписки ещё нет ключевых слов. */
   guard: (what: string, run: () => void) => void;
+  /** Чужая подписка: наборы видны, но подключать и отключать их нельзя. */
+  readOnly?: boolean;
 }): JSX.Element | null {
   const queryClient = useQueryClient();
 
@@ -46,7 +49,8 @@ export function AttachedSets({
   const attachedIds = new Set(attachedList.map((set) => set.id));
   const available = (all ?? []).filter((set) => !attachedIds.has(set.id));
 
-  if ((all ?? []).length === 0) return null;
+  // У чужой подписки показываем только то, что уже подключено; без наборов раздел не нужен вовсе.
+  if (readOnly ? attachedList.length === 0 : (all ?? []).length === 0) return null;
 
   const failure = attach.error ?? detach.error;
 
@@ -56,19 +60,25 @@ export function AttachedSets({
         Наборы источников
       </h2>
       <p className="attached-sets__hint">
-        Источники из подключённого набора добавляются сюда сами и обновляются вслед за ним. В списке есть и общие наборы других участников.
+        {readOnly
+          ? 'Источники из подключённого набора попадают в подписку сами и обновляются вслед за ним.'
+          : 'Источники из подключённого набора добавляются сюда сами и обновляются вслед за ним. В списке есть и общие наборы других участников.'}
       </p>
 
       <ul className="attached-sets__list">
         {attachedList.map((set) => (
           <li key={set.id}>
-            <Chip onRemove={() => detach.mutate(set.id)} removeLabel={`Отключить набор «${set.name}»`}>
-              {set.name}
-            </Chip>
+            {readOnly ? (
+              <Chip>{set.name}</Chip>
+            ) : (
+              <Chip onRemove={() => detach.mutate(set.id)} removeLabel={`Отключить набор «${set.name}»`}>
+                {set.name}
+              </Chip>
+            )}
           </li>
         ))}
         {attachedList.length === 0 && <li className="attached-sets__none">Пока ни один набор не подключён.</li>}
-        {available.length > 0 && (
+        {!readOnly && available.length > 0 && (
           <li className="attached-sets__pick">
             <Select
               size="sm"

@@ -76,6 +76,27 @@ export function getUsableSourceSet(id: number, userId: number): SourceSetRow | u
 }
 
 /**
+ * Набор, состав которого пользователь вправе видеть: свой, общий, а также любой,
+ * подключённый к подписке, где он участник. Последнее нужно, чтобы участник
+ * видел, откуда взялись источники чужой подписки, даже если сам набор не
+ * опубликован. Подключать такой набор к своим подпискам это не позволяет.
+ */
+export function getReadableSourceSet(id: number, userId: number): SourceSetRow | undefined {
+  return getDb()
+    .prepare(
+      `SELECT s.* FROM source_sets s
+        WHERE s.id = ?
+          AND (s.user_id = ?
+               OR s.is_shared = 1
+               OR EXISTS (
+                    SELECT 1 FROM subscription_source_sets ss
+                      JOIN subscription_members sm ON sm.subscription_id = ss.subscription_id
+                     WHERE ss.source_set_id = s.id AND sm.user_id = ?))`,
+    )
+    .get(id, userId, userId) as SourceSetRow | undefined;
+}
+
+/**
  * Публикация и снятие публикации.
  *
  * Снятие не отнимает у других уже подключённые источники: связь с набором

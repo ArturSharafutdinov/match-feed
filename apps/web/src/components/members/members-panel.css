@@ -1,0 +1,83 @@
+/* Панель «Участники»: плоский список с линиями между рядами и строка добавления, как на вкладке «Источники».
+   Отступ между разделами даёт общий `.settings__section + .settings__section`. */
+.members__list {
+  margin: var(--s-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.members__item {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: 56px;
+  padding: var(--s-2) 0;
+}
+
+.members__item + .members__item {
+  border-top: 1px solid var(--line);
+}
+
+.members__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.members__name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.members__since {
+  display: block;
+  color: var(--ink-2);
+  font-size: var(--fs-13);
+}
+
+.members__none {
+  margin: var(--s-3) 0 0;
+  color: var(--ink-2);
+}
+
+.members__add {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+  margin-top: var(--s-4);
+}
+
+.members__pick {
+  flex: 1;
+  min-width: 0;
+  max-width: 360px;
+}
+
+.members__add .ui-button {
+  min-height: 48px;
+}
+
+.members__note {
+  margin-top: var(--s-3);
+}
+
+/* Скелет рассчитан на колонку списка; здесь отступ листа уже есть. */
+.members__skeleton .ui-skeleton__label,
+.members__skeleton .ui-skeleton__row {
+  padding-inline: 0;
+}
+
+@media (max-width: 1023px) {
+  .members__pick {
+    max-width: none;
+  }
+
+  .members__add {
+    flex-wrap: wrap;
+  }
+
+  .members__add .ui-button {
+    flex: 1 1 100%;
+  }
+}

@@ -377,4 +377,42 @@ export const migrations: Migration[] = [
   ALTER TABLE source_sets ADD COLUMN is_shared INTEGER NOT NULL DEFAULT 0;
   CREATE INDEX idx_source_sets_shared ON source_sets(is_shared);
   ` },
+
+  // 008. Участники подписки.
+  //
+  // Подписку ведёт владелец, а участник получает её как свою, но только на
+  // чтение: видит ленту, источники и слова, править не может. Совпадения при
+  // этом остаются одной общей записью — копий на каждого нет, поэтому всё
+  // личное (прочитано, отправлено ли в Telegram) живёт в `member_matches`.
+  //
+  // Отсутствие строки там означает «прочитано и не требует уведомления»:
+  // так всё накопленное до подключения для участника не считается новым, и
+  // при вступлении не нужно ничего копировать.
+  //
+  // Настройки доставки (режим, тихие часы, сводка, пауза) у участника свои:
+  // у него другой чат и, возможно, другой часовой пояс.
+  { legacyRename: false, sql: `
+  CREATE TABLE subscription_members (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    subscription_id     INTEGER NOT NULL REFERENCES subscriptions(id) ON DELETE CASCADE,
+    user_id             INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    enabled             INTEGER NOT NULL DEFAULT 1,
+    delivery_mode       TEXT    NOT NULL DEFAULT 'instant',
+    digest_interval_min INTEGER NOT NULL DEFAULT 60,
+    quiet_hours         TEXT,
+    created_at          INTEGER NOT NULL,
+    UNIQUE (subscription_id, user_id)
+  );
+  CREATE INDEX idx_members_user ON subscription_members(user_id);
+
+  CREATE TABLE member_matches (
+    member_id   INTEGER NOT NULL REFERENCES subscription_members(id) ON DELETE CASCADE,
+    match_id    INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+    is_read     INTEGER NOT NULL DEFAULT 0,
+    notified_at INTEGER,
+    PRIMARY KEY (member_id, match_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX idx_member_matches_match ON member_matches(match_id);
+  CREATE INDEX idx_member_matches_unread ON member_matches(member_id, is_read);
+  ` },
 ];

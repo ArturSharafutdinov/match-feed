@@ -22,6 +22,8 @@ export interface ReadingSheetProps {
   open: boolean;
   /** Список ещё грузится: вместо просьбы выбрать показываем призрак листа. */
   loading?: boolean;
+  /** Слово можно добавить прямо из текста, только если подписка своя. */
+  canAddKeywords?: boolean;
   onRead: () => void;
   readPending: boolean;
   /** Возврат к списку (кнопка видна только на телефоне). */
@@ -35,7 +37,7 @@ export interface ReadingSheetProps {
 const DUPLICATE_FORMS: [string, string, string] = ['источнике', 'источниках', 'источниках'];
 
 /** Лист чтения: пост пузырём сообщения, найденные слова, дубли и действия. */
-export function ReadingSheet({ match, open, loading = false, onRead, readPending, onBack, onPrev, onNext, hasPrev, hasNext }: ReadingSheetProps): JSX.Element {
+export function ReadingSheet({ match, open, loading = false, canAddKeywords = false, onRead, readPending, onBack, onPrev, onNext, hasPrev, hasNext }: ReadingSheetProps): JSX.Element {
   if (!match) {
     return (
       <section className={cx('reading-sheet', open && 'is-open')} aria-label="Выбранное сообщение">
@@ -53,10 +55,10 @@ export function ReadingSheet({ match, open, loading = false, onRead, readPending
     );
   }
 
-  return <Selected match={match} open={open} onRead={onRead} readPending={readPending} onBack={onBack} onPrev={onPrev} onNext={onNext} hasPrev={hasPrev} hasNext={hasNext} />;
+  return <Selected match={match} open={open} canAddKeywords={canAddKeywords} onRead={onRead} readPending={readPending} onBack={onBack} onPrev={onPrev} onNext={onNext} hasPrev={hasPrev} hasNext={hasNext} />;
 }
 
-function Selected({ match, open, onRead, readPending, onBack, onPrev, onNext, hasPrev, hasNext }: Omit<ReadingSheetProps, 'match'> & { match: Match }): JSX.Element {
+function Selected({ match, open, canAddKeywords, onRead, readPending, onBack, onPrev, onNext, hasPrev, hasNext }: Omit<ReadingSheetProps, 'match'> & { match: Match }): JSX.Element {
   const name = sourceName(match);
   const terms = termsOf(match);
   const unread = match.is_read === 0;
@@ -85,7 +87,7 @@ function Selected({ match, open, onRead, readPending, onBack, onPrev, onNext, ha
 
       <div className="reading-sheet__body">
         <MessageBubble name={name} text={match.text} terms={terms} timestamp={match.message_date} hasMedia={match.has_media === 1} textRef={textRef} />
-        <KeywordPopup key={match.id} scope={textRef} groupId={match.subscription_id} groupName={match.group_name} />
+        {canAddKeywords && <KeywordPopup key={match.id} scope={textRef} groupId={match.subscription_id} groupName={match.group_name} />}
 
         {terms.length > 0 && (
           <div className="reading-sheet__block">

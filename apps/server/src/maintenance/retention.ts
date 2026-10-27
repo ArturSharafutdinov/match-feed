@@ -6,6 +6,8 @@ import { nowSec } from '../db/types.js';
  * Чистка архива. Десяток новостных каналов за пару месяцев раздувает базу,
  * поэтому прочитанные совпадения старше срока хранения удаляются.
  * Непрочитанное не трогаем никогда — это то, что пользователь ещё не видел.
+ * Это касается и участников подписки: пока кто-то из них не прочитал
+ * совпадение, оно остаётся, даже если владелец давно его закрыл.
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -29,7 +31,9 @@ export function runRetention(): number {
     const result = db
       .prepare(
         `DELETE FROM matches
-          WHERE subscription_id = ? AND is_read = 1 AND dup_of_match_id IS NULL AND created_at < ?`,
+          WHERE subscription_id = ? AND is_read = 1 AND dup_of_match_id IS NULL AND created_at < ?
+            AND NOT EXISTS (SELECT 1 FROM member_matches mm
+                             WHERE mm.match_id = matches.id AND mm.is_read = 0)`,
       )
       .run(group.id, cutoff);
     removed += result.changes;

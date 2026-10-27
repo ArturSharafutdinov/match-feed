@@ -1,7 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { currentUser } from '../auth/plugin.js';
-import { getOwnedSubscription, userCanUseSource } from '../db/repo.js';
+import { userCanUseSource } from '../db/repo.js';
+import { ownedSubscription, readableSubscription } from '../auth/access.js';
 import {
   addSourceToSet,
   attachSet,
@@ -9,6 +10,7 @@ import {
   deleteSourceSet,
   detachSet,
   getOwnedSourceSet,
+  getReadableSourceSet,
   getUsableSourceSet,
   listSetsOfSubscription,
   listSourceSets,
@@ -35,10 +37,11 @@ export async function sourceSetRoutes(app: FastifyInstance): Promise<void> {
     return createSourceSet(currentUser(request).id, body.name);
   });
 
-  // Состав читают и те, кому набор доступен только как общий: иначе его нельзя
-  // осмотреть перед подключением. Правка по-прежнему только у владельца.
+  // Состав читают и те, кому набор доступен только как общий (иначе его нельзя
+  // осмотреть перед подключением), и участники подписки, к которой он подключён.
+  // Правка по-прежнему только у владельца.
   app.get<{ Params: { id: string } }>('/api/source-sets/:id/sources', async (request, reply) => {
-    const set = getUsableSourceSet(Number(request.params.id), currentUser(request).id);
+    const set = getReadableSourceSet(Number(request.params.id), currentUser(request).id);
     if (!set) return reply.code(404).send({ error: 'Набор не найден' });
     return sourcesInSet(set.id);
   });
@@ -88,15 +91,15 @@ export async function sourceSetRoutes(app: FastifyInstance): Promise<void> {
 
   /** Наборы, подключённые к подписке. */
   app.get<{ Params: { id: string } }>('/api/subscriptions/:id/source-sets', async (request, reply) => {
-    const subscription = getOwnedSubscription(Number(request.params.id), currentUser(request).id);
-    if (!subscription) return reply.code(404).send({ error: 'Подписка не найдена' });
+    const subscription = readableSubscription(reply, Number(request.params.id), currentUser(request).id);
+    if (!subscription) return reply;
     return listSetsOfSubscription(subscription.id);
   });
 
   app.post<{ Params: { id: string } }>('/api/subscriptions/:id/source-sets', async (request, reply) => {
     const user = currentUser(request);
-    const subscription = getOwnedSubscription(Number(request.params.id), user.id);
-    if (!subscription) return reply.code(404).send({ error: 'Подписка не найдена' });
+    const subscription = ownedSubscription(reply, Number(request.params.id), user.id);
+    if (!subscription) return reply;
 
     const { source_set_id: setId } = setBody.parse(request.body);
     if (!getUsableSourceSet(setId, user.id)) {
@@ -111,8 +114,8 @@ export async function sourceSetRoutes(app: FastifyInstance): Promise<void> {
   app.delete<{ Params: { id: string; setId: string } }>(
     '/api/subscriptions/:id/source-sets/:setId',
     async (request, reply) => {
-      const subscription = getOwnedSubscription(Number(request.params.id), currentUser(request).id);
-      if (!subscription) return reply.code(404).send({ error: 'Подписка не найдена' });
+      const subscription = ownedSubscription(reply, Number(request.params.id), currentUser(request).id);
+      if (!subscription) return reply;
       detachSet(subscription.id, Number(request.params.setId));
       reply.code(204);
     },

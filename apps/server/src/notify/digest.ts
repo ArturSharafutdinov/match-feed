@@ -1,7 +1,8 @@
 import { listAllSubscriptions } from '../db/repo.js';
+import { listAllMembers, type MemberRow } from '../db/members.js';
 import { nowSec, type SubscriptionRow } from '../db/types.js';
 import { getState, setState } from '../db/index.js';
-import { markNotified, pendingMatches } from './dispatch.js';
+import { markMemberNotified, markNotified, pendingForMember, pendingMatches } from './dispatch.js';
 import { publish } from './feed.js';
 import { isQuietNow, parseQuietHours } from './quietHours.js';
 
@@ -35,6 +36,11 @@ export function stopDigestLoop(): void {
 }
 
 export function runDigestTick(): void {
+  runOwnerDigests();
+  runMemberDigests();
+}
+
+function runOwnerDigests(): void {
   for (const group of listAllSubscriptions()) {
     if (group.delivery_mode === 'silent') continue;
     if (isQuietNow(parseQuietHours(group.quiet_hours))) continue;
@@ -55,6 +61,43 @@ export function runDigestTick(): void {
       group.user_id,
     );
   }
+}
+
+/**
+ * Сводки участников: те же правила, но на их собственных настройках, и каждому
+ * уходит своё событие — в его чат, а не в чат владельца.
+ */
+function runMemberDigests(): void {
+  for (const member of listAllMembers()) {
+    if (member.enabled === 0 || member.delivery_mode === 'silent') continue;
+    if (isQuietNow(parseQuietHours(member.quiet_hours))) continue;
+    if (!isMemberDue(member)) continue;
+
+    const pending = pendingForMember(member.id);
+    setMemberLastDigestAt(member.id);
+    if (pending.length === 0) continue;
+
+    const matchIds = pending.map((match) => match.id);
+    markMemberNotified(member.id, matchIds);
+    publish(
+      { type: 'digest', subscriptionId: member.subscription_id, count: matchIds.length, matchIds },
+      member.user_id,
+    );
+  }
+}
+
+function isMemberDue(member: MemberRow): boolean {
+  if (member.delivery_mode === 'instant') return true;
+  const last = Number(getState(memberDigestKey(member.id)) ?? 0);
+  return nowSec() - last >= member.digest_interval_min * 60;
+}
+
+function setMemberLastDigestAt(memberId: number): void {
+  setState(memberDigestKey(memberId), String(nowSec()));
+}
+
+function memberDigestKey(memberId: number): string {
+  return `digest_last_at:m${memberId}`;
 }
 
 /**

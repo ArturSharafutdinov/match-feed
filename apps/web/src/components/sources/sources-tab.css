@@ -21,6 +21,10 @@
   font-size: var(--fs-13);
 }
 
+.sources__hint--lead {
+  margin: 0 0 var(--s-4);
+}
+
 .sources__note {
   margin-top: var(--s-4);
 }
