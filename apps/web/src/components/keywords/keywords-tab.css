@@ -22,6 +22,20 @@
   font-weight: 700;
 }
 
+/* Заголовок раздела и действие над всем разделом: «Добавить списком». */
+.keywords__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-4);
+  margin: 0 0 var(--s-4);
+}
+
+.keywords__bar .keywords__heading {
+  margin: 0;
+}
+
 /* Три вида слов идут столбцом с воздухом между ними: у каждого своё правило и своя подсказка. */
 .keywords__kinds {
   display: grid;

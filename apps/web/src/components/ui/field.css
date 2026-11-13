@@ -1,4 +1,4 @@
-/* Общие стили поля ввода: TextField, SearchField и Select. */
+/* Общие стили поля ввода: TextField, TextArea, SearchField и Select. */
 .ui-field {
   display: grid;
   gap: var(--s-1);
@@ -25,6 +25,13 @@
 
 .ui-field__control--lg {
   min-height: 48px;
+}
+
+/* Многострочное поле: высоту задаёт `rows`, тянуть можно только вниз, чтобы не ломать ширину окна. */
+.ui-field__control--area {
+  padding: var(--s-3) var(--s-4);
+  line-height: 1.45;
+  resize: vertical;
 }
 
 .ui-field__control::placeholder {

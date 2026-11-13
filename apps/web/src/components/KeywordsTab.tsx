@@ -1,7 +1,10 @@
+import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
+import { BulkAddDialog } from './keywords/BulkAddDialog';
 import { KEYWORD_SECTIONS, KeywordSection } from './keywords/KeywordSection';
 import { Avatar } from './ui/Avatar';
+import { Button } from './ui/Button';
 import { Count } from './ui/Count';
 import { Disclosure } from './ui/Disclosure';
 import { ErrorState } from './ui/ErrorState';
@@ -12,6 +15,7 @@ import './keywords/keywords-tab.css';
 export function KeywordsTab({ groupId, readOnlyFor }: { groupId: number; readOnlyFor?: string }): JSX.Element {
   const readOnly = readOnlyFor !== undefined;
   const queryClient = useQueryClient();
+  const [bulkOpen, setBulkOpen] = useState(false);
 
   const {
     data: keywords,
@@ -50,9 +54,16 @@ export function KeywordsTab({ groupId, readOnlyFor }: { groupId: number; readOnl
       </p>
 
       <section className="keywords__section" aria-labelledby="keywords-common">
-        <h2 className="keywords__heading" id="keywords-common">
-          Общие для всей подписки
-        </h2>
+        <div className="keywords__bar">
+          <h2 className="keywords__heading" id="keywords-common">
+            Общие для всей подписки
+          </h2>
+          {!readOnly && (
+            <Button size="sm" onClick={() => setBulkOpen(true)}>
+              Добавить списком
+            </Button>
+          )}
+        </div>
         <div className="keywords__kinds">
           {KEYWORD_SECTIONS.map((section) => (
             <KeywordSection
@@ -67,6 +78,8 @@ export function KeywordsTab({ groupId, readOnlyFor }: { groupId: number; readOnl
           ))}
         </div>
       </section>
+
+      {!readOnly && <BulkAddDialog open={bulkOpen} onClose={() => setBulkOpen(false)} groupId={groupId} keywords={all} />}
 
       {perSource.length > 0 && (
         <section className="keywords__section" aria-labelledby="keywords-per-source">

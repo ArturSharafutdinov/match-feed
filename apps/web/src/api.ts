@@ -86,6 +86,14 @@ export interface Keyword {
   kind: KeywordKind;
 }
 
+/** Почему слово из списка не добавилось (`routes/keywords.ts`). */
+export type BulkSkipReason = 'duplicate' | 'too_long' | 'only_punctuation';
+
+export interface BulkKeywordsResult {
+  added: Keyword[];
+  skipped: Array<{ kind: KeywordKind; term: string; reason: BulkSkipReason }>;
+}
+
 export interface Match {
   id: number;
   subscription_id: number;
@@ -281,6 +289,8 @@ export const api = {
   keywords: (groupId: number) => request<Keyword[]>(`/api/subscriptions/${groupId}/keywords`),
   addKeyword: (groupId: number, body: { term: string; kind: KeywordKind; source_id?: number | null }) =>
     request<Keyword>(`/api/subscriptions/${groupId}/keywords`, { method: 'POST', ...json(body) }),
+  addKeywordsBulk: (groupId: number, lists: Record<KeywordKind, string[]>) =>
+    request<BulkKeywordsResult>(`/api/subscriptions/${groupId}/keywords/bulk`, { method: 'POST', ...json(lists) }),
   deleteKeyword: (id: number) => request<void>(`/api/keywords/${id}`, { method: 'DELETE' }),
 
   sourceSets: () => request<SourceSet[]>('/api/source-sets'),

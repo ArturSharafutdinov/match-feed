@@ -1,0 +1,65 @@
+/* Окно «Добавить списком»: вводная фраза, три поля по видам слов, плашки о конфликтах и итог. */
+.bulk-add__lead {
+  margin: 0 0 var(--s-4);
+  color: var(--ink-2);
+  font-size: var(--fs-14);
+}
+
+.bulk-add__fields {
+  display: grid;
+  gap: var(--s-4);
+}
+
+/* Глиф вида слов тот же, что у чипов в списке: вид читается формой, а не цветом. */
+.bulk-add__glyph {
+  margin-inline-end: var(--s-1);
+  font-weight: 700;
+}
+
+/* Итог под полем: первая строка — счётчики, дальше перечень пропущенных слов. */
+.bulk-add__count,
+.bulk-add__detail {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.bulk-add__count {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.bulk-add__notes {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.bulk-add__notes:not(:empty) {
+  margin-top: var(--s-4);
+}
+
+.bulk-add__skipped-title {
+  margin: var(--s-4) 0 var(--s-2);
+  font-size: var(--fs-14);
+  font-weight: 600;
+}
+
+.bulk-add__skipped {
+  display: grid;
+  gap: var(--s-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-2);
+  font-size: var(--fs-14);
+  overflow-wrap: anywhere;
+}
+
+.bulk-add__skipped-term {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* Блок итога получает фокус программно, чтобы скринридер прочитал его; в порядок Tab он не входит. */
+.bulk-add__result:focus {
+  outline: none;
+}
