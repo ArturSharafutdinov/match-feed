@@ -17,6 +17,7 @@ const tg = vi.hoisted(() => ({
   history: [] as TestPost[],
   failWith: null as Error | null,
   pageCalls: 0,
+  pageTimes: [] as number[],
 }));
 
 vi.mock('../telegram/fetch.js', () => ({
@@ -31,6 +32,7 @@ vi.mock('../telegram/fetch.js', () => ({
     [...tg.history].reverse().find((post) => post.date < since)?.messageId ?? 0,
   fetchHistoryPage: async (_source: unknown, afterId: number) => {
     tg.pageCalls++;
+    tg.pageTimes.push(Date.now());
     if (tg.failWith) throw tg.failWith;
     const raw = tg.history.filter((post) => post.messageId > afterId).slice(0, PAGE);
     return {
@@ -54,6 +56,7 @@ const { backfillStep, runBackfill } = await import('./backfill.js');
 const { nextBackfillBindingId } = await import('../db/backfill.js');
 const { getBoundSource, queueBackfill } = await import('../db/repo.js');
 const { FloodWaitPause } = await import('../telegram/queue.js');
+const { configureBackfillPace, holdAfterFlood, resetBackfillPace } = await import('../telegram/backfillPace.js');
 
 const now = nowSec();
 /** Сообщение, опубликованное `daysAgo` суток назад (плюс смещение в секундах). */
@@ -78,7 +81,11 @@ beforeEach(() => {
   tg.history = [];
   tg.failWith = null;
   tg.pageCalls = 0;
+  tg.pageTimes = [];
   dispatched.calls = 0;
+  // Темп по умолчанию — десятки секунд между шагами, тестам он не нужен.
+  resetBackfillPace();
+  configureBackfillPace({ gapMs: 0, jitterMs: 0 });
 });
 
 interface Seed {
@@ -382,3 +389,103 @@ describe('устойчивость', () => {
     expect(nextBackfillBindingId()).toBeUndefined();
   });
 });
+
+describe('темп выгрузки', () => {
+  /** Шесть страниц по три сообщения: хватает на несколько шагов подряд. */
+  const longHistory = (): TestPost[] =>
+    Array.from({ length: 18 }, (_, index) => post(index + 1, 18 - index));
+
+  it('между шагами выдерживает паузу', async () => {
+    seed({ lastSeen: 18 });
+    tg.history = longHistory();
+    configureBackfillPace({ gapMs: 120, jitterMs: 0 });
+
+    await runBackfill(5000);
+
+    expect(tg.pageCalls).toBe(6);
+    for (let i = 1; i < tg.pageTimes.length; i++) {
+      expect(tg.pageTimes[i]! - tg.pageTimes[i - 1]!).toBeGreaterThanOrEqual(110);
+    }
+  });
+
+  it('если пауза не влезает в бюджет тика, не ждёт и не берёт лишнего', async () => {
+    const { bindingId } = seed({ lastSeen: 18 });
+    tg.history = longHistory();
+    configureBackfillPace({ gapMs: 10_000, jitterMs: 0 });
+
+    const startedAt = Date.now();
+    await runBackfill(500); // подготовка окна
+    await runBackfill(500); // страницу ещё рано: пауза после подготовки
+
+    expect(Date.now() - startedAt).toBeLessThan(400);
+    expect(tg.pageCalls).toBe(0);
+    expect(binding(bindingId).backfill_state).toBe('running');
+  });
+
+  it('после срыва Telegram выгрузка молчит, пока не кончится пауза', async () => {
+    const { bindingId } = seed({ lastSeen: 18 });
+    tg.history = longHistory();
+    holdAfterFlood(600);
+
+    await runBackfill(5000);
+
+    expect(tg.pageCalls).toBe(0);
+    expect(binding(bindingId).backfill_state).toBe('pending');
+
+    // Пауза прошла: тот же вызов уже работает.
+    resetBackfillPace();
+    configureBackfillPace({ gapMs: 0, jitterMs: 0 });
+    await runBackfill(5000);
+    expect(binding(bindingId).backfill_state).toBe('done');
+  });
+
+  it('срыв, пришедший из другого места, тоже останавливает выгрузку на полтора часа', async () => {
+    seed({ lastSeen: 18 });
+    tg.history = longHistory();
+    // Срыв в живом опросе или при добавлении источника: через общую очередь он попадает сюда же.
+    const until = holdAfterFlood(5400, nowSec());
+
+    await runBackfill(5000);
+
+    expect(tg.pageCalls).toBe(0);
+    expect(until - nowSec()).toBeGreaterThanOrEqual(5400 + 15 * 60 - 2);
+  });
+
+  it('упирается в лимит запросов за час и не делает лишних', async () => {
+    const { bindingId } = seed({ lastSeen: 18 });
+    tg.history = longHistory();
+    configureBackfillPace({ hourlyLimit: 3 });
+
+    await runBackfill(5000);
+
+    // Подготовка окна и две страницы; на четвёртом запросе выгрузка встала.
+    expect(tg.pageCalls).toBe(2);
+    expect(binding(bindingId).backfill_state).toBe('running');
+
+    await runBackfill(5000);
+    expect(tg.pageCalls).toBe(2);
+  });
+
+  it('источник без курсора стоит два запроса: окно и последнее сообщение', async () => {
+    seed({ lastSeen: 0 });
+    tg.history = longHistory();
+    configureBackfillPace({ hourlyLimit: 2 });
+
+    await runBackfill(5000);
+
+    // Два запроса ушли на подготовку окна, лимит выбран, страниц нет.
+    expect(tg.pageCalls).toBe(0);
+  });
+
+  it('связь не помечается сбойной, когда выгрузка ждёт паузу', async () => {
+    const { bindingId } = seed({ lastSeen: 18 });
+    tg.history = longHistory();
+    holdAfterFlood(60);
+
+    await runBackfill(5000);
+
+    expect(binding(bindingId).backfill_error).toBeNull();
+    expect(binding(bindingId).backfill_state).not.toBe('failed');
+  });
+});
+

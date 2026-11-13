@@ -1,6 +1,7 @@
 import { errors } from 'telegram';
 import { getState, setState, deleteState } from '../db/index.js';
 import { nowSec } from '../db/types.js';
+import { holdAfterFlood } from './backfillPace.js';
 
 /**
  * Единственная точка вызовов MTProto.
@@ -14,7 +15,10 @@ import { nowSec } from '../db/types.js';
 const MIN_DELAY_MS = 1500;
 const JITTER_MS = 1500;
 const FLOOD_WAIT_KEY = 'flood_wait_until';
-/** Дольше этого ждать бессмысленно — задача возвращается в расписание. */
+/**
+ * Дольше этого ждать бессмысленно — задача возвращается в расписание. Стартовая
+ * выгрузка этот потолок не использует: она выдерживает срок целиком (backfillPace.ts).
+ */
 const MAX_FLOOD_WAIT_SEC = 3600;
 
 type Task<T> = () => Promise<T>;
@@ -97,6 +101,9 @@ async function callWithFloodGuard<T>(task: Task<T>): Promise<T> {
 
     // Ставим на паузу всю очередь: проблема не в конкретном запросе, а в аккаунте.
     setState(FLOOD_WAIT_KEY, String(nowSec() + Math.min(seconds, MAX_FLOOD_WAIT_SEC) + 5));
+    // Срыв общий для аккаунта, откуда бы он ни пришёл: выгрузка истории после него
+    // остывает дольше живого опроса.
+    holdAfterFlood(seconds);
     throw new FloodWaitPause(seconds);
   } finally {
     lastCallAt = Date.now();

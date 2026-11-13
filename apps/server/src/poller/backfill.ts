@@ -14,6 +14,14 @@ import {
   latestMessageId,
 } from '../telegram/fetch.js';
 import { FloodWaitPause } from '../telegram/queue.js';
+import {
+  currentPause,
+  getPaceSettings,
+  markStepDone,
+  msUntilNextStep,
+  spendRequests,
+  type Pause,
+} from '../telegram/backfillPace.js';
 import { applyToGroup } from './processSource.js';
 
 /**
@@ -21,6 +29,9 @@ import { applyToGroup } from './processSource.js';
  *
  * Идёт в тех же тиках планировщика, но только после обычного опроса и в рамках
  * бюджета времени: живые новости не должны ждать, пока догрузится архив.
+ * Темп намеренно неспешный (backfillPace.ts): пауза между шагами, лимит запросов
+ * в час и остывание после FLOOD_WAIT. Выгрузка не горит, а аккаунт у парсера один.
+ *
  * Читаем от начала окна к новым сообщениям, поэтому id постов растут вместе с
  * датой, а граница с обычным опросом проходит по курсору источника на старте:
  * выше него читает опрос, ниже — выгрузка. Возможное перекрытие безвредно, пост
@@ -37,9 +48,26 @@ export async function runBackfill(budgetMs: number = BUDGET_MS): Promise<void> {
     const bindingId = nextBackfillBindingId();
     if (bindingId === undefined) return;
 
+    const pause = currentPause();
+    if (pause) {
+      announcePause(pause);
+      return;
+    }
+
+    // Пауза между шагами. Не влезает в бюджет тика — не ждём, следующий тик придёт
+    // уже после неё; влезает — ждём здесь, а потом всё проверяем заново: пока мы
+    // спали, могла прийти пауза от Telegram или смениться набор связей.
+    const wait = msUntilNextStep();
+    if (wait > 0) {
+      if (Date.now() + wait >= deadline) return;
+      await sleep(wait);
+      continue;
+    }
+
     const binding = getBoundSource(bindingId);
     if (!binding) return;
 
+    spendRequests(stepCost(binding));
     try {
       await backfillStep(binding);
     } catch (error) {
@@ -51,8 +79,42 @@ export async function runBackfill(budgetMs: number = BUDGET_MS): Promise<void> {
         `[backfill] ${binding.username ?? binding.source_id}:`,
         (error as Error).message,
       );
+    } finally {
+      markStepDone();
     }
   }
+}
+
+/**
+ * Сколько запросов к Telegram сделает шаг. Подготовка окна — один (ещё один, если
+ * у источника нет курсора и надо узнать его последнее сообщение), страница — один.
+ */
+function stepCost(binding: BoundSource): number {
+  if (binding.backfill_state !== 'pending') return 1;
+  return (getSource(binding.source_id)?.last_seen_msg_id ?? 0) > 0 ? 1 : 2;
+}
+
+let announced = '';
+
+/** Одна строка в лог на каждую паузу: тик идёт каждые полминуты, повторять незачем. */
+function announcePause(pause: Pause): void {
+  const key = `${pause.reason}:${pause.until}`;
+  if (key === announced) return;
+  announced = key;
+
+  const at = new Date(pause.until * 1000).toLocaleTimeString('ru-RU', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  console.log(
+    pause.reason === 'flood'
+      ? `[backfill] выгрузка ждёт до ${at}: Telegram просил подождать, после срока ещё остываем`
+      : `[backfill] исчерпан лимит выгрузки (${getPaceSettings().hourlyLimit} запросов в час), продолжим в ${at}`,
+  );
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 /** Один шаг выгрузки: подготовка окна или одна страница истории. */
