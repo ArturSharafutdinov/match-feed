@@ -287,9 +287,15 @@ describe('участник не может править', () => {
       url: `/api/subscriptions/${id}/keywords`,
       payload: { term: 'xbox', kind: 'include' },
     });
+    const bulk = await as(MEMBER)({
+      method: 'POST',
+      url: `/api/subscriptions/${id}/keywords/bulk`,
+      payload: { include: ['xbox', 'playstation'] },
+    });
     const remove = await as(MEMBER)({ method: 'DELETE', url: `/api/keywords/${keyword}` });
 
     expect(add.statusCode).toBe(403);
+    expect(bulk.statusCode).toBe(403);
     expect(remove.statusCode).toBe(403);
     expect(getDb().prepare('SELECT COUNT(*) AS n FROM keywords').get()).toEqual({ n: 1 });
   });

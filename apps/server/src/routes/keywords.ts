@@ -5,7 +5,7 @@ import { listKeywords } from '../db/repo.js';
 import { getAccess } from '../db/members.js';
 import { currentUser } from '../auth/plugin.js';
 import { ownedSubscription, readableSubscription, READ_ONLY_MESSAGE } from '../auth/access.js';
-import { nowSec } from '../db/types.js';
+import { nowSec, type KeywordRow } from '../db/types.js';
 import { normalizeTerm } from '../matching/normalize.js';
 
 const createBody = z.object({
@@ -14,6 +14,72 @@ const createBody = z.object({
   /** null или отсутствие — общее слово для всей группы поиска. */
   source_id: z.number().int().positive().nullable().optional(),
 });
+
+/** За один раз можно добавить не больше стольких слов: список из подборки, а не выгрузка словаря. */
+export const BULK_LIMIT = 300;
+
+const bulkBody = z.object({
+  require: z.array(z.string().max(1000)).default([]),
+  include: z.array(z.string().max(1000)).default([]),
+  exclude: z.array(z.string().max(1000)).default([]),
+});
+
+type BulkKind = keyof z.infer<typeof bulkBody>;
+
+export type SkipReason = 'duplicate' | 'too_long' | 'only_punctuation';
+
+const BULK_KINDS: BulkKind[] = ['require', 'include', 'exclude'];
+
+/**
+ * Добавляет общие слова подписки пачкой, в одной транзакции. Негодные слова не ломают пачку:
+ * они попадают в `skipped` с причиной. Дубль считается по нормализованному виду
+ * («Vue.js» и «vue js» — одно и то же слово для матчера), в пределах вида и общих слов.
+ */
+function addKeywordsBulk(groupId: number, lists: z.infer<typeof bulkBody>) {
+  const db = getDb();
+  const known = new Set(
+    (
+      db.prepare('SELECT term, kind FROM keywords WHERE subscription_id = ? AND source_id IS NULL').all(groupId) as Array<{
+        term: string;
+        kind: string;
+      }>
+    ).map((row) => `${row.kind}\u0000${normalizeTerm(row.term)}`),
+  );
+
+  const added: KeywordRow[] = [];
+  const skipped: Array<{ kind: BulkKind; term: string; reason: SkipReason }> = [];
+  const insert = db.prepare(
+    'INSERT INTO keywords (subscription_id, source_id, term, kind, created_at) VALUES (?, NULL, ?, ?, ?)',
+  );
+  const load = db.prepare('SELECT * FROM keywords WHERE id = ?');
+
+  db.transaction(() => {
+    for (const kind of BULK_KINDS) {
+      for (const raw of lists[kind]) {
+        const term = raw.trim();
+        if (!term) continue;
+
+        const norm = normalizeTerm(term);
+        const key = `${kind}\u0000${norm}`;
+        let reason: SkipReason | null = null;
+        if (term.length > 100) reason = 'too_long';
+        else if (!norm) reason = 'only_punctuation';
+        else if (known.has(key)) reason = 'duplicate';
+
+        if (reason) {
+          skipped.push({ kind, term, reason });
+          continue;
+        }
+
+        known.add(key);
+        const info = insert.run(groupId, term, kind, nowSec());
+        added.push(load.get(Number(info.lastInsertRowid)) as KeywordRow);
+      }
+    }
+  })();
+
+  return { added, skipped };
+}
 
 export async function keywordRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Params: { id: string } }>('/api/subscriptions/:id/keywords', async (request, reply) => {
@@ -66,6 +132,21 @@ export async function keywordRoutes(app: FastifyInstance): Promise<void> {
 
     reply.code(201);
     return getDb().prepare('SELECT * FROM keywords WHERE id = ?').get(Number(info.lastInsertRowid));
+  });
+
+  app.post<{ Params: { id: string } }>('/api/subscriptions/:id/keywords/bulk', async (request, reply) => {
+    const groupId = Number(request.params.id);
+    if (!ownedSubscription(reply, groupId, currentUser(request).id, 'Группа поиска не найдена')) {
+      return reply;
+    }
+
+    const lists = bulkBody.parse(request.body);
+    const total = lists.require.length + lists.include.length + lists.exclude.length;
+    if (total > BULK_LIMIT) {
+      return reply.code(400).send({ error: `За один раз можно добавить не больше ${BULK_LIMIT} слов` });
+    }
+
+    return addKeywordsBulk(groupId, lists);
   });
 
   app.delete<{ Params: { keywordId: string } }>('/api/keywords/:keywordId', async (request, reply) => {

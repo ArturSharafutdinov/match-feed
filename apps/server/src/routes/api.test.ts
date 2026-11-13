@@ -256,6 +256,93 @@ describe('ключевые слова', () => {
     });
     expect(response.statusCode).toBe(400);
   });
+
+  describe('списком', () => {
+    const bulk = (groupId: number, payload: Record<string, unknown>, userId = 1) =>
+      as(userId)({ method: 'POST', url: `/api/subscriptions/${groupId}/keywords/bulk`, payload });
+    const stored = (groupId: number) =>
+      getDb()
+        .prepare('SELECT term, kind, source_id FROM keywords WHERE subscription_id = ? ORDER BY id')
+        .all(groupId);
+
+    it('добавляют общие слова всех трёх видов за один запрос', async () => {
+      const groupId = await createGroup();
+
+      const response = await bulk(groupId, {
+        require: ['vue'],
+        include: ['nuxt', 'pinia', 'вью'],
+        exclude: ['ищу работу'],
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.json().added).toHaveLength(5);
+      expect(response.json().skipped).toEqual([]);
+      expect(stored(groupId)).toEqual([
+        { term: 'vue', kind: 'require', source_id: null },
+        { term: 'nuxt', kind: 'include', source_id: null },
+        { term: 'pinia', kind: 'include', source_id: null },
+        { term: 'вью', kind: 'include', source_id: null },
+        { term: 'ищу работу', kind: 'exclude', source_id: null },
+      ]);
+    });
+
+    it('пропускают дубли по нормализованному виду, пустые строки и негодные слова', async () => {
+      const groupId = await createGroup();
+      await as(1)({ method: 'POST', url: `/api/subscriptions/${groupId}/keywords`, payload: { term: 'PS5', kind: 'include' } });
+
+      const response = await bulk(groupId, {
+        include: ['ps5', 'Vue.js', 'vue js', '   ', '!!!', 'x'.repeat(101), 'ёлка'],
+        // Тот же термин в другом виде — другое слово, оно добавляется.
+        exclude: ['ps5'],
+      });
+
+      expect(response.json().added.map((row: { term: string; kind: string }) => `${row.kind}:${row.term}`)).toEqual([
+        'include:Vue.js',
+        'include:ёлка',
+        'exclude:ps5',
+      ]);
+      expect(response.json().skipped).toEqual([
+        { kind: 'include', term: 'ps5', reason: 'duplicate' },
+        { kind: 'include', term: 'vue js', reason: 'duplicate' },
+        { kind: 'include', term: '!!!', reason: 'only_punctuation' },
+        { kind: 'include', term: 'x'.repeat(101), reason: 'too_long' },
+      ]);
+    });
+
+    it('не считают дублем слово, которое есть только у источника', async () => {
+      const groupId = await createGroup();
+      const sourceId = seedSource(groupId, 'channel');
+      await as(1)({
+        method: 'POST',
+        url: `/api/subscriptions/${groupId}/keywords`,
+        payload: { term: 'ps5', kind: 'include', source_id: sourceId },
+      });
+
+      const response = await bulk(groupId, { include: ['ps5'] });
+
+      expect(response.json().added).toHaveLength(1);
+      expect(stored(groupId)).toHaveLength(2);
+    });
+
+    it('отказывают, когда слов больше предела, и ничего не добавляют', async () => {
+      const groupId = await createGroup();
+      const include = Array.from({ length: 301 }, (_, index) => `слово${index}`);
+
+      const response = await bulk(groupId, { include });
+
+      expect(response.statusCode).toBe(400);
+      expect(stored(groupId)).toEqual([]);
+    });
+
+    it('не пускают в чужую подписку', async () => {
+      const groupId = await createGroup();
+
+      const response = await bulk(groupId, { include: ['ps5'] }, 2);
+
+      expect(response.statusCode).toBe(404);
+      expect(stored(groupId)).toEqual([]);
+    });
+  });
 });
 
 describe('лента и статистика', () => {
