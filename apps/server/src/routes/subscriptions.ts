@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { getDb } from '../db/index.js';
-import { getSubscription, listSubscriptions } from '../db/repo.js';
+import { getSubscription, listSubscriptions, queueBackfill } from '../db/repo.js';
 import {
   getAccess,
   getMember,
@@ -33,6 +33,8 @@ const updateBody = z.object({
   quiet_hours: quietHours.nullable().optional(),
   dedup_window_hours: z.number().int().min(0).max(168).optional(),
   retention_days: z.number().int().min(0).max(3650).optional(),
+  /** Глубина стартовой выгрузки истории для потребителей данных; 0 — без выгрузки. */
+  backfill_days: z.number().int().min(0).max(90).optional(),
 });
 
 /**
@@ -136,6 +138,12 @@ export async function subscriptionRoutes(app: FastifyInstance): Promise<void> {
         .run(...values, id);
     }
 
+    // Глубину выгрузки выставили уже после подключения источников: тем из них,
+    // что ещё не выгружались, ставим выгрузку — но только если есть кому её забирать.
+    if (body.backfill_days !== undefined && body.backfill_days > 0 && hasLiveConsumer(id)) {
+      queueBackfill(id);
+    }
+
     // Выход из «тихо» — тот же принцип, что и после паузы: ловим новое, а не разгребаем накопленное.
     // Находки, которые копились до тишины (сводка, тихие часы), в Telegram не уходят; в ленте они остаются.
     if (existing.delivery_mode === 'silent' && body.delivery_mode !== undefined && body.delivery_mode !== 'silent') {
@@ -162,6 +170,14 @@ export async function subscriptionRoutes(app: FastifyInstance): Promise<void> {
     }
     reply.code(204);
   });
+}
+
+function hasLiveConsumer(subscriptionId: number): boolean {
+  return (
+    getDb()
+      .prepare('SELECT 1 FROM consumers WHERE subscription_id = ? AND revoked_at IS NULL LIMIT 1')
+      .get(subscriptionId) !== undefined
+  );
 }
 
 /**

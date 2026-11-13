@@ -1,0 +1,144 @@
+/* Панель «Другие сервисы»: список с линиями между рядами, как у участников, и одна выделенная плашка —
+   токен, который виден только раз. Отступ между разделами даёт общий `.settings__section + .settings__section`. */
+.consumers__depth {
+  margin-top: var(--s-4);
+}
+
+.consumers__progress {
+  margin: var(--s-3) 0 0;
+  color: var(--ink-2);
+  font-size: var(--fs-14);
+}
+
+.consumers__list {
+  margin: var(--s-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.consumers__item {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: 56px;
+  padding: var(--s-2) 0;
+}
+
+.consumers__item + .consumers__item {
+  border-top: 1px solid var(--line);
+}
+
+.consumers__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.consumers__name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.consumers__meta {
+  display: block;
+  max-width: 62ch;
+  color: var(--ink-2);
+  font-size: var(--fs-13);
+}
+
+.consumers__item--revoked .consumers__name {
+  color: var(--ink-2);
+}
+
+.consumers__none {
+  margin: var(--s-4) 0 0;
+  color: var(--ink-2);
+}
+
+.consumers__note {
+  margin-top: var(--s-3);
+}
+
+/* Токен: единственный выделенный элемент раздела. Плотный светлый блок внутри мятной плашки,
+   моноширинный шрифт — чтобы символы нельзя было спутать при переписывании. */
+.consumers__issued {
+  margin-top: var(--s-4);
+  padding: var(--s-4) var(--s-5);
+  background: var(--accent-tint);
+  border-radius: var(--r-banner);
+}
+
+.consumers__issued-title {
+  margin: 0 0 var(--s-3);
+  font-size: var(--fs-14);
+  font-weight: 600;
+}
+
+.consumers__token {
+  display: block;
+  padding: var(--s-3) var(--s-4);
+  background: var(--surface);
+  border: 1px solid var(--line-input);
+  border-radius: var(--r-field);
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: var(--fs-14);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.consumers__issued-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  margin-top: var(--s-3);
+}
+
+.consumers__issued .settings__hint {
+  margin-top: var(--s-3);
+}
+
+.consumers__add {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--s-2);
+  margin-top: var(--s-5);
+}
+
+.consumers__name-field {
+  flex: 1;
+  min-width: 0;
+  max-width: 360px;
+}
+
+.consumers__add .ui-button {
+  min-height: 48px;
+}
+
+/* Скелет рассчитан на колонку списка; здесь отступ листа уже есть. */
+.consumers__skeleton .ui-skeleton__label,
+.consumers__skeleton .ui-skeleton__row {
+  padding-inline: 0;
+}
+
+@media (max-width: 1023px) {
+  .consumers__name-field {
+    max-width: none;
+  }
+
+  .consumers__add {
+    flex-wrap: wrap;
+  }
+
+  .consumers__add .ui-button {
+    flex: 1 1 100%;
+  }
+}
+
+@media (max-width: 559px) {
+  .consumers__issued {
+    padding: var(--s-3) var(--s-4);
+  }
+}

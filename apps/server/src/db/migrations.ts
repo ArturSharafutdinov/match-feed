@@ -415,4 +415,49 @@ export const migrations: Migration[] = [
   CREATE INDEX idx_member_matches_match ON member_matches(match_id);
   CREATE INDEX idx_member_matches_unread ON member_matches(member_id, is_read);
   ` },
+
+  // 009. Выдача данных внешним потребителям.
+  //
+  // Потребитель — отдельный сервис, который забирает посты подписки по HTTP.
+  // Журнал уже есть: у каждой записи `matches` растущий id, поэтому отдельной
+  // очереди нет. Потребитель хранит в match-feed курсор — id последнего
+  // подтверждённого поста: от него зависит чистка архива. Токен лежит только
+  // в виде SHA-256 и привязан к одной подписке.
+  //
+  // `origin` отличает стартовую выгрузку от живого опроса: старые посты
+  // получают новые id, и потребителю полезно знать, что это не свежие новости.
+  //
+  // Глубина выгрузки (`backfill_days`) — свойство подписки, а её ход —
+  // свойство связи с источником: выгрузка идёт постранично, и после перезапуска
+  // должна продолжиться с места остановки. `backfill_upper_id` — курсор
+  // источника на старте, до него читает выгрузка, а дальше — обычный опрос.
+  //
+  // `purged_through_id` — наибольший id, удалённый чисткой. По нему вернувшийся
+  // потребитель узнаёт, что часть постов потеряна.
+  { legacyRename: false, sql: `
+  CREATE TABLE consumers (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    subscription_id INTEGER NOT NULL REFERENCES subscriptions(id) ON DELETE CASCADE,
+    name            TEXT    NOT NULL,
+    token_hash      TEXT    NOT NULL UNIQUE,
+    cursor          INTEGER NOT NULL DEFAULT 0,
+    created_at      INTEGER NOT NULL,
+    last_seen_at    INTEGER,
+    revoked_at      INTEGER
+  );
+  CREATE INDEX idx_consumers_subscription ON consumers(subscription_id);
+
+  ALTER TABLE matches ADD COLUMN origin TEXT NOT NULL DEFAULT 'live';
+  CREATE INDEX idx_matches_export ON matches(subscription_id, id);
+
+  ALTER TABLE subscriptions ADD COLUMN backfill_days INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE subscriptions ADD COLUMN purged_through_id INTEGER NOT NULL DEFAULT 0;
+
+  ALTER TABLE group_sources ADD COLUMN backfill_state TEXT NOT NULL DEFAULT 'none';
+  ALTER TABLE group_sources ADD COLUMN backfill_min_id INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE group_sources ADD COLUMN backfill_upper_id INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE group_sources ADD COLUMN backfill_loaded INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE group_sources ADD COLUMN backfill_reached INTEGER;
+  ALTER TABLE group_sources ADD COLUMN backfill_error TEXT;
+  ` },
 ];

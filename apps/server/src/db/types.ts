@@ -2,6 +2,10 @@ export type DeliveryMode = 'instant' | 'digest' | 'silent';
 export type SourceStatus = 'pending' | 'ok' | 'needs_join' | 'error';
 export type SourceKind = 'channel' | 'supergroup';
 export type KeywordKind = 'include' | 'require' | 'exclude';
+/** Ход стартовой выгрузки истории для связи подписки с источником. */
+export type BackfillState = 'none' | 'pending' | 'running' | 'done' | 'failed';
+/** Откуда пост: из обычного опроса или из стартовой выгрузки истории. */
+export type MatchOrigin = 'live' | 'backfill';
 
 export interface QuietHours {
   /** Час начала тишины, 0–23. */
@@ -47,6 +51,10 @@ export interface SubscriptionRow {
    * NULL — подписка ни разу не выключалась.
    */
   resumed_at: number | null;
+  /** Глубина стартовой выгрузки для новых источников подписки; 0 — без выгрузки. */
+  backfill_days: number;
+  /** Наибольший id, удалённый чисткой: по нему потребитель узнаёт о потерянных постах. */
+  purged_through_id: number;
   created_at: number;
 }
 
@@ -80,6 +88,15 @@ export interface GroupSourceRow {
   use_own_keywords_only: number;
   /** Источник только что привязан к группе — прогнать по нему свежую историю. */
   backfill_pending: number;
+  backfill_state: BackfillState;
+  /** Последний прочитанный id: следующая страница начинается после него. */
+  backfill_min_id: number;
+  /** Курсор источника на старте выгрузки: выше читает обычный опрос. */
+  backfill_upper_id: number;
+  backfill_loaded: number;
+  /** Дата последнего загруженного сообщения, unix-секунды. */
+  backfill_reached: number | null;
+  backfill_error: string | null;
   created_at: number;
 }
 
@@ -113,7 +130,20 @@ export interface MatchRow {
   is_read: number;
   notified_at: number | null;
   dup_of_match_id: number | null;
+  origin: MatchOrigin;
   created_at: number;
+}
+
+export interface ConsumerRow {
+  id: number;
+  subscription_id: number;
+  name: string;
+  token_hash: string;
+  /** id последнего подтверждённого потребителем поста. */
+  cursor: number;
+  created_at: number;
+  last_seen_at: number | null;
+  revoked_at: number | null;
 }
 
 export function nowSec(): number {

@@ -1,5 +1,6 @@
 import { getDb } from '../db/index.js';
 import { listAllSubscriptions } from '../db/repo.js';
+import { slowestActiveCursor } from '../db/consumers.js';
 import { nowSec } from '../db/types.js';
 
 /**
@@ -8,6 +9,10 @@ import { nowSec } from '../db/types.js';
  * Непрочитанное не трогаем никогда — это то, что пользователь ещё не видел.
  * Это касается и участников подписки: пока кто-то из них не прочитал
  * совпадение, оно остаётся, даже если владелец давно его закрыл.
+ *
+ * У подписки с потребителями данных мерка другая: «прочитано» в ленте ничего не
+ * значит, держит чистку курсор самого медленного активного потребителя. Всё,
+ * что он ещё не подтвердил, остаётся, пока потребитель не заброшен.
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -27,16 +32,31 @@ export function runRetention(): number {
   for (const group of listAllSubscriptions()) {
     if (group.retention_days <= 0) continue;
     const cutoff = nowSec() - group.retention_days * 24 * 3600;
+
+    const floor = slowestActiveCursor(group.id);
+    const consumed = floor === null ? 'is_read = 1' : 'id <= ?';
+    const params = floor === null ? [group.id, cutoff] : [group.id, cutoff, floor];
+
     // Дубли удалятся каскадом вместе с оригиналом.
-    const result = db
-      .prepare(
-        `DELETE FROM matches
-          WHERE subscription_id = ? AND is_read = 1 AND dup_of_match_id IS NULL AND created_at < ?
+    const where = `subscription_id = ? AND dup_of_match_id IS NULL AND created_at < ?
+            AND ${consumed}
             AND NOT EXISTS (SELECT 1 FROM member_matches mm
-                             WHERE mm.match_id = matches.id AND mm.is_read = 0)`,
-      )
-      .run(group.id, cutoff);
-    removed += result.changes;
+                             WHERE mm.match_id = matches.id AND mm.is_read = 0)`;
+
+    removed += db.transaction(() => {
+      const top = db.prepare(`SELECT MAX(id) AS id FROM matches WHERE ${where}`).get(...params) as {
+        id: number | null;
+      };
+      const result = db.prepare(`DELETE FROM matches WHERE ${where}`).run(...params);
+
+      // По этой отметке вернувшийся потребитель узнаёт, что часть постов потеряна.
+      if (result.changes > 0 && top.id !== null) {
+        db.prepare(
+          'UPDATE subscriptions SET purged_through_id = MAX(purged_through_id, ?) WHERE id = ?',
+        ).run(top.id, group.id);
+      }
+      return result.changes;
+    })();
   }
 
   if (removed > 0) {

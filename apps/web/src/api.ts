@@ -29,6 +29,8 @@ export interface Subscription {
   paused_by_owner: number;
   /** Сколько человек пользуется своей подпиской как участники. */
   member_count: number;
+  /** За сколько суток подтянуть историю новых источников для сервисов-потребителей; 0 — не подтягивать. */
+  backfill_days: number;
 }
 
 /**
@@ -44,6 +46,7 @@ export interface SubscriptionPatch {
   quiet_hours?: { from: number; to: number } | null;
   dedup_window_hours?: number;
   retention_days?: number;
+  backfill_days?: number;
 }
 
 /** Источник вместе с настройками его связи с конкретной подпиской. */
@@ -157,6 +160,27 @@ export interface Member {
   joined_at: number;
 }
 
+/** Внешний сервис, который забирает посты подписки по токену. */
+export interface Consumer {
+  id: number;
+  name: string;
+  /** Постов, которые сервис ещё не подтвердил. */
+  lag: number;
+  created_at: number;
+  last_seen_at: number | null;
+  revoked_at: number | null;
+  /** Не отозван и заходил за последний месяц. Забытый токен не держит чистку архива. */
+  active: boolean;
+}
+
+/** Сводка по подтягиванию истории: сколько источников нужно, готово, идёт или упало. */
+export interface BackfillProgress {
+  total: number;
+  done: number;
+  active: number;
+  failed: number;
+}
+
 /** Пользователь, которого можно добавить в подписку. */
 export interface DirectoryUser {
   id: number;
@@ -222,6 +246,19 @@ export const api = {
   leaveGroup: (groupId: number) =>
     request<void>(`/api/subscriptions/${groupId}/membership`, { method: 'DELETE' }),
   users: () => request<DirectoryUser[]>('/api/users'),
+
+  consumers: (groupId: number) =>
+    request<{ consumers: Consumer[]; backfill: BackfillProgress }>(`/api/subscriptions/${groupId}/consumers`),
+  /** Токен приходит один раз: потом сервер хранит только его хэш. */
+  createConsumer: (groupId: number, name: string) =>
+    request<{ consumer: Consumer; token: string }>(`/api/subscriptions/${groupId}/consumers`, {
+      method: 'POST',
+      ...json({ name }),
+    }),
+  revokeConsumer: (id: number) => request<void>(`/api/consumers/${id}/revoke`, { method: 'POST' }),
+  deleteConsumer: (id: number) => request<void>(`/api/consumers/${id}`, { method: 'DELETE' }),
+  retryBackfill: (groupId: number) =>
+    request<{ queued: number }>(`/api/subscriptions/${groupId}/backfill`, { method: 'POST' }),
 
   sources: (groupId: number) => request<Source[]>(`/api/subscriptions/${groupId}/sources`),
   allSources: () => request<KnownSource[]>('/api/sources'),

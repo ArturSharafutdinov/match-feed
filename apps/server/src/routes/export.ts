@@ -1,0 +1,234 @@
+import type { FastifyInstance, FastifyReply } from 'fastify';
+import { z } from 'zod';
+import { getDb } from '../db/index.js';
+import { getSubscription } from '../db/repo.js';
+import {
+  advanceCursor,
+  findConsumerByToken,
+  lagOf,
+  latestMatchId,
+  touchConsumer,
+} from '../db/consumers.js';
+import { nowSec, type ConsumerRow, type MatchRow } from '../db/types.js';
+
+/**
+ * Выдача постов внешним потребителям. Контракт описан в docs/consumer-contract.md.
+ *
+ * Здесь нет сессий и cookie: потребитель — сервис, у него токен, привязанный к
+ * одной подписке. Общая проверка входа пропускает этот префикс, а токен
+ * проверяется ниже, в хуке самого плагина.
+ */
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    consumer?: ConsumerRow;
+  }
+}
+
+export const EXPORT_PREFIX = '/api/export/v1/';
+const BASE = '/api/export/v1';
+
+const DEFAULT_LIMIT = 100;
+const MAX_LIMIT = 500;
+/** Запросов в минуту на потребителя: хватает и на выгрузку пачками, и на частый опрос. */
+const RATE_LIMIT = 300;
+const RATE_WINDOW_SEC = 60;
+
+const rate = new Map<number, { resetAt: number; count: number }>();
+
+/** Секунд до конца окна, если лимит исчерпан; иначе null. */
+function exceeded(consumerId: number): number | null {
+  const now = nowSec();
+  const entry = rate.get(consumerId);
+  if (!entry || entry.resetAt <= now) {
+    rate.set(consumerId, { resetAt: now + RATE_WINDOW_SEC, count: 1 });
+    return null;
+  }
+  entry.count++;
+  return entry.count > RATE_LIMIT ? entry.resetAt - now : null;
+}
+
+/** Ошибка в формате остального API (`error`), дополненная машинным кодом. */
+function fail(reply: FastifyReply, status: number, code: string, message: string) {
+  return reply.code(status).send({ error: message, code });
+}
+
+export function iso(seconds: number | null): string | null {
+  if (seconds === null) return null;
+  return new Date(seconds * 1000).toISOString().replace('.000Z', 'Z');
+}
+
+interface ExportRow extends MatchRow {
+  source_username: string | null;
+  source_title: string | null;
+  source_kind: string | null;
+}
+
+function toItem(row: ExportRow) {
+  return {
+    id: row.id,
+    origin: row.origin,
+    source: {
+      id: row.source_id,
+      username: row.source_username,
+      title: row.source_title,
+      kind: row.source_kind,
+    },
+    message_id: row.tg_message_id,
+    published_at: iso(row.message_date),
+    ingested_at: iso(row.created_at),
+    text: row.text,
+    link: row.link,
+    sender_title: row.sender_title,
+    has_media: row.has_media === 1,
+    matched_terms: JSON.parse(row.matched_terms) as string[],
+  };
+}
+
+/** Целое неотрицательное из строки запроса; undefined — параметра нет, null — он неверный. */
+function count(raw: string | undefined): number | undefined | null {
+  if (raw === undefined) return undefined;
+  return /^\d{1,15}$/.test(raw) ? Number(raw) : null;
+}
+
+const ackBody = z.object({ cursor: z.number().int().min(0) });
+
+export async function exportRoutes(app: FastifyInstance): Promise<void> {
+  app.addHook('preHandler', async (request, reply) => {
+    const header = request.headers.authorization ?? '';
+    const token = /^Bearer\s+(\S+)$/i.exec(header)?.[1];
+    const consumer = token ? findConsumerByToken(token) : undefined;
+
+    if (!consumer) return fail(reply, 401, 'unauthorized', 'Токен неверный или не передан');
+    if (consumer.revoked_at !== null) return fail(reply, 403, 'revoked', 'Токен отозван');
+
+    const wait = exceeded(consumer.id);
+    if (wait !== null) {
+      reply.header('Retry-After', String(wait));
+      return fail(reply, 429, 'rate_limited', 'Слишком много запросов, подождите');
+    }
+
+    request.consumer = consumer;
+    touchConsumer(consumer);
+  });
+
+  app.get<{ Querystring: { after?: string; limit?: string } }>(
+    `${BASE}/posts`,
+    async (request, reply) => {
+      const consumer = request.consumer as ConsumerRow;
+
+      const after = count(request.query.after);
+      const limit = count(request.query.limit);
+      if (after === null) return fail(reply, 400, 'bad_request', 'after — целое число от 0');
+      if (limit === null || limit === 0 || (limit ?? 0) > MAX_LIMIT) {
+        return fail(reply, 400, 'bad_request', `limit — целое число от 1 до ${MAX_LIMIT}`);
+      }
+
+      const from = after ?? consumer.cursor;
+      const size = limit ?? DEFAULT_LIMIT;
+
+      // Берём на одну запись больше, чтобы узнать, есть ли продолжение, не считая всё.
+      const rows = getDb()
+        .prepare(
+          `SELECT m.*, s.username AS source_username, s.title AS source_title, s.kind AS source_kind
+             FROM matches m
+             JOIN sources s ON s.id = m.source_id
+            WHERE m.subscription_id = ? AND m.id > ? AND m.dup_of_match_id IS NULL
+            ORDER BY m.id
+            LIMIT ?`,
+        )
+        .all(consumer.subscription_id, from, size + 1) as ExportRow[];
+
+      const page = rows.slice(0, size);
+      const subscription = getSubscription(consumer.subscription_id);
+
+      return {
+        items: page.map(toItem),
+        next_cursor: page[page.length - 1]?.id ?? from,
+        has_more: rows.length > size,
+        gap: from < (subscription?.purged_through_id ?? 0),
+      };
+    },
+  );
+
+  app.post(`${BASE}/ack`, async (request, reply) => {
+    const consumer = request.consumer as ConsumerRow;
+
+    const parsed = ackBody.safeParse(request.body);
+    if (!parsed.success) {
+      return fail(reply, 400, 'bad_request', 'Нужно поле cursor — целое число от 0');
+    }
+    if (parsed.data.cursor > latestMatchId(consumer.subscription_id)) {
+      return fail(reply, 400, 'cursor_ahead', 'Курсор больше последнего id подписки');
+    }
+
+    return { cursor: advanceCursor(consumer.id, parsed.data.cursor) };
+  });
+
+  app.get(`${BASE}/status`, async (request) => {
+    const consumer = request.consumer as ConsumerRow;
+    const db = getDb();
+    const subscription = getSubscription(consumer.subscription_id);
+    // Курсор мог сдвинуться после того, как хук прочитал запись.
+    const fresh = db
+      .prepare('SELECT * FROM consumers WHERE id = ?')
+      .get(consumer.id) as ConsumerRow;
+
+    const sources = db
+      .prepare(
+        `SELECT s.id, s.username, s.title, s.status, s.last_checked_at,
+                gs.backfill_state, gs.backfill_loaded, gs.backfill_reached, gs.backfill_error
+           FROM group_sources gs
+           JOIN sources s ON s.id = gs.source_id
+          WHERE gs.subscription_id = ? AND gs.enabled = 1
+          ORDER BY gs.id`,
+      )
+      .all(consumer.subscription_id) as Array<{
+      id: number;
+      username: string | null;
+      title: string | null;
+      status: string;
+      last_checked_at: number | null;
+      backfill_state: string;
+      backfill_loaded: number;
+      backfill_reached: number | null;
+      backfill_error: string | null;
+    }>;
+
+    // Источник, закрытый для чтения или сбойный, постов не даст, пока человек
+    // не поправит его, — ждать из-за него конца выгрузки бессмысленно.
+    const complete = sources.every(
+      (source) =>
+        !['pending', 'running'].includes(source.backfill_state) ||
+        ['needs_join', 'error'].includes(source.status),
+    );
+
+    return {
+      consumer: { id: fresh.id, name: fresh.name },
+      subscription: {
+        id: subscription?.id ?? consumer.subscription_id,
+        name: subscription?.name ?? '',
+        enabled: subscription?.enabled === 1,
+      },
+      cursor: fresh.cursor,
+      latest_id: latestMatchId(consumer.subscription_id),
+      lag: lagOf(fresh),
+      purged_through_id: subscription?.purged_through_id ?? 0,
+      backfill_complete: complete,
+      sources: sources.map((source) => ({
+        id: source.id,
+        username: source.username,
+        title: source.title,
+        status: source.status,
+        last_checked_at: iso(source.last_checked_at),
+        backfill: {
+          state: source.backfill_state,
+          days: subscription?.backfill_days ?? 0,
+          loaded: source.backfill_loaded,
+          reached: iso(source.backfill_reached),
+          ...(source.backfill_error ? { error: source.backfill_error } : {}),
+        },
+      })),
+    };
+  });
+}

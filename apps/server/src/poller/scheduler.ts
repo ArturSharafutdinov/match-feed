@@ -3,6 +3,7 @@ import { hasSession } from '../telegram/client.js';
 import { FloodWaitPause, floodWaitUntil } from '../telegram/queue.js';
 import { publish } from '../notify/feed.js';
 import { processSource, recordSourceFailure } from './processSource.js';
+import { runBackfill } from './backfill.js';
 
 /**
  * Планировщик опроса. Каждый тик забирает источники, которым пора на проверку,
@@ -73,6 +74,14 @@ export async function tick(): Promise<void> {
       } finally {
         scheduleNextCheck(source, interval);
       }
+    }
+
+    // Архив догружается только после живого опроса и в рамках бюджета времени.
+    try {
+      await runBackfill();
+    } catch (error) {
+      if (!(error instanceof FloodWaitPause)) throw error;
+      publish({ type: 'flood-wait', until: floodWaitUntil() });
     }
   } finally {
     ticking = false;

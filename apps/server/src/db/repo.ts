@@ -3,6 +3,7 @@ import {
   nowSec,
   type BoundSource,
   type KeywordRow,
+  type MatchOrigin,
   type MatchRow,
   type SubscriptionRow,
   type SourceRow,
@@ -65,7 +66,13 @@ const BOUND_SOURCE_COLUMNS = `
   gs.source_id AS source_id,
   gs.enabled AS enabled,
   gs.use_own_keywords_only AS use_own_keywords_only,
-  gs.backfill_pending AS backfill_pending`;
+  gs.backfill_pending AS backfill_pending,
+  gs.backfill_state AS backfill_state,
+  gs.backfill_min_id AS backfill_min_id,
+  gs.backfill_upper_id AS backfill_upper_id,
+  gs.backfill_loaded AS backfill_loaded,
+  gs.backfill_reached AS backfill_reached,
+  gs.backfill_error AS backfill_error`;
 
 /** Источники, привязанные к группе поиска, вместе с настройками привязки. */
 export function listSources(subscriptionId: number, db: DB = getDb()): BoundSource[] {
@@ -155,6 +162,13 @@ export function findSourceByUsername(username: string, db: DB = getDb()): Source
     .get(username) as SourceRow | undefined;
 }
 
+/**
+ * SQL-условие «у подписки включена стартовая выгрузка истории»; параметр — id
+ * подписки. Связь с такой подпиской вместо разовой догонки последних 50
+ * сообщений получает полноценную выгрузку за `backfill_days`.
+ */
+export const DEEP_BACKFILL_SQL = '(SELECT backfill_days FROM subscriptions WHERE id = ?) > 0';
+
 export function linkSource(
   subscriptionId: number,
   sourceId: number,
@@ -163,11 +177,21 @@ export function linkSource(
 ): number {
   const info = db
     .prepare(
-      `INSERT INTO group_sources (subscription_id, source_id, backfill_pending, created_at)
-       VALUES (?, ?, ?, ?)
+      `INSERT INTO group_sources (subscription_id, source_id, backfill_pending, backfill_state, created_at)
+       VALUES (?, ?,
+               CASE WHEN ${DEEP_BACKFILL_SQL} THEN 0 ELSE ? END,
+               CASE WHEN ${DEEP_BACKFILL_SQL} THEN 'pending' ELSE 'none' END,
+               ?)
        ON CONFLICT (subscription_id, source_id) DO NOTHING`,
     )
-    .run(subscriptionId, sourceId, options.backfill ? 1 : 0, nowSec());
+    .run(
+      subscriptionId,
+      sourceId,
+      subscriptionId,
+      options.backfill ? 1 : 0,
+      subscriptionId,
+      nowSec(),
+    );
 
   if (info.changes > 0) return Number(info.lastInsertRowid);
 
@@ -175,6 +199,26 @@ export function linkSource(
     .prepare('SELECT id FROM group_sources WHERE subscription_id = ? AND source_id = ?')
     .get(subscriptionId, sourceId) as { id: number };
   return existing.id;
+}
+
+/**
+ * Ставит в очередь выгрузки связи, которые ещё не выгружались (или выгрузка
+ * упала). Нужна, когда у подписки появился потребитель или выставили глубину
+ * выгрузки уже после подключения источников. Уже выгруженные не трогает.
+ */
+export function queueBackfill(subscriptionId: number, db: DB = getDb()): number {
+  const subscription = getSubscription(subscriptionId, db);
+  if (!subscription || subscription.backfill_days <= 0) return 0;
+
+  return db
+    .prepare(
+      `UPDATE group_sources
+          SET backfill_state = 'pending', backfill_pending = 0, backfill_error = NULL,
+              backfill_min_id = 0, backfill_upper_id = 0, backfill_loaded = 0,
+              backfill_reached = NULL
+        WHERE subscription_id = ? AND backfill_state IN ('none', 'failed')`,
+    )
+    .run(subscriptionId).changes;
 }
 
 /**
@@ -290,6 +334,10 @@ export interface MatchInsert {
   senderTitle: string | null;
   hasMedia: boolean;
   dupOfMatchId: number | null;
+  /** По умолчанию — обычный опрос. */
+  origin?: MatchOrigin;
+  /** Пост из стартовой выгрузки не считается новым: в ленте он сразу прочитан. */
+  isRead?: boolean;
 }
 
 /** Возвращает id вставленной записи или null, если сообщение уже записано в этой группе. */
@@ -298,8 +346,8 @@ export function insertMatch(input: MatchInsert, db: DB = getDb()): number | null
     .prepare(
       `INSERT INTO matches
          (subscription_id, source_id, tg_message_id, text, text_hash, message_date, link,
-          matched_terms, sender_title, has_media, dup_of_match_id, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          matched_terms, sender_title, has_media, dup_of_match_id, origin, is_read, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (subscription_id, source_id, tg_message_id) DO NOTHING`,
     )
     .run(
@@ -314,6 +362,8 @@ export function insertMatch(input: MatchInsert, db: DB = getDb()): number | null
       input.senderTitle,
       input.hasMedia ? 1 : 0,
       input.dupOfMatchId,
+      input.origin ?? 'live',
+      input.isRead ? 1 : 0,
       nowSec(),
     );
 
@@ -323,14 +373,38 @@ export function insertMatch(input: MatchInsert, db: DB = getDb()): number | null
 /**
  * Ищет оригинал того же поста в этой группе поиска внутри окна схлопывания.
  * Так одна новость из десяти каналов даёт одну карточку, а не десять.
+ *
+ * Окно обычно считается от момента записи. У постов стартовой выгрузки все
+ * записи создаются сейчас, поэтому для них передаётся `referenceDate` — дата
+ * публикации, и окно считается по датам сообщений: иначе повтор недельной
+ * давности счёлся бы дублем.
  */
 export function findCrossPostOriginal(
   subscriptionId: number,
   textHash: string,
   windowHours: number,
+  referenceDate: number | null = null,
   db: DB = getDb(),
 ): MatchRow | undefined {
   if (windowHours <= 0) return undefined;
+
+  if (referenceDate !== null) {
+    const span = windowHours * 3600;
+    return db
+      .prepare(
+        `SELECT * FROM matches
+          WHERE subscription_id = ?
+            AND text_hash = ?
+            AND dup_of_match_id IS NULL
+            AND message_date BETWEEN ? AND ?
+          ORDER BY message_date
+          LIMIT 1`,
+      )
+      .get(subscriptionId, textHash, referenceDate - span, referenceDate + span) as
+      | MatchRow
+      | undefined;
+  }
+
   return db
     .prepare(
       `SELECT * FROM matches

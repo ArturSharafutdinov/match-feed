@@ -1,0 +1,636 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
+import http from 'node:http';
+import type { FastifyInstance } from 'fastify';
+import { buildApp } from '../app.js';
+import { getDb } from '../db/index.js';
+import { insertMatch } from '../db/repo.js';
+import { nowSec } from '../db/types.js';
+import { createSession, SESSION_COOKIE } from '../auth/session.js';
+import { textHash } from '../matching/rules.js';
+
+const OWNER = 1;
+const STRANGER = 2;
+
+let app: FastifyInstance;
+const cookies: Record<number, string> = {};
+
+const as = (userId: number) => (options: {
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  url: string;
+  payload?: Record<string, unknown>;
+}) => app.inject({ ...options, headers: { cookie: `${SESSION_COOKIE}=${cookies[userId]}` } });
+
+const withToken = (token: string) => (options: {
+  method: 'GET' | 'POST';
+  url: string;
+  payload?: Record<string, unknown>;
+}) => app.inject({ ...options, headers: { authorization: `Bearer ${token}` } });
+
+beforeAll(async () => {
+  app = await buildApp();
+  await app.ready();
+});
+afterAll(async () => {
+  await app.close();
+});
+
+beforeEach(() => {
+  const db = getDb();
+  db.exec(
+    `DELETE FROM consumers; DELETE FROM matches; DELETE FROM keywords; DELETE FROM group_sources;
+     DELETE FROM sources; DELETE FROM subscriptions; DELETE FROM sessions; DELETE FROM users;`,
+  );
+  for (const id of [OWNER, STRANGER]) {
+    db.prepare(
+      'INSERT INTO users (id, telegram_user_id, telegram_chat_id, display_name, created_at) VALUES (?, ?, ?, ?, 0)',
+    ).run(id, `tg${id}`, `chat${id}`, `user${id}`);
+    cookies[id] = createSession(id);
+  }
+});
+
+async function createSubscription(name = 'Вакансии'): Promise<number> {
+  return (await as(OWNER)({ method: 'POST', url: '/api/subscriptions', payload: { name } })).json()
+    .id as number;
+}
+
+function seedSource(subscriptionId: number, username = 'jobs', status = 'ok'): number {
+  const db = getDb();
+  const sourceId = Number(
+    db
+      .prepare(
+        `INSERT INTO sources (input, username, tg_peer_id, access_hash, title, kind, status, created_at)
+         VALUES (?, ?, '1', '1', ?, 'channel', ?, 0)`,
+      )
+      .run(`t.me/${username}`, username, `Канал ${username}`, status).lastInsertRowid,
+  );
+  db.prepare(
+    'INSERT INTO group_sources (subscription_id, source_id, created_at) VALUES (?, ?, 0)',
+  ).run(subscriptionId, sourceId);
+  return sourceId;
+}
+
+let counter = 0;
+function addMatch(
+  subscriptionId: number,
+  sourceId: number,
+  extra: { dupOf?: number | null; text?: string; origin?: 'live' | 'backfill' } = {},
+): number {
+  counter++;
+  const text = extra.text ?? `вакансия ${counter}`;
+  const id = insertMatch({
+    subscriptionId,
+    sourceId,
+    tgMessageId: counter,
+    text,
+    textHash: textHash(`${text} ${counter}`),
+    messageDate: 1_700_000_000 + counter,
+    link: `https://t.me/jobs/${counter}`,
+    matchedTerms: [],
+    senderTitle: null,
+    hasMedia: false,
+    dupOfMatchId: extra.dupOf ?? null,
+    origin: extra.origin,
+  });
+  if (id === null) throw new Error('совпадение не вставилось');
+  return id;
+}
+
+async function createConsumer(subscriptionId: number, name = 'jobs-parser') {
+  const response = await as(OWNER)({
+    method: 'POST',
+    url: `/api/subscriptions/${subscriptionId}/consumers`,
+    payload: { name },
+  });
+  expect(response.statusCode).toBe(201);
+  return response.json() as { token: string; consumer: { id: number } };
+}
+
+describe('токены потребителей', () => {
+  it('токен показывается один раз, в базе лежит только его хэш', async () => {
+    const id = await createSubscription();
+    const { token, consumer } = await createConsumer(id);
+
+    expect(token).toMatch(/^mf_[A-Za-z0-9_-]{43}$/);
+
+    const stored = getDb().prepare('SELECT token_hash FROM consumers WHERE id = ?').get(consumer.id) as {
+      token_hash: string;
+    };
+    expect(stored.token_hash).toBe(createHash('sha256').update(token).digest('hex'));
+    expect(JSON.stringify(stored)).not.toContain(token);
+
+    const listed = (await as(OWNER)({ method: 'GET', url: `/api/subscriptions/${id}/consumers` })).json();
+    expect(JSON.stringify(listed)).not.toContain(token);
+    expect(JSON.stringify(listed)).not.toContain('token_hash');
+    expect(listed.consumers).toHaveLength(1);
+  });
+
+  it('управлять потребителями может только владелец подписки', async () => {
+    const id = await createSubscription();
+    const { consumer } = await createConsumer(id);
+
+    for (const request of [
+      { method: 'GET' as const, url: `/api/subscriptions/${id}/consumers` },
+      { method: 'POST' as const, url: `/api/subscriptions/${id}/consumers`, payload: { name: 'x' } },
+      { method: 'POST' as const, url: `/api/consumers/${consumer.id}/revoke` },
+      { method: 'DELETE' as const, url: `/api/consumers/${consumer.id}` },
+      { method: 'POST' as const, url: `/api/subscriptions/${id}/backfill` },
+    ]) {
+      expect((await as(STRANGER)(request)).statusCode).toBe(404);
+    }
+    const count = getDb().prepare('SELECT COUNT(*) c FROM consumers').get() as { c: number };
+    expect(count.c).toBe(1);
+  });
+
+  it('отзыв закрывает токен кодом revoked, удаление — как неизвестный', async () => {
+    const id = await createSubscription();
+    const { token, consumer } = await createConsumer(id);
+    const call = withToken(token);
+
+    expect((await call({ method: 'GET', url: '/api/export/v1/status' })).statusCode).toBe(200);
+
+    expect((await as(OWNER)({ method: 'POST', url: `/api/consumers/${consumer.id}/revoke` })).statusCode).toBe(204);
+    const revoked = await call({ method: 'GET', url: '/api/export/v1/status' });
+    expect(revoked.statusCode).toBe(403);
+    expect(revoked.json().code).toBe('revoked');
+
+    expect((await as(OWNER)({ method: 'DELETE', url: `/api/consumers/${consumer.id}` })).statusCode).toBe(204);
+    const gone = await call({ method: 'GET', url: '/api/export/v1/status' });
+    expect(gone.statusCode).toBe(401);
+  });
+
+  it('удаление подписки закрывает токен', async () => {
+    const id = await createSubscription();
+    const { token } = await createConsumer(id);
+    await as(OWNER)({ method: 'DELETE', url: `/api/subscriptions/${id}` });
+
+    const response = await withToken(token)({ method: 'GET', url: '/api/export/v1/status' });
+    expect(response.statusCode).toBe(401);
+  });
+});
+
+describe('авторизация выдачи', () => {
+  it('без токена, с чужим токеном и с cookie входа — 401', async () => {
+    const id = await createSubscription();
+    await createConsumer(id);
+
+    const none = await app.inject({ method: 'GET', url: '/api/export/v1/posts' });
+    expect(none.statusCode).toBe(401);
+    expect(none.json().code).toBe('unauthorized');
+
+    const wrong = await withToken('mf_неверный')({ method: 'GET', url: '/api/export/v1/posts' });
+    expect(wrong.statusCode).toBe(401);
+
+    const session = await as(OWNER)({ method: 'GET', url: '/api/export/v1/posts' });
+    expect(session.statusCode).toBe(401);
+  });
+
+  it('токен не открывает остальной API', async () => {
+    const id = await createSubscription();
+    const { token } = await createConsumer(id);
+
+    const response = await withToken(token)({ method: 'GET', url: '/api/subscriptions' });
+    expect(response.statusCode).toBe(401);
+  });
+
+  it('обращение отмечается в last_seen_at', async () => {
+    const id = await createSubscription();
+    const { token, consumer } = await createConsumer(id);
+    await withToken(token)({ method: 'GET', url: '/api/export/v1/posts' });
+
+    const row = getDb().prepare('SELECT last_seen_at FROM consumers WHERE id = ?').get(consumer.id) as {
+      last_seen_at: number | null;
+    };
+    expect(row.last_seen_at).not.toBeNull();
+  });
+
+  it('при превышении лимита отвечает 429 с Retry-After', async () => {
+    const id = await createSubscription();
+    const { token } = await createConsumer(id);
+    const call = withToken(token);
+
+    let last = await call({ method: 'GET', url: '/api/export/v1/status' });
+    for (let i = 0; i < 300; i++) last = await call({ method: 'GET', url: '/api/export/v1/status' });
+
+    expect(last.statusCode).toBe(429);
+    expect(last.json().code).toBe('rate_limited');
+    expect(Number(last.headers['retry-after'])).toBeGreaterThan(0);
+  });
+});
+
+/** Запрос «как есть»: `fetch` и `inject` сами сворачивают `..`, а нужно проверить сырой путь. */
+function rawGet(port: number, path: string): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const request = http.request({ host: '127.0.0.1', port, path, method: 'GET' }, (response) => {
+      response.resume();
+      response.on('end', () => resolve(response.statusCode ?? 0));
+    });
+    request.on('error', reject);
+    request.end();
+  });
+}
+
+describe('префикс выдачи не открывает остальной API', () => {
+  it('адреса с .. и %2e%2e не обходят вход', async () => {
+    await app.listen({ port: 0, host: '127.0.0.1' });
+    const port = (app.server.address() as { port: number }).port;
+
+    for (const path of [
+      '/api/export/v1/../subscriptions',
+      '/api/export/v1/%2e%2e/subscriptions',
+      '/api/export/v1/..%2fsubscriptions',
+      '/api/export/v1/status/../../subscriptions',
+      '/api/export/v1/./../subscriptions',
+    ]) {
+      // Не 200 и не 500: до защищённого обработчика без сессии дойти нельзя.
+      expect([401, 404], path).toContain(await rawGet(port, path));
+    }
+  });
+});
+
+describe('GET /posts', () => {
+  it('отдаёт посты своей подписки по возрастанию id в описанном формате', async () => {
+    const id = await createSubscription();
+    const other = await createSubscription('Другая');
+    const sourceId = seedSource(id);
+    const otherSource = seedSource(other, 'other');
+    const first = addMatch(id, sourceId, { text: 'Ищем backend' });
+    addMatch(other, otherSource);
+    const second = addMatch(id, sourceId, { origin: 'backfill' });
+
+    const { token } = await createConsumer(id);
+    const response = await withToken(token)({ method: 'GET', url: '/api/export/v1/posts' });
+    const body = response.json();
+
+    expect(response.statusCode).toBe(200);
+    expect(body.items.map((item: { id: number }) => item.id)).toEqual([first, second]);
+    expect(body.has_more).toBe(false);
+    expect(body.gap).toBe(false);
+    expect(body.next_cursor).toBe(second);
+
+    expect(body.items[0]).toMatchObject({
+      id: first,
+      origin: 'live',
+      source: { id: sourceId, username: 'jobs', title: 'Канал jobs', kind: 'channel' },
+      text: 'Ищем backend',
+      sender_title: null,
+      has_media: false,
+      matched_terms: [],
+    });
+    expect(body.items[0].published_at).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+    expect(body.items[0].ingested_at).toMatch(/Z$/);
+    expect(body.items[1].origin).toBe('backfill');
+  });
+
+  it('не отдаёт дубли', async () => {
+    const id = await createSubscription();
+    const sourceId = seedSource(id);
+    const original = addMatch(id, sourceId);
+    addMatch(id, sourceId, { dupOf: original });
+
+    const { token } = await createConsumer(id);
+    const body = (await withToken(token)({ method: 'GET', url: '/api/export/v1/posts' })).json();
+
+    expect(body.items.map((item: { id: number }) => item.id)).toEqual([original]);
+  });
+
+  it('листается порциями: has_more и next_cursor', async () => {
+    const id = await createSubscription();
+    const sourceId = seedSource(id);
+    const ids = [1, 2, 3, 4, 5].map(() => addMatch(id, sourceId));
+
+    const { token } = await createConsumer(id);
+    const call = withToken(token);
+
+    const page1 = (await call({ method: 'GET', url: '/api/export/v1/posts?limit=2' })).json();
+    expect(page1.items.map((item: { id: number }) => item.id)).toEqual(ids.slice(0, 2));
+    expect(page1.has_more).toBe(true);
+    expect(page1.next_cursor).toBe(ids[1]);
+
+    const page2 = (await call({ method: 'GET', url: `/api/export/v1/posts?limit=2&after=${page1.next_cursor}` })).json();
+    expect(page2.items.map((item: { id: number }) => item.id)).toEqual(ids.slice(2, 4));
+    expect(page2.has_more).toBe(true);
+
+    const page3 = (await call({ method: 'GET', url: `/api/export/v1/posts?limit=2&after=${page2.next_cursor}` })).json();
+    expect(page3.items.map((item: { id: number }) => item.id)).toEqual([ids[4]]);
+    expect(page3.has_more).toBe(false);
+  });
+
+  it('пустая порция возвращает тот же курсор', async () => {
+    const id = await createSubscription();
+    const { token } = await createConsumer(id);
+
+    const body = (await withToken(token)({ method: 'GET', url: '/api/export/v1/posts?after=42' })).json();
+
+    expect(body).toEqual({ items: [], next_cursor: 42, has_more: false, gap: false });
+  });
+
+  it('без after читает с подтверждённого курсора, after=0 — заново', async () => {
+    const id = await createSubscription();
+    const sourceId = seedSource(id);
+    const [a, b, c] = [addMatch(id, sourceId), addMatch(id, sourceId), addMatch(id, sourceId)];
+
+    const { token } = await createConsumer(id);
+    const call = withToken(token);
+    await call({ method: 'POST', url: '/api/export/v1/ack', payload: { cursor: b } });
+
+    const resumed = (await call({ method: 'GET', url: '/api/export/v1/posts' })).json();
+    expect(resumed.items.map((item: { id: number }) => item.id)).toEqual([c]);
+
+    const replay = (await call({ method: 'GET', url: '/api/export/v1/posts?after=0' })).json();
+    expect(replay.items.map((item: { id: number }) => item.id)).toEqual([a, b, c]);
+  });
+
+  it('чтение курсор не двигает', async () => {
+    const id = await createSubscription();
+    addMatch(id, seedSource(id));
+    const { token, consumer } = await createConsumer(id);
+
+    await withToken(token)({ method: 'GET', url: '/api/export/v1/posts' });
+
+    const row = getDb().prepare('SELECT cursor FROM consumers WHERE id = ?').get(consumer.id) as { cursor: number };
+    expect(row.cursor).toBe(0);
+  });
+
+  it('неверные параметры — 400 bad_request', async () => {
+    const id = await createSubscription();
+    const { token } = await createConsumer(id);
+    const call = withToken(token);
+
+    for (const query of ['limit=0', 'limit=501', 'limit=abc', 'after=-1', 'after=abc', 'limit=1.5']) {
+      const response = await call({ method: 'GET', url: `/api/export/v1/posts?${query}` });
+      expect(response.statusCode, query).toBe(400);
+      expect(response.json().code, query).toBe('bad_request');
+    }
+    expect((await call({ method: 'GET', url: '/api/export/v1/posts?limit=500' })).statusCode).toBe(200);
+  });
+
+  it('помечает gap, если запрошенное место ниже удалённого чисткой', async () => {
+    const id = await createSubscription();
+    getDb().prepare('UPDATE subscriptions SET purged_through_id = 10 WHERE id = ?').run(id);
+    const { token } = await createConsumer(id);
+    const call = withToken(token);
+
+    expect((await call({ method: 'GET', url: '/api/export/v1/posts?after=0' })).json().gap).toBe(true);
+    expect((await call({ method: 'GET', url: '/api/export/v1/posts?after=9' })).json().gap).toBe(true);
+    expect((await call({ method: 'GET', url: '/api/export/v1/posts?after=10' })).json().gap).toBe(false);
+  });
+});
+
+describe('POST /ack', () => {
+  it('двигает курсор вперёд и не откатывает назад', async () => {
+    const id = await createSubscription();
+    const sourceId = seedSource(id);
+    const [a, b] = [addMatch(id, sourceId), addMatch(id, sourceId)];
+    const { token } = await createConsumer(id);
+    const call = withToken(token);
+
+    expect((await call({ method: 'POST', url: '/api/export/v1/ack', payload: { cursor: b } })).json()).toEqual({
+      cursor: b,
+    });
+    // Запоздавшее подтверждение раннего поста — не ошибка и ничего не откатывает.
+    const late = await call({ method: 'POST', url: '/api/export/v1/ack', payload: { cursor: a } });
+    expect(late.statusCode).toBe(200);
+    expect(late.json()).toEqual({ cursor: b });
+  });
+
+  it('курсор больше последнего id — 400 cursor_ahead', async () => {
+    const id = await createSubscription();
+    const last = addMatch(id, seedSource(id));
+    const { token, consumer } = await createConsumer(id);
+
+    const response = await withToken(token)({
+      method: 'POST',
+      url: '/api/export/v1/ack',
+      payload: { cursor: last + 1 },
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json().code).toBe('cursor_ahead');
+    const row = getDb().prepare('SELECT cursor FROM consumers WHERE id = ?').get(consumer.id) as { cursor: number };
+    expect(row.cursor).toBe(0);
+  });
+
+  it('плохое тело — 400 bad_request', async () => {
+    const id = await createSubscription();
+    const { token } = await createConsumer(id);
+    const call = withToken(token);
+
+    for (const payload of [{}, { cursor: 'x' }, { cursor: -1 }, { cursor: 1.5 }]) {
+      const response = await call({ method: 'POST', url: '/api/export/v1/ack', payload });
+      expect(response.statusCode, JSON.stringify(payload)).toBe(400);
+      expect(response.json().code).toBe('bad_request');
+    }
+  });
+
+  it('у каждого потребителя курсор свой', async () => {
+    const id = await createSubscription();
+    const last = addMatch(id, seedSource(id));
+    const first = await createConsumer(id, 'первый');
+    const second = await createConsumer(id, 'второй');
+
+    await withToken(first.token)({ method: 'POST', url: '/api/export/v1/ack', payload: { cursor: last } });
+
+    const status = (await withToken(second.token)({ method: 'GET', url: '/api/export/v1/status' })).json();
+    expect(status.cursor).toBe(0);
+    expect(status.lag).toBe(1);
+  });
+});
+
+describe('GET /status', () => {
+  it('показывает курсор, отставание и источники', async () => {
+    const id = await createSubscription();
+    const sourceId = seedSource(id);
+    const [a] = [addMatch(id, sourceId), addMatch(id, sourceId)];
+    addMatch(id, sourceId, { dupOf: a });
+    const { token } = await createConsumer(id);
+    const call = withToken(token);
+    await call({ method: 'POST', url: '/api/export/v1/ack', payload: { cursor: a } });
+
+    const status = (await call({ method: 'GET', url: '/api/export/v1/status' })).json();
+
+    expect(status.consumer.name).toBe('jobs-parser');
+    expect(status.subscription).toEqual({ id, name: 'Вакансии', enabled: true });
+    expect(status.cursor).toBe(a);
+    // Дубль не считается: потребителю его не отдают.
+    expect(status.lag).toBe(1);
+    expect(status.latest_id).toBeGreaterThan(a);
+    expect(status.purged_through_id).toBe(0);
+    expect(status.sources).toHaveLength(1);
+    expect(status.sources[0]).toMatchObject({
+      id: sourceId,
+      username: 'jobs',
+      status: 'ok',
+      backfill: { state: 'none', days: 0, loaded: 0, reached: null },
+    });
+    expect(status.backfill_complete).toBe(true);
+  });
+
+  it('выгрузка не завершена, пока есть источник в pending или running', async () => {
+    const id = await createSubscription();
+    const sourceId = seedSource(id);
+    getDb().prepare('UPDATE subscriptions SET backfill_days = 30 WHERE id = ?').run(id);
+    getDb().prepare("UPDATE group_sources SET backfill_state = 'running' WHERE source_id = ?").run(sourceId);
+    const { token } = await createConsumer(id);
+
+    const status = (await withToken(token)({ method: 'GET', url: '/api/export/v1/status' })).json();
+    expect(status.backfill_complete).toBe(false);
+    expect(status.sources[0].backfill.state).toBe('running');
+    expect(status.sources[0].backfill.days).toBe(30);
+  });
+
+  it('закрытый или сбойный источник не задерживает завершение', async () => {
+    const id = await createSubscription();
+    getDb().prepare('UPDATE subscriptions SET backfill_days = 30 WHERE id = ?').run(id);
+    const closed = seedSource(id, 'closed', 'needs_join');
+    const broken = seedSource(id, 'broken', 'error');
+    getDb()
+      .prepare("UPDATE group_sources SET backfill_state = 'pending' WHERE source_id IN (?, ?)")
+      .run(closed, broken);
+    const { token } = await createConsumer(id);
+
+    const status = (await withToken(token)({ method: 'GET', url: '/api/export/v1/status' })).json();
+    expect(status.backfill_complete).toBe(true);
+  });
+
+  it('сбой выгрузки виден с текстом ошибки', async () => {
+    const id = await createSubscription();
+    const sourceId = seedSource(id);
+    getDb()
+      .prepare("UPDATE group_sources SET backfill_state = 'failed', backfill_error = 'нет доступа' WHERE source_id = ?")
+      .run(sourceId);
+    const { token } = await createConsumer(id);
+
+    const status = (await withToken(token)({ method: 'GET', url: '/api/export/v1/status' })).json();
+    expect(status.sources[0].backfill).toMatchObject({ state: 'failed', error: 'нет доступа' });
+  });
+});
+
+describe('стартовая выгрузка: постановка в очередь', () => {
+  const states = (subscriptionId: number) =>
+    (
+      getDb()
+        .prepare('SELECT backfill_state s, backfill_pending p FROM group_sources WHERE subscription_id = ?')
+        .all(subscriptionId) as { s: string; p: number }[]
+    ).map((row) => `${row.s}/${row.p}`);
+
+  it('создание первого потребителя ставит выгрузку, если глубина задана', async () => {
+    const id = await createSubscription();
+    seedSource(id);
+    getDb().prepare('UPDATE subscriptions SET backfill_days = 30 WHERE id = ?').run(id);
+    expect(states(id)).toEqual(['none/0']);
+
+    await createConsumer(id);
+
+    expect(states(id)).toEqual(['pending/0']);
+  });
+
+  it('без глубины создание потребителя выгрузку не ставит', async () => {
+    const id = await createSubscription();
+    seedSource(id);
+
+    await createConsumer(id);
+
+    expect(states(id)).toEqual(['none/0']);
+  });
+
+  it('уже выгруженные источники повторно не ставятся, упавшие — ставятся', async () => {
+    const id = await createSubscription();
+    const done = seedSource(id, 'done');
+    const failed = seedSource(id, 'failed');
+    getDb().prepare('UPDATE subscriptions SET backfill_days = 30 WHERE id = ?').run(id);
+    getDb().prepare("UPDATE group_sources SET backfill_state = 'done' WHERE source_id = ?").run(done);
+    getDb().prepare("UPDATE group_sources SET backfill_state = 'failed' WHERE source_id = ?").run(failed);
+
+    await createConsumer(id);
+
+    expect(states(id).sort()).toEqual(['done/0', 'pending/0']);
+  });
+
+  it('глубина, выставленная после потребителя, ставит выгрузку; без потребителя — нет', async () => {
+    const withConsumer = await createSubscription('С потребителем');
+    seedSource(withConsumer, 'a');
+    await createConsumer(withConsumer);
+    const without = await createSubscription('Без');
+    seedSource(without, 'b');
+
+    await as(OWNER)({ method: 'PATCH', url: `/api/subscriptions/${withConsumer}`, payload: { backfill_days: 30 } });
+    await as(OWNER)({ method: 'PATCH', url: `/api/subscriptions/${without}`, payload: { backfill_days: 30 } });
+
+    expect(states(withConsumer)).toEqual(['pending/0']);
+    expect(states(without)).toEqual(['none/0']);
+  });
+
+  it('глубина проверяется: от 0 до 90', async () => {
+    const id = await createSubscription();
+
+    for (const value of [-1, 91, 1.5]) {
+      const response = await as(OWNER)({ method: 'PATCH', url: `/api/subscriptions/${id}`, payload: { backfill_days: value } });
+      expect(response.statusCode, String(value)).toBe(400);
+    }
+    const ok = await as(OWNER)({ method: 'PATCH', url: `/api/subscriptions/${id}`, payload: { backfill_days: 90 } });
+    expect(ok.json().backfill_days).toBe(90);
+  });
+
+  /** Источник, уже заведённый в другой подписке владельца, — его можно подключить по id. */
+  function knownSource(): number {
+    const other = Number(
+      getDb()
+        .prepare("INSERT INTO subscriptions (user_id, name, created_at) VALUES (?, 'Другая', 0)")
+        .run(OWNER).lastInsertRowid,
+    );
+    return seedSource(other, 'known');
+  }
+
+  it('источник, добавленный позже, получает выгрузку вместо разовой догонки', async () => {
+    const id = await createSubscription();
+    getDb().prepare('UPDATE subscriptions SET backfill_days = 30 WHERE id = ?').run(id);
+    const known = knownSource();
+
+    await as(OWNER)({ method: 'POST', url: `/api/subscriptions/${id}/sources`, payload: { source_id: known } });
+
+    expect(states(id)).toEqual(['pending/0']);
+  });
+
+  it('без глубины источник по-прежнему получает разовую догонку', async () => {
+    const id = await createSubscription();
+    const known = knownSource();
+
+    await as(OWNER)({ method: 'POST', url: `/api/subscriptions/${id}/sources`, payload: { source_id: known } });
+
+    expect(states(id)).toEqual(['none/1']);
+  });
+
+  it('повтор выгрузки ставит только не начатые и упавшие', async () => {
+    const id = await createSubscription();
+    const a = seedSource(id, 'a');
+    seedSource(id, 'b');
+    getDb().prepare('UPDATE subscriptions SET backfill_days = 7 WHERE id = ?').run(id);
+    getDb().prepare("UPDATE group_sources SET backfill_state = 'failed', backfill_error = 'x' WHERE source_id = ?").run(a);
+
+    const response = await as(OWNER)({ method: 'POST', url: `/api/subscriptions/${id}/backfill` });
+
+    expect(response.statusCode).toBe(202);
+    expect(response.json()).toEqual({ queued: 2 });
+    expect(states(id)).toEqual(['pending/0', 'pending/0']);
+    const error = getDb().prepare('SELECT backfill_error e FROM group_sources WHERE source_id = ?').get(a) as { e: string | null };
+    expect(error.e).toBeNull();
+  });
+});
+
+describe('список потребителей', () => {
+  it('показывает отставание, активность и сводку выгрузки', async () => {
+    const id = await createSubscription();
+    const sourceId = seedSource(id);
+    addMatch(id, sourceId);
+    addMatch(id, sourceId);
+    const { consumer } = await createConsumer(id);
+    getDb().prepare("UPDATE group_sources SET backfill_state = 'done' WHERE source_id = ?").run(sourceId);
+
+    const body = (await as(OWNER)({ method: 'GET', url: `/api/subscriptions/${id}/consumers` })).json();
+
+    expect(body.consumers[0]).toMatchObject({ id: consumer.id, name: 'jobs-parser', lag: 2, active: true });
+    expect(body.backfill).toEqual({ total: 1, done: 1, active: 0, failed: 0 });
+    expect(nowSec() - body.consumers[0].created_at).toBeLessThan(5);
+  });
+});

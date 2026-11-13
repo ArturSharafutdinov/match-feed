@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { api, type DeliveryMode, type Subscription, type SubscriptionPatch } from '../api';
 import { plural } from '../format';
+import { ConsumersPanel } from './consumers/ConsumersPanel';
 import { MembersPanel } from './members/MembersPanel';
 import { Button } from './ui/Button';
 import { Checkbox } from './ui/Checkbox';
@@ -281,6 +282,8 @@ export function SettingsTab({ group }: { group: Subscription }): JSX.Element {
       )}
 
       {own && <MembersPanel groupId={group.id} groupName={group.name} />}
+
+      {own && <ConsumersPanel group={group} />}
 
       <section className="settings__section" aria-labelledby="settings-delete">
         <h2 className="settings__heading" id="settings-delete">

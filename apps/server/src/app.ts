@@ -13,6 +13,8 @@ import { sourceRoutes } from './routes/sources.js';
 import { sourceSetRoutes } from './routes/sourceSets.js';
 import { keywordRoutes } from './routes/keywords.js';
 import { memberRoutes } from './routes/members.js';
+import { consumerRoutes } from './routes/consumers.js';
+import { exportRoutes } from './routes/export.js';
 import { matchRoutes } from './routes/matches.js';
 import { eventRoutes } from './routes/events.js';
 
@@ -42,6 +44,8 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(sourceSetRoutes);
   await app.register(keywordRoutes);
   await app.register(memberRoutes);
+  await app.register(consumerRoutes);
+  await app.register(exportRoutes);
   await app.register(matchRoutes);
   await app.register(eventRoutes);
 

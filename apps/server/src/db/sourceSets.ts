@@ -1,4 +1,5 @@
 import { getDb } from './index.js';
+import { DEEP_BACKFILL_SQL } from './repo.js';
 import { nowSec } from './types.js';
 import type { SourceRow } from './types.js';
 
@@ -241,10 +242,13 @@ export function syncSubscription(subscriptionId: number): void {
       // набора унесло бы её вместе с совпадениями и словами.
       db.prepare(
         `INSERT INTO group_sources (subscription_id, source_id, from_source_set_id,
-                                    backfill_pending, created_at)
-         VALUES (?, ?, ?, 1, ?)
+                                    backfill_pending, backfill_state, created_at)
+         VALUES (?, ?, ?,
+                 CASE WHEN ${DEEP_BACKFILL_SQL} THEN 0 ELSE 1 END,
+                 CASE WHEN ${DEEP_BACKFILL_SQL} THEN 'pending' ELSE 'none' END,
+                 ?)
          ON CONFLICT (subscription_id, source_id) DO NOTHING`,
-      ).run(subscriptionId, row.source_id, row.set_id, nowSec());
+      ).run(subscriptionId, row.source_id, row.set_id, subscriptionId, subscriptionId, nowSec());
     }
 
     // Пришедшие из набора и выбывшие из него — убираем вместе с их

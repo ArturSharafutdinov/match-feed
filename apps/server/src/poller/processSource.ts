@@ -9,7 +9,7 @@ import {
   listKeywords,
   markSourceError,
 } from '../db/repo.js';
-import type { BoundSource, SourceRow } from '../db/types.js';
+import type { BoundSource, MatchOrigin, SourceRow } from '../db/types.js';
 import { buildRuleset, textHash } from '../matching/rules.js';
 import { matchCompiled } from '../matching/matcher.js';
 import {
@@ -70,14 +70,23 @@ export async function processSource(source: SourceRow): Promise<ProcessResult> {
   return { scanned: posts.length, matched, duplicates, hasMore };
 }
 
-function applyToGroup(
+/**
+ * Прогоняет сообщения через правила подписки и записывает совпадения.
+ *
+ * Сообщения стартовой выгрузки (`origin: 'backfill'`) идут тем же путём, но без
+ * уведомлений и без отсечки по паузе: это архив, а не новости. Дубли для них
+ * ищутся по дате публикации, а в ленте они сразу прочитаны.
+ */
+export function applyToGroup(
   binding: BoundSource,
   posts: FetchedPost[],
   applyResumeCutoff = true,
+  origin: MatchOrigin = 'live',
 ): { matched: number; duplicates: number } {
   const group = getSubscription(binding.subscription_id);
   if (!group) return { matched: 0, duplicates: 0 };
 
+  const archive = origin === 'backfill';
   const cutoff = applyResumeCutoff ? group.resumed_at : null;
   const rules = buildRuleset(binding, listKeywords(group.id));
   let matched = 0;
@@ -92,7 +101,12 @@ function applyToGroup(
 
     const hash = textHash(post.text);
     // Тот же пост из другого источника внутри окна — сохраняем, но не уведомляем.
-    const original = findCrossPostOriginal(group.id, hash, group.dedup_window_hours);
+    const original = findCrossPostOriginal(
+      group.id,
+      hash,
+      group.dedup_window_hours,
+      archive ? post.date : null,
+    );
 
     const id = insertMatch({
       subscriptionId: group.id,
@@ -106,6 +120,8 @@ function applyToGroup(
       senderTitle: post.senderTitle,
       hasMedia: post.hasMedia,
       dupOfMatchId: original?.id ?? null,
+      origin,
+      isRead: archive,
     });
 
     // null означает, что это сообщение уже записано в этой группе поиска.
@@ -117,6 +133,7 @@ function applyToGroup(
     }
 
     matched++;
+    if (archive) continue;
     const row = getMatch(id);
     if (row) dispatchMatch(group, row);
   }
