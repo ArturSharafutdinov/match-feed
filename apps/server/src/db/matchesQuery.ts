@@ -199,6 +199,27 @@ export function markRead(matchId: number, userId: number): void {
   );
 }
 
+/** Обратное действие к `markRead`: у того же зрителя запись снова новая. */
+export function markUnread(matchId: number, userId: number): void {
+  const db = getDb();
+  db.prepare(`UPDATE matches SET is_read = 0 WHERE id = ? AND ${OWNED}`).run(matchId, userId);
+  db.prepare(`UPDATE member_matches SET is_read = 0 WHERE match_id = ? AND ${MY_MEMBERSHIPS}`).run(
+    matchId,
+    userId,
+  );
+}
+
+/** Совпадение, если пользователю оно доступно: из своей подписки или общей. */
+export function readableMatch(matchId: number, userId: number): MatchRow | undefined {
+  return getDb()
+    .prepare(
+      `SELECT m.* FROM matches m
+         JOIN subscriptions g ON g.id = m.subscription_id
+        WHERE m.id = ? AND ${READABLE}`,
+    )
+    .get(matchId, userId, userId) as MatchRow | undefined;
+}
+
 export function markAllRead(userId: number, subscriptionId?: number): number {
   const db = getDb();
 

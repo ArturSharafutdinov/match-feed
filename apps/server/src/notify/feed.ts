@@ -13,6 +13,8 @@ export type FeedEvent =
   | { type: 'source-status'; sourceId: number; status: string }
   | { type: 'flood-wait'; until: number | null }
   | { type: 'throttled'; subscriptionId: number }
+  /** Зритель отметил находку просмотренной (или вернул) вне веб-приложения. */
+  | { type: 'read-changed'; subscriptionId: number }
   /** Подписку включили или выключили не из веб-приложения, например из бота. */
   | { type: 'subscription-changed'; subscriptionId: number };
 

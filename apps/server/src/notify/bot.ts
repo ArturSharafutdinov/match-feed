@@ -1,5 +1,6 @@
-import { Bot, GrammyError, InlineKeyboard, Keyboard, type Context } from 'grammy';
+import { Bot, GrammyError, InlineKeyboard, Keyboard, type Api, type Context } from 'grammy';
 import { getConfig } from '../config.js';
+import { markRead, markUnread, readableMatch } from '../db/matchesQuery.js';
 import { getMatch, getSubscription } from '../db/repo.js';
 import {
   chatIdForUser,
@@ -17,14 +18,21 @@ import {
   SUBSCRIPTIONS_BUTTON,
   type SubscriptionsView,
 } from './botSubscriptions.js';
-import { subscribe, type AddressedEvent } from './feed.js';
+import {
+  newMatchMessage,
+  parseMatchAction,
+  viewedMatchMessage,
+  type MatchMessage,
+} from './botMatches.js';
+import { publish, subscribe, type AddressedEvent } from './feed.js';
+import { enqueueSend } from './outbox.js';
 
 /**
  * Телеграм-бот: вход в приложение и доставка уведомлений.
  *
  * Читать группы бот не может и не должен — этим занимается MTProto-клиент.
- * Здесь три вещи: подтверждение кода входа, отправка найденного адресату
- * и управление подписками кнопками (список со статусом, включить и выключить).
+ * Здесь три вещи: подтверждение кода входа, отправка найденного адресату (с
+ * кнопкой «Просмотрено» под каждой находкой) и управление подписками кнопками.
  */
 
 /** Telegram режет сообщения на 4096 символах; оставляем запас на разметку. */
@@ -48,7 +56,8 @@ export function startBot(): void {
   bot = new Bot(token);
   registerHandlers(bot);
 
-  unsubscribe = subscribe((message) => void handleEvent(message));
+  const { api } = bot;
+  unsubscribe = subscribe((message) => void handleEvent(api, message));
 
   // Поллер — основная работа приложения, и проблема с ботом не должна его
   // останавливать. Без этого неверный токен или второй запущенный экземпляр
@@ -169,6 +178,9 @@ export function registerHandlers(bot: Bot): void {
   /** Нажатия на кнопки списка: включить, выключить, обновить. */
   bot.callbackQuery(/^sub:/, handleSubscriptionsButton);
 
+  /** Кнопки под находкой: просмотрено и вернуть. */
+  bot.callbackQuery(/^match:/, handleMatchButton);
+
   // Ошибка внутри обработчика не должна ронять опрос обновлений.
   bot.catch((error) => console.error('[bot] ошибка обработчика:', error.message));
 }
@@ -221,7 +233,7 @@ async function handleSubscriptionsButton(ctx: Context): Promise<void> {
     // Сообщение перерисовывается всегда, а не только после изменения: после устаревшей
     // кнопки или удалённой подписки человек должен увидеть, как всё есть на самом деле.
     const view = renderSubscriptions(listStatuses(user.id));
-    await editSubscriptions(ctx, view);
+    await edit(ctx, view.text, keyboardOf(view));
   } finally {
     await ctx.answerCallbackQuery({ text: toast }).catch(() => undefined);
   }
@@ -237,15 +249,56 @@ function describe(result: SetActiveResult, wanted: boolean): string {
   return wanted ? 'Подписка включена' : 'Подписка выключена';
 }
 
-/** Telegram отказывает, если новый текст и кнопки совпадают со старыми. Для нас это не ошибка. */
-async function editSubscriptions(ctx: Context, view: SubscriptionsView): Promise<void> {
+async function handleMatchButton(ctx: Context): Promise<void> {
+  let toast: string | undefined;
+
   try {
-    await ctx.editMessageText(view.text, { reply_markup: keyboardOf(view) });
+    if (!isPrivate(ctx)) return;
+
+    const user = registeredUser(ctx);
+    if (!user) {
+      toast = 'Сначала нужно зарегистрироваться по ссылке-приглашению.';
+      return;
+    }
+
+    const action = parseMatchAction(ctx.callbackQuery?.data ?? '');
+    if (!action) return;
+
+    // Данные кнопки приходят от клиента: чужую находку по номеру не показываем.
+    const match = readableMatch(action.matchId, user.id);
+    if (!match) {
+      toast = 'Объявление недоступно: его удалили из архива или закрыли доступ';
+      return;
+    }
+
+    if (action.read) markRead(match.id, user.id);
+    else markUnread(match.id, user.id);
+    publish({ type: 'read-changed', subscriptionId: match.subscription_id }, user.id);
+    toast = action.read ? 'Отмечено просмотренным' : 'Вернул в новые';
+
+    const name = getSubscription(match.subscription_id)?.name;
+    const message = action.read ? viewedMatchMessage(match, name) : newMatchMessage(match, name);
+    await edit(ctx, message.text, matchKeyboard(message));
+  } finally {
+    await ctx.answerCallbackQuery({ text: toast }).catch(() => undefined);
+  }
+}
+
+/** Telegram отказывает, если новый текст и кнопки совпадают со старыми. Для нас это не ошибка. */
+async function edit(ctx: Context, text: string, keyboard: InlineKeyboard): Promise<void> {
+  try {
+    await ctx.editMessageText(text.slice(0, MAX_MESSAGE), {
+      reply_markup: keyboard,
+      link_preview_options: { is_disabled: true },
+    });
   } catch (error) {
     if (error instanceof GrammyError && /message is not modified/i.test(error.description)) return;
     throw error;
   }
 }
+
+const matchKeyboard = (message: MatchMessage): InlineKeyboard =>
+  new InlineKeyboard().text(message.button.text, message.button.data);
 
 function keyboardOf(view: SubscriptionsView): InlineKeyboard {
   const keyboard = new InlineKeyboard();
@@ -274,66 +327,38 @@ function identityOf(ctx: Context): Identity | null {
   };
 }
 
-async function handleEvent({ userId, event }: AddressedEvent): Promise<void> {
-  if (!bot) return;
+export async function handleEvent(api: Api, { userId, event }: AddressedEvent): Promise<void> {
+  if (event.type !== 'new-match' && event.type !== 'digest') return;
+  if (event.type === 'new-match' && !event.notify) return;
   // Уведомления всегда адресные: без получателя слать некому.
   if (userId === null) return;
 
-  try {
-    if (event.type === 'new-match' && event.notify) {
-      const match = getMatch(event.matchId);
-      // Адресат — тот, кому адресовано событие: у владельца и у каждого участника
-      // подписки свой чат и свои настройки доставки.
-      const chatId = chatIdForUser(userId);
-      if (match && chatId) await send(chatId, formatMatch(match));
-      return;
-    }
+  // Адресат — тот, кому адресовано событие: у владельца и у каждого участника
+  // подписки свой чат и свои настройки доставки.
+  const chatId = chatIdForUser(userId);
+  if (!chatId) return;
 
-    if (event.type === 'digest') {
-      const chatId = chatIdForUser(userId);
-      if (!chatId) return;
+  // Сводка — это пачка отдельных сообщений: у каждой находки своя кнопка.
+  const ids = event.type === 'digest' ? event.matchIds : [event.matchId];
+  const sent = ids.map((id) => {
+    const match = getMatch(id);
+    return match ? send(api, chatId, match) : Promise.resolve();
+  });
 
-      const matches = event.matchIds
-        .map((id) => getMatch(id))
-        .filter((match): match is MatchRow => match !== undefined);
-      if (matches.length > 0) await send(chatId, formatDigest(event.subscriptionId, matches));
+  // Проблемы с ботом не должны ронять поллер: он и есть основная работа.
+  for (const result of await Promise.allSettled(sent)) {
+    if (result.status === 'rejected') {
+      console.error('[bot] не удалось отправить:', (result.reason as Error).message);
     }
-  } catch (error) {
-    // Проблемы с ботом не должны ронять поллер: он и есть основная работа.
-    console.error('[bot] не удалось отправить:', (error as Error).message);
   }
 }
 
-async function send(chatId: string, text: string): Promise<void> {
-  await bot?.api.sendMessage(chatId, text.slice(0, MAX_MESSAGE), {
-    link_preview_options: { is_disabled: true },
-  });
-}
-
-function formatMatch(match: MatchRow): string {
-  const group = getSubscription(match.subscription_id);
-  const terms = (JSON.parse(match.matched_terms) as string[]).join(', ');
-
-  return [
-    group ? `🔔 ${group.name}` : '🔔 Новое совпадение',
-    terms ? `Сработало: ${terms}` : null,
-    '',
-    trim(match.text, 600),
-    '',
-    match.link,
-  ]
-    .filter((line) => line !== null)
-    .join('\n');
-}
-
-function formatDigest(subscriptionId: number, matches: MatchRow[]): string {
-  const group = getSubscription(subscriptionId);
-  const header = `📋 ${group?.name ?? 'Группа поиска'}: ${matches.length} новых`;
-  const lines = matches.map((match, index) => `${index + 1}. ${trim(match.text, 160)}\n${match.link}`);
-  return [header, '', ...lines].join('\n\n');
-}
-
-function trim(text: string, limit: number): string {
-  const single = text.replace(/\s+/g, ' ').trim();
-  return single.length > limit ? `${single.slice(0, limit)}…` : single;
+function send(api: Api, chatId: string, match: MatchRow): Promise<void> {
+  const message = newMatchMessage(match, getSubscription(match.subscription_id)?.name);
+  return enqueueSend(chatId, () =>
+    api.sendMessage(chatId, message.text.slice(0, MAX_MESSAGE), {
+      reply_markup: matchKeyboard(message),
+      link_preview_options: { is_disabled: true },
+    }),
+  );
 }

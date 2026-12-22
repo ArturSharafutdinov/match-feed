@@ -7,6 +7,7 @@ export type FeedEvent =
   | { type: 'source-status'; sourceId: number; status: string }
   | { type: 'flood-wait'; until: number | null }
   | { type: 'throttled'; subscriptionId: number }
+  | { type: 'read-changed'; subscriptionId: number }
   | { type: 'subscription-changed'; subscriptionId: number };
 
 /**
@@ -24,7 +25,7 @@ export function useEvents(onNotify: (event: FeedEvent) => void): void {
 
       void queryClient.invalidateQueries({ queryKey: ['stats'] });
       void queryClient.invalidateQueries({ queryKey: ['groups'] });
-      if (event.type === 'new-match' || event.type === 'digest') {
+      if (event.type === 'new-match' || event.type === 'digest' || event.type === 'read-changed') {
         void queryClient.invalidateQueries({ queryKey: ['matches'] });
       }
       if (event.type === 'source-status') {

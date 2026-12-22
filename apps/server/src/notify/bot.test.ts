@@ -6,7 +6,9 @@ import { addMember } from '../db/members.js';
 import { getSubscription } from '../db/repo.js';
 import { nowSec } from '../db/types.js';
 import { createLoginCode } from '../auth/session.js';
-import { BOT_COMMANDS, registerHandlers } from './bot.js';
+import { BOT_COMMANDS, handleEvent, registerHandlers } from './bot.js';
+import { subscribe, type AddressedEvent } from './feed.js';
+import { setSendGap } from './outbox.js';
 import { SUBSCRIPTIONS_BUTTON } from './botSubscriptions.js';
 
 const OWNER = 1;
@@ -348,3 +350,164 @@ describe('общие подписки в боте', () => {
     expect(getDb().prepare('SELECT enabled FROM subscription_members').get()).toEqual({ enabled: 1 });
   });
 });
+
+describe('кнопка «Просмотрено» под находкой', () => {
+  beforeEach(() => setSendGap(0));
+
+  function matchIn(subscriptionId: number, messageId = 1, text = 'Ищем разработчика'): number {
+    const db = getDb();
+    const sourceId = Number(
+      db
+        .prepare("INSERT INTO sources (input, username, title, created_at) VALUES (?, 'jobs', 'Канал', 0)")
+        .run(`t.me/jobs${subscriptionId}_${messageId}`).lastInsertRowid,
+    );
+    return Number(
+      db
+        .prepare(
+          `INSERT INTO matches (subscription_id, source_id, tg_message_id, text, text_hash, link,
+             message_date, matched_terms, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, '["разработчик"]', ?)`,
+        )
+        .run(subscriptionId, sourceId, messageId, text, `h${messageId}`, `https://t.me/jobs/${messageId}`, nowSec(), nowSec())
+        .lastInsertRowid,
+    );
+  }
+
+  const isRead = (matchId: number): number =>
+    (getDb().prepare('SELECT is_read FROM matches WHERE id = ?').get(matchId) as { is_read: number }).is_read;
+
+  function shareWithMember(subscriptionId: number, matchId: number): void {
+    addMember(getSubscription(subscriptionId)!, MEMBER);
+    getDb()
+      .prepare(
+        `INSERT INTO member_matches (member_id, match_id, is_read)
+         SELECT id, ?, 0 FROM subscription_members WHERE user_id = ?`,
+      )
+      .run(matchId, MEMBER);
+  }
+
+  const memberRead = (matchId: number): number =>
+    (getDb().prepare('SELECT is_read FROM member_matches WHERE match_id = ?').get(matchId) as { is_read: number })
+      .is_read;
+
+  it('уведомление приходит с кнопкой', async () => {
+    const id = matchIn(subscriptionOf(OWNER, 'Вакансии'));
+
+    await handleEvent(bot.api, {
+      userId: OWNER,
+      event: { type: 'new-match', subscriptionId: 1, matchId: id, notify: true },
+    });
+
+    const sent = callsTo('sendMessage');
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.payload.text).toContain('Ищем разработчика');
+    expect(inlineData(sent[0])).toEqual([`match:read:${id}`]);
+  });
+
+  it('сводка — по сообщению на находку, по порядку, у каждого своя кнопка', async () => {
+    const group = subscriptionOf(OWNER, 'Вакансии');
+    const ids = [matchIn(group, 1, 'первое'), matchIn(group, 2, 'второе'), matchIn(group, 3, 'третье')];
+
+    await handleEvent(bot.api, {
+      userId: OWNER,
+      event: { type: 'digest', subscriptionId: group, count: 3, matchIds: ids },
+    });
+
+    expect(callsTo('sendMessage').map((call) => inlineData(call)[0])).toEqual(ids.map((id) => `match:read:${id}`));
+  });
+
+  it('отказ 429 не теряет сообщение: отправка повторяется', async () => {
+    const id = matchIn(subscriptionOf(OWNER, 'Вакансии'));
+    let refused = false;
+    bot.api.config.use(async (previous, method, payload, signal) => {
+      if (method === 'sendMessage' && !refused) {
+        refused = true;
+        return { ok: false, error_code: 429, description: 'Too Many Requests', parameters: { retry_after: 0 } } as never;
+      }
+      return previous(method, payload, signal);
+    });
+
+    await handleEvent(bot.api, {
+      userId: OWNER,
+      event: { type: 'new-match', subscriptionId: 1, matchId: id, notify: true },
+    });
+
+    expect(callsTo('sendMessage')).toHaveLength(1);
+  });
+
+  it('нажатие убирает из новых и сворачивает сообщение в строку', async () => {
+    const id = matchIn(subscriptionOf(OWNER, 'Вакансии'));
+    const events: AddressedEvent[] = [];
+    const stop = subscribe((message) => events.push(message));
+
+    await press(`match:read:${id}`);
+    stop();
+
+    expect(isRead(id)).toBe(1);
+    const edited = callsTo('editMessageText')[0];
+    expect(edited?.payload.text).toBe('✓ Просмотрено · Вакансии\nhttps://t.me/jobs/1');
+    expect(inlineData(edited)).toEqual([`match:unread:${id}`]);
+    expect(events.map((message) => [message.userId, message.event.type])).toEqual([[OWNER, 'read-changed']]);
+    expect(callsTo('answerCallbackQuery')).toHaveLength(1);
+  });
+
+  it('«Вернуть» делает находку снова новой и разворачивает сообщение', async () => {
+    const id = matchIn(subscriptionOf(OWNER, 'Вакансии'));
+
+    await press(`match:read:${id}`);
+    await press(`match:unread:${id}`);
+
+    expect(isRead(id)).toBe(0);
+    const edited = callsTo('editMessageText')[1];
+    expect(edited?.payload.text).toContain('Ищем разработчика');
+    expect(inlineData(edited)).toEqual([`match:read:${id}`]);
+  });
+
+  it('участник отмечает только у себя', async () => {
+    const group = subscriptionOf(OWNER, 'Вакансии');
+    const id = matchIn(group);
+    shareWithMember(group, id);
+
+    await press(`match:read:${id}`, telegramId(MEMBER));
+
+    expect(memberRead(id)).toBe(1);
+    expect(isRead(id)).toBe(0);
+  });
+
+  it('отметка владельца не трогает участника', async () => {
+    const group = subscriptionOf(OWNER, 'Вакансии');
+    const id = matchIn(group);
+    shareWithMember(group, id);
+
+    await press(`match:read:${id}`);
+
+    expect(isRead(id)).toBe(1);
+    expect(memberRead(id)).toBe(0);
+  });
+
+  it('чужую находку по номеру ни отметить, ни прочитать нельзя', async () => {
+    const id = matchIn(subscriptionOf(OWNER, 'Вакансии'));
+
+    await press(`match:unread:${id}`, telegramId(STRANGER));
+    await press(`match:read:${id}`, telegramId(STRANGER));
+
+    expect(isRead(id)).toBe(0);
+    expect(callsTo('editMessageText')).toHaveLength(0);
+  });
+
+  it('удалённая из архива находка: только подсказка', async () => {
+    await press('match:read:999');
+
+    expect(callsTo('editMessageText')).toHaveLength(0);
+    expect(callsTo('answerCallbackQuery')[0]?.payload.text).toContain('недоступно');
+  });
+
+  it('в группе кнопка не действует', async () => {
+    const id = matchIn(subscriptionOf(OWNER, 'Вакансии'));
+
+    await press(`match:read:${id}`, telegramId(OWNER), 'group');
+
+    expect(isRead(id)).toBe(0);
+  });
+});
+
