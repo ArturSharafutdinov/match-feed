@@ -2,30 +2,32 @@
 
 This guide takes you from a fresh clone to a signed-in owner on your own computer. To run Match Feed on a server, see [deployment.md](deployment.md).
 
-To look around first without a Telegram account, install the dependencies and run the demo. It uses made-up data and never connects to Telegram. Open the address it prints.
-
-```bash
-pnpm demo
-```
-
 ## Before you start
 
-- Node.js 22.12 or newer (the repository's `.nvmrc` selects 24).
+- Node.js 22.18 or newer (the repository's `.nvmrc` selects 24).
 - pnpm 10.
 - Two Telegram accounts: your own, and a separate reader account (see below).
 
 ```bash
-corepack enable
 node --version
+```
+
+```bash
 pnpm --version
 ```
 
-If your Node.js does not include Corepack, install pnpm another way, for example `npm install -g pnpm@10`.
+If `pnpm` is missing, run `corepack enable`. Newer Node.js releases do not include Corepack: there, run `npm install -g pnpm@10`.
 
 ```bash
 git clone https://github.com/ArturSharafutdinov/match-feed.git match-feed
 cd match-feed
 pnpm install
+```
+
+To look around before setting up Telegram, run the demo. It uses made-up data and never connects to Telegram. Open the address it prints; set `DEMO_PORT` if port 3999 is taken.
+
+```bash
+pnpm demo
 ```
 
 `better-sqlite3` is a native module. If no prebuilt binary fits your system, the install compiles it, which needs Python, `make` and a C++ compiler.
@@ -54,8 +56,13 @@ pnpm install
 
 Setting it means that only your account can become the owner. To find it, send any message to your new bot from your own account, then ask the Bot API what the bot received. Do this before you start the app.
 
+Run the first command, paste the token and press Enter, then run the rest:
+
 ```bash
-read -rs BOT_TOKEN   # paste the token, then press Enter
+read -rs BOT_TOKEN
+```
+
+```bash
 curl -s "https://api.telegram.org/bot$BOT_TOKEN/getUpdates"
 unset BOT_TOKEN
 ```

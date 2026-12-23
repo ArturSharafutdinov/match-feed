@@ -21,8 +21,8 @@ COPY apps/web apps/web
 RUN pnpm --filter web build
 
 # --- Server dependencies -------------------------------------------------------
-# better-sqlite3 is compiled from source, so the compiler is needed here; it does
-# not reach the final image.
+# The compiler is for a better-sqlite3 build without a prebuilt binary; it does not
+# reach the final image.
 FROM node:24-slim AS deps
 WORKDIR /app
 RUN corepack enable \

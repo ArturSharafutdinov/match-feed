@@ -165,7 +165,7 @@ Then start the application again.
 
 ### Moving a local database to the server
 
-On your computer, stop the app, then make a single-file copy and upload it:
+On your computer, stop the app, then make a single-file copy with the `sqlite3` command-line tool and upload it:
 
 ```bash
 sqlite3 data/app.db ".backup 'match-feed.db'"

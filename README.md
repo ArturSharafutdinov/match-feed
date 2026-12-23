@@ -39,7 +39,7 @@ pnpm demo
 ```
 
 Open http://localhost:3999/demo. The data is made up, and neither the poller nor the
-bot is started ([demo script](apps/server/scripts/demo.ts)). Requires Node 22.12 or
+bot is started ([demo script](apps/server/scripts/demo.ts)). Requires Node 22.18 or
 newer and pnpm 10.
 
 ## Architecture
@@ -113,15 +113,38 @@ You need `api_id` and `api_hash` from https://my.telegram.org, a bot token from
 permanent install.
 
 ```bash
-cp .env.example .env    # API keys, bot token and name, your Telegram user ID
+git clone https://github.com/ArturSharafutdinov/match-feed.git
+cd match-feed
+cp .env.example .env
 pnpm install
-pnpm tg:login           # once; put the printed TG_SESSION into .env
+```
+
+Fill in `.env`: the API keys, the bot token and name, and your
+[numeric Telegram ID](docs/installation.md#your-numeric-telegram-id) in
+`OWNER_TELEGRAM_ID`. Without it, whoever writes to the bot first becomes the
+administrator. Then sign the reader account in and put the printed `TG_SESSION` into
+`.env`:
+
+```bash
+pnpm tg:login
+```
+
+Start the app. The container runs as user 1000 and has to own `data/`, which matters
+on Linux:
+
+```bash
+mkdir -p data
+```
+
+```bash
+sudo chown -R 1000:1000 data
+```
+
+```bash
 docker compose up -d --build
 ```
 
-Send `/start` to your bot, then open http://localhost:3001 and sign in. Set
-`OWNER_TELEGRAM_ID` first: without it, whoever writes to the bot first becomes the
-administrator. For development, `pnpm dev` serves the app on http://localhost:5173;
+Send `/start` to your bot, then open http://localhost:3001 and sign in. For development, `pnpm dev` serves the app on http://localhost:5173;
 `pnpm test`, `pnpm lint` and `pnpm build` do what their names say.
 
 ## Documentation
