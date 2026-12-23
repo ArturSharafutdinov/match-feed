@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { getDb, type DB } from './index.js';
-import { queueBackfill } from './repo.js';
+import { queueBackfill } from './backfill.js';
 import { nowSec, type ConsumerRow } from './types.js';
 
 /**

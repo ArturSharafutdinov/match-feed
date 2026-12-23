@@ -7,7 +7,7 @@ import {
   queryMatches,
   unreadStats,
 } from '../db/matchesQuery.js';
-import { getMatch } from '../db/repo.js';
+import { getMatch } from '../db/matches.js';
 import { currentUser } from '../auth/plugin.js';
 import { floodWaitUntil } from '../telegram/queue.js';
 import { hasSession } from '../telegram/client.js';

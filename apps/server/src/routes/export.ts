@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { getDb } from '../db/index.js';
-import { getSubscription } from '../db/repo.js';
+import { getSubscription } from '../db/subscriptions.js';
 import {
   advanceCursor,
   findConsumerByToken,

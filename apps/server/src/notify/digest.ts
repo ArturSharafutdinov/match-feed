@@ -1,4 +1,4 @@
-import { listAllSubscriptions } from '../db/repo.js';
+import { listAllSubscriptions } from '../db/subscriptions.js';
 import { listAllMembers, type MemberRow } from '../db/members.js';
 import { nowSec, type SubscriptionRow } from '../db/types.js';
 import { getState, setState } from '../db/index.js';

@@ -1,5 +1,5 @@
 import { getDb } from './index.js';
-import { getSubscription } from './repo.js';
+import { getSubscription } from './subscriptions.js';
 import { nowSec, type DeliveryMode, type SubscriptionRow } from './types.js';
 
 /**

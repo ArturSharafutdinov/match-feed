@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { getDb } from '../db/index.js';
 import { addMember, getMembership } from '../db/members.js';
-import { getMatch, getSubscription, insertMatch } from '../db/repo.js';
+import { getMatch, insertMatch } from '../db/matches.js';
+import { getSubscription } from '../db/subscriptions.js';
 import { nowSec } from '../db/types.js';
 import { textHash } from '../matching/rules.js';
 import { dispatchMatch, pendingForMember } from '../notify/dispatch.js';

@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { currentUser } from '../auth/plugin.js';
-import { userCanUseSource } from '../db/repo.js';
+import { userCanUseSource } from '../db/sources.js';
 import { ownedSubscription, readableSubscription } from '../auth/access.js';
 import {
   addSourceToSet,

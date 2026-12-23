@@ -54,7 +54,8 @@ const { getDb } = await import('../db/index.js');
 const { nowSec } = await import('../db/types.js');
 const { backfillStep, runBackfill } = await import('./backfill.js');
 const { nextBackfillBindingId } = await import('../db/backfill.js');
-const { getBoundSource, queueBackfill } = await import('../db/repo.js');
+const { getBoundSource } = await import('../db/sources.js');
+const { queueBackfill } = await import('../db/backfill.js');
 const { FloodWaitPause } = await import('../telegram/queue.js');
 const { configureBackfillPace, holdAfterFlood, resetBackfillPace } =
   await import('../telegram/backfillPace.js');

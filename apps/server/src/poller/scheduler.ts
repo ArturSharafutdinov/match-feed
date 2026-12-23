@@ -1,4 +1,4 @@
-import { dueSources, pollIntervalFor, scheduleNextCheck } from '../db/repo.js';
+import { dueSources, pollIntervalFor, scheduleNextCheck } from '../db/polling.js';
 import { hasSession } from '../telegram/client.js';
 import { FloodWaitPause, floodWaitUntil } from '../telegram/queue.js';
 import { publish } from '../notify/feed.js';

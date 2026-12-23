@@ -2,7 +2,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../app.js';
 import { getDb } from './index.js';
-import { activeBindings, dueSources, getSubscription } from './repo.js';
+import { activeBindings } from './sources.js';
+import { dueSources } from './polling.js';
+import { getSubscription } from './subscriptions.js';
 import { createSession, SESSION_COOKIE } from '../auth/session.js';
 import { nowSec } from './types.js';
 

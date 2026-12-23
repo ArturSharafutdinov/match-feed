@@ -1,5 +1,5 @@
 import { getDb } from '../db/index.js';
-import { listAllSubscriptions } from '../db/repo.js';
+import { listAllSubscriptions } from '../db/subscriptions.js';
 import { slowestActiveCursor } from '../db/consumers.js';
 import { nowSec } from '../db/types.js';
 

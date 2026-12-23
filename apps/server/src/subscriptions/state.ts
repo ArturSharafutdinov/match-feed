@@ -1,6 +1,6 @@
 import { getDb } from '../db/index.js';
 import { getAccess, listMemberships, updateMember, type MemberRow } from '../db/members.js';
-import { listSubscriptions } from '../db/repo.js';
+import { listSubscriptions } from '../db/subscriptions.js';
 import { nowSec, type SubscriptionRow } from '../db/types.js';
 import { skipPendingForMember } from '../notify/dispatch.js';
 import { publish } from '../notify/feed.js';

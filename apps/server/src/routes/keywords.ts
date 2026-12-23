@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { getDb } from '../db/index.js';
-import { listKeywords } from '../db/repo.js';
+import { listKeywords } from '../db/subscriptions.js';
 import { getAccess } from '../db/members.js';
 import { currentUser } from '../auth/plugin.js';
 import { ownedSubscription, readableSubscription, READ_ONLY_MESSAGE } from '../auth/access.js';

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { currentUser } from '../auth/plugin.js';
 import { ownedSubscription } from '../auth/access.js';
 import { getDb } from '../db/index.js';
-import { queueBackfill } from '../db/repo.js';
+import { queueBackfill } from '../db/backfill.js';
 import {
   createConsumer,
   deleteConsumer,

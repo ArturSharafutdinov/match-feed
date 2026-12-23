@@ -1,5 +1,5 @@
 import { getDb } from './index.js';
-import { DEEP_BACKFILL_SQL } from './repo.js';
+import { DEEP_BACKFILL_SQL } from './sources.js';
 import { nowSec } from './types.js';
 import type { SourceRow } from './types.js';
 

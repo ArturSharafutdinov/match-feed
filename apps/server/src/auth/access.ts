@@ -1,6 +1,6 @@
 import type { FastifyReply } from 'fastify';
 import { getAccess } from '../db/members.js';
-import { getBoundSource } from '../db/repo.js';
+import { getBoundSource } from '../db/sources.js';
 import type { BoundSource, SubscriptionRow } from '../db/types.js';
 
 /**

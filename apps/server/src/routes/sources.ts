@@ -10,7 +10,7 @@ import {
   listUserSources,
   unlinkSource,
   userCanUseSource,
-} from '../db/repo.js';
+} from '../db/sources.js';
 import { currentUser } from '../auth/plugin.js';
 import { ownedBinding, ownedSubscription, readableSubscription } from '../auth/access.js';
 import { nowSec } from '../db/types.js';

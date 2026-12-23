@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { getDb } from '../db/index.js';
-import { findCrossPostOriginal, getMatch, insertMatch } from '../db/repo.js';
+import { findCrossPostOriginal, getMatch, insertMatch } from '../db/matches.js';
 import { nowSec, type SubscriptionRow } from '../db/types.js';
 import { textHash } from '../matching/rules.js';
 import { dispatchMatch, pendingMatches, THROTTLE_PER_HOUR } from './dispatch.js';

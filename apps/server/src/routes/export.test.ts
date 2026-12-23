@@ -4,7 +4,7 @@ import http from 'node:http';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../app.js';
 import { getDb } from '../db/index.js';
-import { insertMatch } from '../db/repo.js';
+import { insertMatch } from '../db/matches.js';
 import { nowSec } from '../db/types.js';
 import { createSession, SESSION_COOKIE } from '../auth/session.js';
 import { textHash } from '../matching/rules.js';
