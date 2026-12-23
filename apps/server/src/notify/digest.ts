@@ -7,11 +7,11 @@ import { publish } from './feed.js';
 import { isQuietNow, parseQuietHours } from './quietHours.js';
 
 /**
- * Сборка сводок. Раз в интервал группы поиска забирает всё накопленное
- * и отдаёт одним событием вместо потока отдельных уведомлений.
+ * Digests. Once per interval of a subscription, everything pending goes out as
+ * one event instead of a stream of separate notifications.
  *
- * Сюда же попадает то, что накопилось за тихие часы у групп в режиме `instant`:
- * такие совпадения уходят первой же сводкой после окончания окна тишины.
+ * Matches that `instant` subscriptions held back during quiet hours go out here
+ * too: with the first digest after the quiet window ends.
  */
 
 const TICK_MS = 60_000;
@@ -23,7 +23,7 @@ export function startDigestLoop(): void {
     try {
       runDigestTick();
     } catch (error) {
-      console.error('[digest] тик упал:', (error as Error).message);
+      console.error('[digest] tick failed:', (error as Error).message);
     }
   }, TICK_MS);
   timer.unref();
@@ -48,7 +48,7 @@ function runOwnerDigests(): void {
 
     const pending = pendingMatches(subscription.id);
     if (pending.length === 0) {
-      // Помечаем время всё равно, чтобы пустые группы не проверялись каждую минуту.
+      // Record the time anyway, so an empty subscription is not checked every minute.
       setLastDigestAt(subscription.id);
       continue;
     }
@@ -64,8 +64,8 @@ function runOwnerDigests(): void {
 }
 
 /**
- * Сводки участников: те же правила, но на их собственных настройках, и каждому
- * уходит своё событие — в его чат, а не в чат владельца.
+ * Members’ digests: the same rules on each member’s own settings. Every member
+ * gets an event of their own, delivered to their chat rather than the owner’s.
  */
 function runMemberDigests(): void {
   for (const member of listAllMembers()) {
@@ -101,8 +101,8 @@ function memberDigestKey(memberId: number): string {
 }
 
 /**
- * Группа в режиме `instant` ждать интервала не должна: у неё в очереди может
- * лежать только то, что накопилось за тихие часы, и это надо отдать сразу.
+ * An `instant` subscription does not wait for an interval: its queue can only
+ * hold what piled up during quiet hours, and that has to go out at once.
  */
 function isDue(subscription: SubscriptionRow): boolean {
   if (subscription.delivery_mode === 'instant') return true;

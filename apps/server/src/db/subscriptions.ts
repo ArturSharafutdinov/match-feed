@@ -1,9 +1,9 @@
 import { getDb, type DB } from './index.js';
 import type { KeywordRow, SubscriptionRow } from './types.js';
 
-/** Чтение подписок и их ключевых слов. */
+/** Reading subscriptions and their keywords. */
 
-/** Все группы поиска всех пользователей — только для поллера и обслуживания. */
+/** Every subscription of every user, for the poller and maintenance only. */
 export function listAllSubscriptions(db: DB = getDb()): SubscriptionRow[] {
   return db.prepare('SELECT * FROM subscriptions ORDER BY created_at').all() as SubscriptionRow[];
 }

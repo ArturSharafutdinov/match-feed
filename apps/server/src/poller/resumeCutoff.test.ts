@@ -52,7 +52,7 @@ beforeEach(() => {
   posts.list = [];
 });
 
-/** Подписка с одним источником и словом «ps5». */
+/** A subscription with one source and the keyword “ps5”. */
 async function seed(): Promise<{ id: number; source: SourceRow }> {
   const created = await app.inject({
     method: 'POST',
@@ -91,8 +91,8 @@ const matchCount = (id: number) =>
     }
   ).c;
 
-describe('отсечка после возобновления', () => {
-  it('без паузы берёт всё подходящее', async () => {
+describe('cutoff after resuming', () => {
+  it('takes everything that matches when there was no pause', async () => {
     const { id, source } = await seed();
     posts.list = [post(1, 'продам ps5', 1000), post(2, 'ещё ps5', 2000)];
 
@@ -101,7 +101,7 @@ describe('отсечка после возобновления', () => {
     expect(matchCount(id)).toBe(2);
   });
 
-  it('после включения пропускает опубликованное за время паузы', async () => {
+  it('skips what was published during the pause after turning on', async () => {
     const { id, source } = await seed();
     getDb().prepare('UPDATE subscriptions SET resumed_at = 5000 WHERE id = ?').run(id);
 
@@ -119,7 +119,7 @@ describe('отсечка после возобновления', () => {
     ).toBe(2);
   });
 
-  it('свежепривязанному источнику отсечка не мешает показать историю', async () => {
+  it('does not hide the history of a newly added source', async () => {
     const { id, source } = await seed();
     getDb().prepare('UPDATE subscriptions SET resumed_at = 5000 WHERE id = ?').run(id);
     getDb()

@@ -22,7 +22,7 @@ beforeEach(() => {
   subscriptionId = Number(
     db
       .prepare(
-        "INSERT INTO subscriptions (user_id, name, retention_days, created_at) VALUES (1, 'Вакансии', 90, 0)",
+        "INSERT INTO subscriptions (user_id, name, retention_days, created_at) VALUES (1, 'Jobs', 90, 0)",
       )
       .run().lastInsertRowid,
   );
@@ -35,7 +35,7 @@ beforeEach(() => {
   );
 });
 
-/** Запись возраста `ageDays` суток; `read` — прочитана ли в ленте. */
+/** A record `ageDays` days old; `read` says whether it is read in the feed. */
 function add(ageDays: number, options: { read?: boolean; dupOf?: number } = {}): number {
   counter++;
   return Number(
@@ -43,7 +43,7 @@ function add(ageDays: number, options: { read?: boolean; dupOf?: number } = {}):
       .prepare(
         `INSERT INTO matches (subscription_id, source_id, tg_message_id, text, text_hash, message_date, link,
                               is_read, dup_of_match_id, created_at)
-         VALUES (?, ?, ?, 'текст', ?, 0, 'l', ?, ?, ?)`,
+         VALUES (?, ?, ?, 'text', ?, 0, 'l', ?, ?, ?)`,
       )
       .run(
         subscriptionId,
@@ -74,8 +74,8 @@ const purged = () =>
 const cursor = (consumerId: number, value: number) =>
   getDb().prepare('UPDATE consumers SET cursor = ? WHERE id = ?').run(value, consumerId);
 
-describe('чистка без потребителей', () => {
-  it('удаляет прочитанное старше срока, непрочитанное и свежее оставляет', () => {
+describe('cleanup without consumers', () => {
+  it('deletes read matches past the period, keeps unread and fresh ones', () => {
     const oldRead = add(100, { read: true });
     const oldUnread = add(100);
     const freshRead = add(10, { read: true });
@@ -86,7 +86,7 @@ describe('чистка без потребителей', () => {
     expect(oldRead).toBeLessThan(oldUnread);
   });
 
-  it('запоминает наибольший удалённый id', () => {
+  it('remembers the highest deleted id', () => {
     const first = add(100, { read: true });
     const second = add(100, { read: true });
     add(100);
@@ -97,13 +97,13 @@ describe('чистка без потребителей', () => {
     expect(purged()).toBeGreaterThan(first);
   });
 
-  it('ничего не удалила — отметка не меняется', () => {
+  it('leaves the mark alone when nothing was deleted', () => {
     add(10, { read: true });
     runRetention();
     expect(purged()).toBe(0);
   });
 
-  it('отметка не откатывается назад', () => {
+  it('never moves the mark backwards', () => {
     getDb()
       .prepare('UPDATE subscriptions SET purged_through_id = 1000 WHERE id = ?')
       .run(subscriptionId);
@@ -115,8 +115,8 @@ describe('чистка без потребителей', () => {
   });
 });
 
-describe('чистка с потребителями', () => {
-  it('держит курсор потребителя: «прочитано» в ленте значения не имеет', () => {
+describe('cleanup with consumers', () => {
+  it('follows the consumer’s cursor: “read” in the feed does not matter', () => {
     const a = add(100);
     const b = add(100, { read: true });
     const c = add(100);
@@ -125,14 +125,14 @@ describe('чистка с потребителями', () => {
 
     runRetention();
 
-    // a и b подтверждены потребителем и удаляются, хотя a не прочитан в ленте;
-    // c прочитан бы — но потребитель его ещё не взял.
+    // a and b are acknowledged by the consumer and deleted, although a is unread
+    // in the feed; c is read, but the consumer has not taken it yet.
     expect(remaining()).toEqual([c]);
     expect(purged()).toBe(b);
     expect(a).toBeLessThan(b);
   });
 
-  it('прочитанное в ленте, но не подтверждённое потребителем остаётся', () => {
+  it('keeps what is read in the feed but not acknowledged by the consumer', () => {
     const unconfirmed = add(100, { read: true });
     createConsumer(subscriptionId, 'parser');
 
@@ -142,10 +142,10 @@ describe('чистка с потребителями', () => {
     expect(purged()).toBe(0);
   });
 
-  it('при нескольких потребителях держит самый медленный', () => {
+  it('is held back by the slowest of several consumers', () => {
     const [a, b, c] = [add(100), add(100), add(100)];
-    const fast = createConsumer(subscriptionId, 'быстрый').consumer;
-    const slow = createConsumer(subscriptionId, 'медленный').consumer;
+    const fast = createConsumer(subscriptionId, 'fast').consumer;
+    const slow = createConsumer(subscriptionId, 'slow').consumer;
     cursor(fast.id, c);
     cursor(slow.id, a);
 
@@ -154,7 +154,7 @@ describe('чистка с потребителями', () => {
     expect(remaining()).toEqual([b, c]);
   });
 
-  it('молодые записи не удаляются, даже если подтверждены', () => {
+  it('keeps young records even when acknowledged', () => {
     const young = add(10);
     const { consumer } = createConsumer(subscriptionId, 'parser');
     cursor(consumer.id, young);
@@ -164,32 +164,32 @@ describe('чистка с потребителями', () => {
     expect(remaining()).toEqual([young]);
   });
 
-  it('заброшенный потребитель чистку не держит', () => {
+  it('is not held back by an abandoned consumer', () => {
     const a = add(100, { read: true });
-    const { consumer } = createConsumer(subscriptionId, 'забытый');
+    const { consumer } = createConsumer(subscriptionId, 'forgotten');
     getDb()
       .prepare('UPDATE consumers SET last_seen_at = ? WHERE id = ?')
       .run(nowSec() - (ABANDONED_AFTER_DAYS + 1) * DAY, consumer.id);
 
     runRetention();
 
-    // Активных потребителей нет — действует обычное правило «прочитано».
+    // No active consumers, so the ordinary “read” rule applies.
     expect(remaining()).toEqual([]);
     expect(purged()).toBe(a);
   });
 
-  it('потребитель, ни разу не заходивший, но созданный недавно, держит чистку', () => {
+  it('is held back by a recently created consumer that never called', () => {
     const a = add(100, { read: true });
-    createConsumer(subscriptionId, 'новый');
+    createConsumer(subscriptionId, 'new');
 
     runRetention();
 
     expect(remaining()).toEqual([a]);
   });
 
-  it('потребитель, ни разу не заходивший и созданный давно, считается заброшенным', () => {
+  it('treats a consumer created long ago that never called as abandoned', () => {
     add(100, { read: true });
-    const { consumer } = createConsumer(subscriptionId, 'старый');
+    const { consumer } = createConsumer(subscriptionId, 'old');
     getDb()
       .prepare('UPDATE consumers SET created_at = ? WHERE id = ?')
       .run(nowSec() - (ABANDONED_AFTER_DAYS + 1) * DAY, consumer.id);
@@ -199,9 +199,9 @@ describe('чистка с потребителями', () => {
     expect(remaining()).toEqual([]);
   });
 
-  it('отозванный потребитель чистку не держит', () => {
+  it('is not held back by a revoked consumer', () => {
     add(100, { read: true });
-    const { consumer } = createConsumer(subscriptionId, 'отозванный');
+    const { consumer } = createConsumer(subscriptionId, 'revoked');
     getDb().prepare('UPDATE consumers SET revoked_at = ? WHERE id = ?').run(nowSec(), consumer.id);
 
     runRetention();
@@ -209,7 +209,7 @@ describe('чистка с потребителями', () => {
     expect(remaining()).toEqual([]);
   });
 
-  it('дубли уходят вместе с оригиналом', () => {
+  it('deletes duplicates together with their original', () => {
     const original = add(100);
     const dup = add(100, { dupOf: original });
     const { consumer } = createConsumer(subscriptionId, 'parser');
@@ -221,11 +221,11 @@ describe('чистка с потребителями', () => {
     expect(dup).toBeGreaterThan(original);
   });
 
-  it('несколько подписок чистятся независимо', () => {
+  it('cleans several subscriptions independently', () => {
     const other = Number(
       getDb()
         .prepare(
-          "INSERT INTO subscriptions (user_id, name, retention_days, created_at) VALUES (1, 'Другая', 90, 0)",
+          "INSERT INTO subscriptions (user_id, name, retention_days, created_at) VALUES (1, 'Other', 90, 0)",
         )
         .run().lastInsertRowid,
     );
@@ -235,7 +235,7 @@ describe('чистка с потребителями', () => {
     getDb()
       .prepare(
         `INSERT INTO matches (subscription_id, source_id, tg_message_id, text, text_hash, message_date, link, is_read, created_at)
-         VALUES (?, ?, ?, 'текст', 'x', 0, 'l', 1, ?)`,
+         VALUES (?, ?, ?, 'text', 'x', 0, 'l', 1, ?)`,
       )
       .run(other, sourceId, counter, nowSec() - 100 * DAY);
 

@@ -1,4 +1,4 @@
-/* Страница «Наборы источников»: пояснение, форма создания и два раздела со списками. */
+/* Source sets page: an explanation, a create form and two sections with lists. */
 .sets__hint {
   margin: 0;
   max-width: 62ch;
@@ -43,7 +43,7 @@
   font-weight: 700;
 }
 
-/* Скелет рассчитан на колонку списка с отступом 20px; здесь отступ листа уже есть. */
+/* The skeleton assumes a list column with 20px padding; the sheet already pads here. */
 .sets__skeleton .ui-skeleton__label,
 .sets__skeleton .ui-skeleton__row {
   padding-inline: var(--s-3);

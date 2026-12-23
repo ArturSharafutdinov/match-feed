@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { currentUser } from '../auth/plugin.js';
 import { ownedSubscription } from '../auth/access.js';
+import { ApiError } from '../i18n/api.js';
 import { getUser } from '../auth/users.js';
 import {
   addMember,
@@ -14,20 +15,15 @@ import {
 const addBody = z.object({ user_id: z.number().int().positive() });
 
 /**
- * Участники подписки. Список и состав меняет только владелец; сам участник
- * может лишь отключиться — подписка перестаёт быть у него в списке.
+ * Members of a subscription. Only the owner manages the list; a member can only
+ * leave, which removes the subscription from their own list.
  */
 export async function memberRoutes(app: FastifyInstance): Promise<void> {
-  /** Люди, которых можно позвать. Видны имена всех вошедших, но не их подписки. */
+  /** People who can be invited: the names of everyone who signed in, not their data. */
   app.get('/api/users', async (request) => listDirectory(currentUser(request).id));
 
-  app.get<{ Params: { id: string } }>('/api/subscriptions/:id/members', async (request, reply) => {
-    const subscription = ownedSubscription(
-      reply,
-      Number(request.params.id),
-      currentUser(request).id,
-    );
-    if (!subscription) return reply;
+  app.get<{ Params: { id: string } }>('/api/subscriptions/:id/members', async (request) => {
+    const subscription = ownedSubscription(Number(request.params.id), currentUser(request).id);
     return listMembers(subscription.id).map(({ user_id: userId, name, created_at: joinedAt }) => ({
       user_id: userId,
       name,
@@ -37,19 +33,18 @@ export async function memberRoutes(app: FastifyInstance): Promise<void> {
 
   app.post<{ Params: { id: string } }>('/api/subscriptions/:id/members', async (request, reply) => {
     const owner = currentUser(request);
-    const subscription = ownedSubscription(reply, Number(request.params.id), owner.id);
-    if (!subscription) return reply;
+    const subscription = ownedSubscription(Number(request.params.id), owner.id);
 
     const { user_id: userId } = addBody.parse(request.body);
     if (userId === owner.id) {
-      return reply.code(400).send({ error: 'Это ваша подписка, добавлять себя не нужно' });
+      throw new ApiError(400, (t) => t.ownSubscription);
     }
 
-    // Звать можно только того, кто уже вошёл через бота: иначе подписка достанется
-    // записи-заглушке, у которой нет ни чата, ни человека.
+    // Only someone who has signed in through the bot can be added: otherwise the
+    // membership would go to a placeholder record with no chat and no person.
     const user = getUser(userId);
     if (!user || user.telegram_user_id === null) {
-      return reply.code(404).send({ error: 'Пользователь не найден' });
+      throw new ApiError(404, (t) => t.userNotFound);
     }
 
     const { created } = addMember(subscription, userId);
@@ -60,18 +55,13 @@ export async function memberRoutes(app: FastifyInstance): Promise<void> {
   app.delete<{ Params: { id: string; userId: string } }>(
     '/api/subscriptions/:id/members/:userId',
     async (request, reply) => {
-      const subscription = ownedSubscription(
-        reply,
-        Number(request.params.id),
-        currentUser(request).id,
-      );
-      if (!subscription) return reply;
+      const subscription = ownedSubscription(Number(request.params.id), currentUser(request).id);
       removeMember(subscription.id, Number(request.params.userId));
       reply.code(204);
     },
   );
 
-  /** Участник отключается сам. Для постороннего — тихий успех: по ответу не видно, есть ли такая подписка. */
+  /** A member leaves. Anyone else gets a quiet success: nothing reveals what exists. */
   app.delete<{ Params: { id: string } }>(
     '/api/subscriptions/:id/membership',
     async (request, reply) => {

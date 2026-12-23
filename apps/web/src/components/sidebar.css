@@ -1,4 +1,4 @@
-/* Боковая колонка: заподлицо с левым краем, на --surface-2. На телефоне — выдвижной ящик. */
+/* Sidebar: flush with the left edge, on --surface-2. A slide-out drawer on phones. */
 .sidebar {
   display: flex;
   flex-direction: column;
@@ -66,7 +66,7 @@
   background: var(--hover);
 }
 
-/* aria-current ставит NavLink; выделение — плашка и вес, а не только цвет. */
+/* NavLink sets aria-current; the selection shows as a fill and weight, not color alone. */
 .sidebar__item[aria-current='page'] {
   background: var(--surface);
   font-weight: 600;
@@ -93,7 +93,7 @@
   color: var(--ink-2);
 }
 
-/* Чужая подписка: название и владелец двумя строками, высота остаётся в пределах --tap. */
+/* Shared subscription: name and owner on two lines, still within the --tap height. */
 .sidebar__text {
   flex: 1;
   min-width: 0;
@@ -170,7 +170,7 @@
     left: 0;
     width: min(86vw, 320px);
     transform: translateX(-100%);
-    /* Скрытый ящик не ловит фокус клавиатуры. */
+    /* A hidden drawer must not take keyboard focus. */
     visibility: hidden;
   }
 

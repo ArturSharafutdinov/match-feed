@@ -5,20 +5,20 @@ import { holdAfterFlood } from './backfillPace.js';
 import { UserError } from './errors.js';
 
 /**
- * Единственная точка вызовов MTProto.
+ * The only place MTProto calls go through.
  *
- * Все запросы к Telegram идут строго по одному, с паузой между ними. Параллелить
- * или ретраить в цикле нельзя: аккаунт быстро словит FLOOD_WAIT на десятки минут,
- * а в худшем случае — ограничение на сам аккаунт. При FLOOD_WAIT встаёт вся
- * очередь целиком, а не только упавший запрос.
+ * Requests to Telegram run strictly one at a time with a pause between them. Do
+ * not parallelise or retry in a loop: the account quickly gets a FLOOD_WAIT of
+ * tens of minutes, or at worst a restriction of the account itself. A FLOOD_WAIT
+ * stops the whole queue, not only the request that failed.
  */
 
 const MIN_DELAY_MS = 1500;
 const JITTER_MS = 1500;
 const FLOOD_WAIT_KEY = 'flood_wait_until';
 /**
- * Дольше этого ждать бессмысленно — задача возвращается в расписание. Стартовая
- * выгрузка этот потолок не использует: она выдерживает срок целиком (backfillPace.ts).
+ * Waiting longer than this is pointless: the task goes back to the schedule. The
+ * history backfill ignores this cap and waits out the full term (backfillPace.ts).
  */
 const MAX_FLOOD_WAIT_SEC = 3600;
 
@@ -50,7 +50,7 @@ export function floodWaitUntil(): number | null {
   return until;
 }
 
-/** Ставит задачу в очередь и ждёт её результата. */
+/** Queues a task and waits for its result. */
 export function enqueue<T>(task: Task<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     pending.push({
@@ -81,7 +81,7 @@ async function drain(): Promise<void> {
   }
 }
 
-/** Пауза между запросами плюс глобальная пауза после FLOOD_WAIT. */
+/** The pause between requests plus the global pause after FLOOD_WAIT. */
 async function respectPause(): Promise<void> {
   const until = floodWaitUntil();
   if (until !== null) {
@@ -100,10 +100,10 @@ async function callWithFloodGuard<T>(task: Task<T>): Promise<T> {
     const seconds = floodWaitSeconds(error);
     if (seconds === null) throw error;
 
-    // Ставим на паузу всю очередь: проблема не в конкретном запросе, а в аккаунте.
+    // Pause the whole queue: the problem is the account, not this request.
     setState(FLOOD_WAIT_KEY, String(nowSec() + Math.min(seconds, MAX_FLOOD_WAIT_SEC) + 5));
-    // Срыв общий для аккаунта, откуда бы он ни пришёл: выгрузка истории после него
-    // остывает дольше живого опроса.
+    // The failure belongs to the account wherever it came from: the history
+    // backfill cools down after it for longer than live polling.
     holdAfterFlood(seconds);
     throw new FloodWaitPause(seconds);
   } finally {

@@ -92,7 +92,7 @@ describe('limits on the endpoints without a session', () => {
 
     const refused = await newCode(target);
     expect(refused.statusCode).toBe(429);
-    expect(refused.json().error).toContain('Слишком много запросов');
+    expect(refused.json().error).toContain('Too many requests');
     expect((await newCode(target, '198.51.100.4')).statusCode).toBe(200);
   });
 
@@ -184,7 +184,7 @@ describe('internal errors', () => {
     const response = await target.inject({ method: 'GET', url: '/boom' });
 
     expect(response.statusCode).toBe(500);
-    expect(response.json()).toEqual({ error: 'Внутренняя ошибка сервера' });
+    expect(response.json()).toEqual({ error: 'Internal server error' });
     expect(String(log.mock.calls[0]?.at(-1))).toContain('secret_table');
   });
 });

@@ -4,40 +4,38 @@ import { nowSec } from './types.js';
 import type { SourceRow } from './types.js';
 
 /**
- * Наборы источников: именованный список каналов, который подключается к
- * подписке живой связью.
+ * Source sets: a named list of channels attached to subscriptions by a live link.
  *
- * Живая — значит источник, добавленный в набор позже, сам появляется во всех
- * подписках, где набор используется. Ради этого наборы и существуют: иначе
- * новую барахолку пришлось бы вручную добавлять в каждую подписку.
+ * Live means that a source added to a set later appears by itself in every
+ * subscription using the set. That is the point of sets: otherwise a new channel
+ * would have to be added to each subscription by hand.
  */
 
 export interface SourceSetRow {
   id: number;
   user_id: number;
   name: string;
-  /** Опубликован: виден всем участникам и доступен им для подключения. */
+  /** Published: every user can see it and attach it. */
   is_shared: number;
   created_at: number;
 }
 
 export interface SourceSetView extends SourceSetRow {
   source_count: number;
-  /** Сколько подписок **этого** пользователя используют набор. */
+  /** How many subscriptions of **this** user use the set. */
   subscription_count: number;
   is_own: number;
   owner_name: string | null;
-  /** Для своего опубликованного набора — сколько чужих подписок его подключили. */
+  /** For one’s own published set: how many of other people’s subscriptions use it. */
   used_by_others: number;
 }
 
 /**
- * Свои наборы и опубликованные чужие. Свои идут первыми.
+ * The user’s own sets and other people’s published ones, own first.
  *
- * `subscription_count` намеренно считает только подписки самого пользователя:
- * это число, на которое он может повлиять. Чужое использование видно отдельно,
- * в `used_by_others`, и только автору — оно нужно для предупреждения при снятии
- * публикации.
+ * `subscription_count` deliberately counts only the user’s own subscriptions:
+ * that is the number they can change. Use by others is reported separately, in
+ * `used_by_others`, to the author only, for the warning shown when unpublishing.
  */
 export function listSourceSets(userId: number): SourceSetView[] {
   return getDb()
@@ -69,7 +67,7 @@ export function getOwnedSourceSet(id: number, userId: number): SourceSetRow | un
     .get(id, userId) as SourceSetRow | undefined;
 }
 
-/** Набор, который пользователь вправе читать и подключать: свой либо общий. */
+/** A set the user may read and attach: their own or a shared one. */
 export function getUsableSourceSet(id: number, userId: number): SourceSetRow | undefined {
   return getDb()
     .prepare('SELECT * FROM source_sets WHERE id = ? AND (user_id = ? OR is_shared = 1)')
@@ -77,10 +75,10 @@ export function getUsableSourceSet(id: number, userId: number): SourceSetRow | u
 }
 
 /**
- * Набор, состав которого пользователь вправе видеть: свой, общий, а также любой,
- * подключённый к подписке, где он участник. Последнее нужно, чтобы участник
- * видел, откуда взялись источники чужой подписки, даже если сам набор не
- * опубликован. Подключать такой набор к своим подпискам это не позволяет.
+ * A set whose sources the user may see: their own, a shared one, or one attached
+ * to a subscription they are a member of. The last lets a member see where the
+ * sources of someone else’s subscription came from even if the set is not
+ * published. It does not allow attaching the set to their own subscriptions.
  */
 export function getReadableSourceSet(id: number, userId: number): SourceSetRow | undefined {
   return getDb()
@@ -98,12 +96,12 @@ export function getReadableSourceSet(id: number, userId: number): SourceSetRow |
 }
 
 /**
- * Публикация и снятие публикации.
+ * Publishing and unpublishing.
  *
- * Снятие не отнимает у других уже подключённые источники: связь с набором
- * разрывается, а источники остаются в их подписках как добавленные вручную —
- * ровно так же, как при удалении набора. Молча прекращать чужое слежение
- * нельзя, а живые обновления после снятия публикации приходить не должны.
+ * Unpublishing takes no sources away from others: the link to the set is cut and
+ * the sources stay in their subscriptions as if added by hand, just as when a
+ * set is deleted. What someone follows must not stop silently, and live updates
+ * must not keep arriving after the set is unpublished.
  */
 export function setSourceSetShared(id: number, shared: boolean): void {
   const db = getDb();
@@ -149,8 +147,8 @@ export function renameSourceSet(id: number, name: string): void {
 }
 
 export function deleteSourceSet(id: number): void {
-  // Связи с подписками уходят каскадом; сами источники остаются на месте,
-  // включая те, что попали в подписки из этого набора.
+  // Links to subscriptions go by cascade; the sources themselves stay, including
+  // those that reached subscriptions through this set.
   getDb().prepare('DELETE FROM source_sets WHERE id = ?').run(id);
 }
 
@@ -212,17 +210,17 @@ export function detachSet(subscriptionId: number, sourceSetId: number): void {
 }
 
 /**
- * Приводит связи подписки в соответствие с подключёнными наборами.
+ * Brings a subscription’s sources in line with the sets attached to it.
  *
- * Добавляет недостающие источники и убирает те, что пришли из набора и больше
- * в нём не состоят. Источники, добавленные в подписку вручную, не трогаются:
- * у них `from_source_set_id` пуст.
+ * Adds the missing ones and removes those that came from a set and are no longer
+ * in it. Sources added by hand are not touched: their `from_source_set_id` is
+ * empty.
  */
 function syncSubscription(subscriptionId: number): void {
   const db = getDb();
 
   const run = db.transaction(() => {
-    // Что должно быть: объединение источников всех подключённых наборов.
+    // What should be there: the union of the sources of all attached sets.
     const expected = db
       .prepare(
         `SELECT DISTINCT i.source_id AS source_id, MIN(i.source_set_id) AS set_id
@@ -236,10 +234,10 @@ function syncSubscription(subscriptionId: number): void {
     const expectedIds = new Set(expected.map((row) => row.source_id));
 
     for (const row of expected) {
-      // DO NOTHING, а не DO UPDATE: пометку «пришёл из набора» получает только
-      // связь, которую мы сейчас создали. Присваивать набору уже существующую
-      // связь нельзя — она могла быть добавлена вручную, и тогда отключение
-      // набора унесло бы её вместе с совпадениями и словами.
+      // DO NOTHING, not DO UPDATE: only a link created right now is marked as
+      // coming from a set. An existing link must not be handed to the set: it may
+      // have been added by hand, and detaching the set would then take it away
+      // together with its matches and keywords.
       db.prepare(
         `INSERT INTO subscription_sources (subscription_id, source_id, from_source_set_id,
                                     backfill_pending, backfill_state, created_at)
@@ -251,8 +249,8 @@ function syncSubscription(subscriptionId: number): void {
       ).run(subscriptionId, row.source_id, row.set_id, subscriptionId, subscriptionId, nowSec());
     }
 
-    // Пришедшие из набора и выбывшие из него — убираем вместе с их
-    // совпадениями и локальными словами, как при обычной отвязке.
+    // Sources that came from a set and dropped out of it are removed with their
+    // matches and local keywords, as in an ordinary removal.
     const orphans = db
       .prepare(
         `SELECT source_id FROM subscription_sources
@@ -279,7 +277,7 @@ function syncSubscription(subscriptionId: number): void {
   run();
 }
 
-/** Пересобирает все подписки, где используется этот набор. */
+/** Rebuilds every subscription that uses this set. */
 function syncSet(sourceSetId: number): void {
   const subscriptions = getDb()
     .prepare('SELECT subscription_id AS id FROM subscription_source_sets WHERE source_set_id = ?')

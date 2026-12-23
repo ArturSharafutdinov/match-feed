@@ -10,11 +10,11 @@ export interface PeerInfo {
 }
 
 /**
- * Собирает InputPeer из сохранённых peer_id и access_hash.
+ * Builds an InputPeer from the stored peer_id and access_hash.
  *
- * Это принципиальный момент: `contacts.resolveUsername` лимитирован жёстко, поэтому
- * имя резолвится ровно один раз при добавлении источника, а поллер работает уже
- * только по сохранённой паре id + access_hash.
+ * This matters: `contacts.resolveUsername` is strictly rate-limited, so a name is
+ * resolved exactly once, when the source is added, and the poller works only with
+ * the stored id and access_hash.
  */
 export function inputPeer(source: SourceRow): Api.InputPeerChannel {
   if (!source.tg_peer_id || !source.access_hash) {

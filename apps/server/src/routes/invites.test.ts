@@ -28,10 +28,10 @@ beforeEach(() => {
   cookie = createSession(1);
 });
 
-describe('приглашения', () => {
-  it('ссылка приходит и при создании, и в списке', async () => {
-    // Регрессия: раньше link добавлял только POST, а страница сразу
-    // перезапрашивала список — ссылка не показывалась никогда.
+describe('invites', () => {
+  it('returns the link both on creation and in the list', async () => {
+    // The page reloads the list right after creating, so the link must be there
+    // too, not only in the response to the POST.
     const created = (await as({ method: 'POST', url: '/api/invites' })).json();
     const listed = (await as({ method: 'GET', url: '/api/invites' })).json().invites;
 
@@ -41,7 +41,7 @@ describe('приглашения', () => {
     expect(listed[0].link).toBe(created.link);
   });
 
-  it('ссылка собирается из имени бота, когда оно задано', async () => {
+  it('builds the link from the bot name when one is set', async () => {
     const bot = getConfig().TG_BOT_USERNAME;
     const { code, link } = (await as({ method: 'POST', url: '/api/invites' })).json();
 

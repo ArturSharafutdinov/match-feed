@@ -4,24 +4,24 @@ import './switch.css';
 export interface SwitchProps {
   checked: boolean;
   onChange: (next: boolean) => void;
-  /** Текст рядом с переключателем. Состояние читается и по нему: «Подписка активна» / «Подписка на паузе». */
+  /** Text next to the switch. It conveys the state too: “Subscription active” / “Subscription paused”. */
   label: string;
-  /** Скрывает подпись визуально; имя для скринридера остаётся. */
+  /** Hides the label visually; the accessible name remains. */
   hideLabel?: boolean;
   /**
-   * Полное имя для скринридера, когда видимая подпись одинакова у многих переключателей
-   * («включён» в каждом ряду списка). Должно содержать видимую подпись.
+   * Full accessible name for when many switches share a visible label (“on” in every
+   * row of a list). Must contain the visible label.
    */
   accessibleName?: string;
   disabled?: boolean;
-  /** Изменение отправлено и ждёт ответа. */
+  /** The change is sent and awaiting a response. */
   busy?: boolean;
   className?: string;
 }
 
 /**
- * Переключатель, который применяется сразу, без кнопки «Сохранить»
- * (в отличие от флажка, который меняет значение формы).
+ * A switch applies immediately, without a “Save” button
+ * (unlike a checkbox, which changes a form value).
  */
 export function Switch({
   checked,

@@ -2,8 +2,9 @@ import type { KeywordKind } from '../api';
 import { MAX_TERM_LENGTH } from './selection';
 
 /**
- * Вид слова в том виде, как его сравнивает сервер (`matching/normalize.ts`): регистр, «ё» и знаки
- * препинания не важны. По нему находим дубли заранее, до отправки: «Vue.js» и «vue js» — одно слово.
+ * A term the way the server compares it (`matching/normalize.ts`): case, punctuation and the two
+ * Russian spellings of “yo” don’t matter. Used to spot duplicates before sending: “Vue.js” and
+ * “vue js” are one word. Keep it in step with the server.
  */
 function normalizeTerm(term: string): string {
   return term
@@ -14,7 +15,7 @@ function normalizeTerm(term: string): string {
     .trim();
 }
 
-/** Слова из вставленного текста: разделяют перенос строки, запятая и «;». Пустое отбрасывается. */
+/** Splits pasted text into terms on newlines, commas and semicolons; empty pieces are dropped. */
 export function splitTerms(text: string): string[] {
   return text
     .split(/[\n\r,;]+/)
@@ -22,21 +23,21 @@ export function splitTerms(text: string): string[] {
     .filter(Boolean);
 }
 
-/** За один раз сервер принимает не больше стольких слов (`routes/keywords.ts`). */
+/** The most words the server accepts at once (`routes/keywords.ts`). */
 export const BULK_LIMIT = 300;
 
 export type InvalidReason = 'too_long' | 'only_punctuation';
 
 export interface TermReport {
-  /** Что добавится. */
+  /** Will be added. */
   fresh: string[];
-  /** Уже есть среди слов подписки или повторяется в списке. */
+  /** Already among the subscription’s keywords or repeated in the list. */
   duplicates: string[];
-  /** Не подойдёт: слишком длинное или состоит из одних знаков. */
+  /** Rejected: too long or punctuation only. */
   invalid: Array<{ term: string; reason: InvalidReason }>;
 }
 
-/** Раскладывает слова одного вида так же, как это сделает сервер. `existing` — слова этого вида, уже заведённые. */
+/** Sorts terms of one kind the way the server will. `existing` holds the saved terms of that kind. */
 export function reportTerms(terms: string[], existing: string[]): TermReport {
   const seen = new Set(existing.map(normalizeTerm));
   const report: TermReport = { fresh: [], duplicates: [], invalid: [] };
@@ -55,8 +56,8 @@ export function reportTerms(terms: string[], existing: string[]): TermReport {
 }
 
 /**
- * Слова, которые после добавления окажутся и в стоп-словах, и в «любом из» или обязательных:
- * такое сообщение не пройдёт никогда. Смотрим только на те пары, где участвует новое слово.
+ * Terms that would end up both among the stop words and among “any of” or required ones, so such a
+ * message could never pass. Only pairs that involve a new term are reported.
  */
 export function findConflicts(
   fresh: Record<KeywordKind, string[]>,

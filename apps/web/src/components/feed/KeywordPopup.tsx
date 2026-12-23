@@ -2,15 +2,56 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 're
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, type KeywordKind } from '../../api';
 import { useTextSelection, type TextSelection } from '../../hooks/useTextSelection';
+import { useText } from '../../i18n/locale';
 import { cx } from '../../lib/cx';
 import { MAX_TERM_LENGTH } from '../../lib/selection';
 import { KEYWORD_CHIP, KEYWORD_SECTIONS } from '../keywords/KeywordSection';
 import './keyword-popup.css';
 
+const en = {
+  added: (kind: KeywordKind, term: string) => {
+    if (kind === 'require') return `Added “${term}” to required words`;
+    if (kind === 'include') return `Added “${term}” to “any of”`;
+    return `Added “${term}” to stop words`;
+  },
+  addedAnnouncement: (title: string) => `${title}. Applies to new messages.`,
+  addFailed: (term: string, reason: string) => `Couldn’t add “${term}”: ${reason}`,
+  removed: (term: string) => `Removed “${term}”`,
+  removeFailed: (term: string, reason: string) => `Couldn’t remove “${term}”: ${reason}`,
+  result: 'Result',
+  addToKeywords: (term: string) => `Add “${term}” to keywords`,
+  notAdded: (term: string) => `Not added: “${term}”`,
+  appliesTo: (subscription: string) => `Subscription “${subscription}”: new messages only`,
+  undo: 'Undo',
+  close: 'Close',
+  tooLong: (length: number, max: number) => `Too long: ${length} of ${max} characters`,
+  quoted: (term: string) => `“${term}”`,
+};
+const ru: typeof en = {
+  added: (kind, term) => {
+    if (kind === 'require') return `Обязательное слово «${term}» добавлено`;
+    if (kind === 'include') return `Слово «${term}» добавлено в «любое из»`;
+    return `Стоп-слово «${term}» добавлено`;
+  },
+  addedAnnouncement: (title) => `${title}. Действует на новые сообщения.`,
+  addFailed: (term, reason) => `Не получилось добавить «${term}»: ${reason}`,
+  removed: (term) => `Слово «${term}» убрано`,
+  removeFailed: (term, reason) => `Не получилось убрать «${term}»: ${reason}`,
+  result: 'Результат',
+  addToKeywords: (term) => `Добавить «${term}» в ключевые слова`,
+  notAdded: (term) => `Не добавлено: «${term}»`,
+  appliesTo: (subscription) => `Подписка «${subscription}»: только новые сообщения`,
+  undo: 'Отменить',
+  close: 'Закрыть',
+  tooLong: (length, max) => `Слишком длинно: ${length} из ${max} знаков`,
+  quoted: (term) => `«${term}»`,
+};
+const popupText = { en, ru };
+
 export interface KeywordPopupProps {
-  /** Текст сообщения: выделение работает только внутри него. */
+  /** The message text: only selections inside it count. */
   scope: RefObject<HTMLElement>;
-  /** Подписка, в которую попадёт слово: общее для всех её источников. */
+  /** The subscription that receives the keyword; it applies to all of its sources. */
   subscriptionId: number;
   subscriptionName: string;
 }
@@ -20,19 +61,13 @@ type Outcome =
   | { status: 'failed'; term: string; message: string; range: Range };
 
 const SCREEN_MARGIN = 8;
-/** Высота «хвостика» и зазор до выделения. */
+/** Height of the tail plus the gap to the selection. */
 const GAP = 10;
-/** На телефоне под выделением остаются ручки и системное меню: плашку опускаем ниже. */
+/** Phones put selection handles and a system menu under the selection, so the popup goes lower. */
 const TOUCH_GAP = 30;
 const OUTCOME_MS = 8000;
 
-function addedTitle(kind: KeywordKind, term: string): string {
-  if (kind === 'require') return `Обязательное слово «${term}» добавлено`;
-  if (kind === 'include') return `Слово «${term}» добавлено в «любое из»`;
-  return `Стоп-слово «${term}» добавлено`;
-}
-
-/** Ближайший предок с прокруткой: когда выделение уезжает за его край, плашку прячем. */
+/** The nearest scrolling ancestor: the popup hides when the selection leaves its bounds. */
 function scrollParent(node: HTMLElement | null): HTMLElement | null {
   for (let parent = node?.parentElement ?? null; parent; parent = parent.parentElement) {
     const overflow = getComputedStyle(parent).overflowY;
@@ -42,8 +77,9 @@ function scrollParent(node: HTMLElement | null): HTMLElement | null {
 }
 
 /**
- * Ставит плашку у диапазона: над первой строкой выделения, на сенсорных экранах — под последней.
- * Координаты уходят в CSS-переменные, а не в `style`, чтобы вёрстка оставалась в CSS.
+ * Positions the popup at the range: above the first line of the selection, or below the last
+ * one on touch screens. Coordinates go into CSS variables rather than `style`, so that layout
+ * stays in CSS.
  */
 function place(popup: HTMLElement, range: Range, bounds: HTMLElement | null): void {
   const rects = range.getClientRects();
@@ -54,7 +90,7 @@ function place(popup: HTMLElement, range: Range, bounds: HTMLElement | null): vo
 
   const edge = bounds?.getBoundingClientRect();
 
-  // Над выделением не должна закрываться шапка листа: верхний край — край прокручиваемой области.
+  // The popup must not cover the sheet header, so the ceiling is the top of the scrolling area.
   const ceiling = Math.max(SCREEN_MARGIN, edge?.top ?? 0);
   const above = first.top - height - GAP;
   const below = last.bottom + (coarse ? TOUCH_GAP : GAP);
@@ -80,9 +116,9 @@ function place(popup: HTMLElement, range: Range, bounds: HTMLElement | null): vo
 }
 
 /**
- * Плашка над выделенным в сообщении словом: добавляет его в обязательные, «любое из» или стоп-слова
- * подписки. Слово общее для всех источников. Уже найденные сообщения не пересматриваются:
- * ключевые слова работают на новые.
+ * A popup over a word selected in a message that adds it to the subscription's required,
+ * “any of” or stop words, for all of its sources. Existing matches are not re-evaluated:
+ * keywords apply to new messages only.
  */
 export function KeywordPopup({
   scope,
@@ -92,9 +128,10 @@ export function KeywordPopup({
   const queryClient = useQueryClient();
   const popupRef = useRef<HTMLDivElement>(null);
   const selection = useTextSelection(scope, popupRef);
+  const t = useText(popupText);
 
   const [outcome, setOutcome] = useState<Outcome | null>(null);
-  // Выделение, из которого слово уже добавлено или плашку закрыли: к нему не возвращаемся.
+  // A selection already used to add a word, or closed by the user: never offer it again.
   const [dismissed, setDismissed] = useState<TextSelection | null>(null);
   const [announcement, setAnnouncement] = useState('');
 
@@ -102,7 +139,7 @@ export function KeywordPopup({
   const anchor = outcome?.range ?? fresh?.range ?? null;
   const view = outcome ? 'outcome' : fresh ? 'choose' : null;
 
-  // Новое выделение заменяет прошлый итог.
+  // A new selection replaces the previous outcome.
   useEffect(() => {
     if (fresh) setOutcome(null);
   }, [fresh]);
@@ -116,7 +153,7 @@ export function KeywordPopup({
       void refresh();
       setDismissed(chosen);
       setOutcome({ status: 'added', kind, term: chosen.term, id: keyword.id, range: chosen.range });
-      setAnnouncement(`${addedTitle(kind, chosen.term)}. Действует на новые сообщения.`);
+      setAnnouncement(t.addedAnnouncement(t.added(kind, chosen.term)));
       window.getSelection()?.removeAllRanges();
     },
     onError: (cause: Error, { selection: chosen }) => {
@@ -127,7 +164,7 @@ export function KeywordPopup({
         message: cause.message,
         range: chosen.range,
       });
-      setAnnouncement(`Не получилось добавить «${chosen.term}»: ${cause.message}`);
+      setAnnouncement(t.addFailed(chosen.term, cause.message));
     },
   });
 
@@ -136,7 +173,7 @@ export function KeywordPopup({
     onSuccess: (_, added) => {
       void refresh();
       setOutcome(null);
-      setAnnouncement(`Слово «${added.term}» убрано`);
+      setAnnouncement(t.removed(added.term));
     },
     onError: (cause: Error, added) => {
       setOutcome({
@@ -145,7 +182,7 @@ export function KeywordPopup({
         message: cause.message,
         range: added.range,
       });
-      setAnnouncement(`Не получилось убрать «${added.term}»: ${cause.message}`);
+      setAnnouncement(t.removeFailed(added.term, cause.message));
     },
   });
 
@@ -157,7 +194,7 @@ export function KeywordPopup({
   const dismissRef = useRef(dismiss);
   dismissRef.current = dismiss;
 
-  // Положение плашки. Размер меняется вместе с содержимым, поэтому пересчёт и по виду, и по итогу.
+  // Positioning. The size changes with the content, so recompute on both view and outcome changes.
   useLayoutEffect(() => {
     const popup = popupRef.current;
     if (!popup || !anchor) return;
@@ -180,8 +217,8 @@ export function KeywordPopup({
     };
   }, [anchor, view, outcome?.status, scope]);
 
-  // Escape закрывает плашку и не доходит до горячих клавиш страницы (на телефоне он закрывает лист чтения).
-  // Нажатие мимо плашки убирает итог.
+  // Escape closes the popup and must not reach the page hotkeys (on a phone it would close the
+  // reading sheet). A press outside the popup dismisses the outcome.
   useEffect(() => {
     if (!view) return;
 
@@ -204,7 +241,7 @@ export function KeywordPopup({
     };
   }, [view]);
 
-  // Итог гаснет сам, если на него не смотрят: наведённый или сфокусированный остаётся.
+  // The outcome fades on its own, but stays while hovered or focused.
   useEffect(() => {
     if (!outcome) return;
 
@@ -233,8 +270,8 @@ export function KeywordPopup({
           ref={popupRef}
           className={cx('keyword-popup', outcome && 'keyword-popup--outcome')}
           role="group"
-          aria-label={outcome ? 'Результат' : `Добавить «${fresh?.term ?? ''}» в ключевые слова`}
-          // Нажатие на плашку не должно снимать выделение, из которого берётся слово.
+          aria-label={outcome ? t.result : t.addToKeywords(fresh?.term ?? '')}
+          // Pressing the popup must not clear the selection the word is taken from.
           onMouseDown={(event) => event.preventDefault()}
         >
           {outcome ? (
@@ -242,13 +279,11 @@ export function KeywordPopup({
               <p className="keyword-popup__message" aria-hidden="true">
                 <b>
                   {outcome.status === 'added'
-                    ? addedTitle(outcome.kind, outcome.term)
-                    : `Не добавлено: «${outcome.term}»`}
+                    ? t.added(outcome.kind, outcome.term)
+                    : t.notAdded(outcome.term)}
                 </b>
                 <span>
-                  {outcome.status === 'added'
-                    ? `Подписка «${subscriptionName}»: только новые сообщения`
-                    : outcome.message}
+                  {outcome.status === 'added' ? t.appliesTo(subscriptionName) : outcome.message}
                 </span>
               </p>
               <button
@@ -257,16 +292,14 @@ export function KeywordPopup({
                 disabled={undo.isPending}
                 onClick={() => (outcome.status === 'added' ? undo.mutate(outcome) : dismiss())}
               >
-                {outcome.status === 'added' ? 'Отменить' : 'Закрыть'}
+                {outcome.status === 'added' ? t.undo : t.close}
               </button>
             </>
           ) : (
             fresh && (
               <>
                 <span className="keyword-popup__term" title={fresh.term}>
-                  {tooLong
-                    ? `Слишком длинно: ${fresh.term.length} из ${MAX_TERM_LENGTH} знаков`
-                    : `«${fresh.term}»`}
+                  {tooLong ? t.tooLong(fresh.term.length, MAX_TERM_LENGTH) : t.quoted(fresh.term)}
                 </span>
                 <div className="keyword-popup__actions">
                   {KEYWORD_SECTIONS.map((section) => (

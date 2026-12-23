@@ -4,12 +4,12 @@ import { compileRuleset, type CompiledRuleset } from './matcher.js';
 import { normalize } from './normalize.js';
 
 /**
- * Набор правил для источника.
+ * The set of rules for a source.
  *
- * `include` берётся из общих слов группы поиска плюс собственных слов источника,
- * либо только из собственных, если включено `use_own_keywords_only`.
- * `require` и `exclude` всегда объединяются: это ограничители, и переопределение
- * их на уровне источника давало бы неочевидное поведение.
+ * `include` comes from the subscription’s shared keywords plus the source’s own,
+ * or only its own when `use_own_keywords_only` is on. `require` and `exclude` are
+ * always combined: they are restrictions, and overriding them per source would
+ * behave in surprising ways.
  */
 export function buildRuleset(source: BoundSource, keywords: KeywordRow[]): CompiledRuleset {
   const shared = keywords.filter((k) => k.source_id === null);
@@ -27,10 +27,10 @@ export function buildRuleset(source: BoundSource, keywords: KeywordRow[]): Compi
 }
 
 /**
- * Отпечаток текста для схлопывания кросс-постинга.
+ * A fingerprint of a text, used to merge cross-posts.
  *
- * Берём только начало сообщения: хвост новостных постов и объявлений различается
- * подписями, ссылками и рекламой, хотя сам пост тот же самый.
+ * Only the beginning of the message is used: news and classified posts differ in
+ * their tails (signatures, links, ads) while being the same post.
  */
 const HASH_PREFIX_CHARS = 400;
 

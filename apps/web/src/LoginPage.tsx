@@ -9,12 +9,47 @@ import {
 } from './components/login/LoginChat';
 import './login/login-page.css';
 import { LanguageSwitcher } from './i18n/LanguageSwitcher';
+import { getLocale, useText } from './i18n/locale';
 
 const COPIED_FOR_MS = 2000;
 
+const en = {
+  codeReady: 'New code ready',
+  validFor: (minutes: number) => `The code is valid for ${minutes} more min`,
+  copied: 'Command copied',
+  skip: 'Skip to sign-in',
+  lede: 'Watches public Telegram channels for your keywords. Matches arrive in the feed and in the bot.',
+  howTitle: 'How to sign in',
+  sendTitle: 'Send the bot the command with the code',
+  sendText: 'From any device where you have Telegram.',
+  confirmTitle: 'Confirm sign-in in the bot',
+  confirmText: 'Press the button under its reply. Never confirm a code someone sent you.',
+  openTitle: 'This page opens by itself',
+  openText: 'No need to refresh it.',
+  noAccess: 'No access?',
+  invite: 'You need an invite link from an administrator.',
+};
+const ru: typeof en = {
+  codeReady: 'Новый код готов',
+  validFor: (minutes) => `Код действует ещё ${minutes} мин`,
+  copied: 'Команда скопирована',
+  skip: 'К входу',
+  lede: 'Следит за публичными телеграм-каналами по ключевым словам. Совпадения приходят в ленту и в бота.',
+  howTitle: 'Как войти',
+  sendTitle: 'Отправьте боту команду с кодом',
+  sendText: 'С любого устройства, где у вас есть Telegram.',
+  confirmTitle: 'Подтвердите вход в боте',
+  confirmText: 'Нажмите кнопку под его ответом. Не подтверждайте код, который вам прислали.',
+  openTitle: 'Эта страница откроется сама',
+  openText: 'Обновлять её не нужно.',
+  noAccess: 'Нет доступа?',
+  invite: 'Нужна ссылка-приглашение от администратора.',
+};
+const loginText = { en, ru };
+
 /**
- * Вход без паролей: браузер показывает код, пользователь отправляет его боту и
- * подтверждает вход кнопкой, страница дожидается этого и получает сессию.
+ * Passwordless sign-in: the browser shows a code, the user sends it to the bot and
+ * confirms with a button there, and the page waits for that and gets a session.
  */
 export function LoginPage({ onLoggedIn }: { onLoggedIn: () => void }): JSX.Element {
   const [login, setLogin] = useState<LoginCode | null>(null);
@@ -24,6 +59,7 @@ export function LoginPage({ onLoggedIn }: { onLoggedIn: () => void }): JSX.Eleme
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
   const [copy, setCopy] = useState<CopyState>('idle');
   const [announcement, setAnnouncement] = useState('');
+  const t = useText(loginText);
 
   const requestCode = () => {
     setError(null);
@@ -33,15 +69,15 @@ export function LoginPage({ onLoggedIn }: { onLoggedIn: () => void }): JSX.Eleme
       .then((result) => {
         setLogin(result);
         setNow(Math.floor(Date.now() / 1000));
-        setAnnouncement('Новый код готов');
+        setAnnouncement(loginText[getLocale()].codeReady);
       })
       .catch((cause: Error) => setError(cause.message));
   };
 
   useEffect(requestCode, []);
 
-  // Ждём, пока код подтвердят в телеграме. Опрос раз в две секунды — вход
-  // происходит редко, держать ради него отдельное соединение незачем.
+  // Wait for the confirmation in Telegram. Sign-in is rare, so polling every two
+  // seconds beats holding a connection open for it.
   useEffect(() => {
     if (!login) return;
 
@@ -57,7 +93,7 @@ export function LoginPage({ onLoggedIn }: { onLoggedIn: () => void }): JSX.Eleme
     return () => clearInterval(timer);
   }, [login, onLoggedIn]);
 
-  // Секундный тик нужен для обратного отсчёта; по нулю код считается устаревшим.
+  // One-second tick for the countdown; at zero the code is treated as expired.
   useEffect(() => {
     if (!login) return;
 
@@ -71,15 +107,15 @@ export function LoginPage({ onLoggedIn }: { onLoggedIn: () => void }): JSX.Eleme
         setExpired(true);
         setLogin(null);
       } else if (left % 60 === 0) {
-        // Озвучиваем раз в минуту, а не каждую секунду.
-        setAnnouncement(`Код действует ещё ${left / 60} мин`);
+        // Announced once a minute, not every second.
+        setAnnouncement(loginText[getLocale()].validFor(left / 60));
       }
     }, 1000);
 
     return () => clearInterval(timer);
   }, [login]);
 
-  // «Скопировано» гаснет само.
+  // The “copied” state clears itself.
   useEffect(() => {
     if (copy === 'idle') return;
     const timer = window.setTimeout(() => setCopy('idle'), COPIED_FOR_MS);
@@ -104,7 +140,7 @@ export function LoginPage({ onLoggedIn }: { onLoggedIn: () => void }): JSX.Eleme
     navigator.clipboard.writeText(`/login ${login.code}`).then(
       () => {
         setCopy('copied');
-        setAnnouncement('Команда скопирована');
+        setAnnouncement(loginText[getLocale()].copied);
       },
       () => setCopy('failed'),
     );
@@ -119,16 +155,13 @@ export function LoginPage({ onLoggedIn }: { onLoggedIn: () => void }): JSX.Eleme
   return (
     <>
       <a className="skip-link" href="#main">
-        К входу
+        {t.skip}
       </a>
       <main className="login" id="main" tabIndex={-1}>
         <div className="login__split">
           <div className="login__intro">
             <h1 className="login__logo">Match Feed</h1>
-            <p className="login__lede">
-              Следит за публичными телеграм-каналами по ключевым словам. Совпадения приходят в ленту
-              и в бота.
-            </p>
+            <p className="login__lede">{t.lede}</p>
           </div>
 
           <LoginChat
@@ -144,29 +177,29 @@ export function LoginPage({ onLoggedIn }: { onLoggedIn: () => void }): JSX.Eleme
           />
 
           <div className="login__how">
-            <h2 className="sr-only">Как войти</h2>
+            <h2 className="sr-only">{t.howTitle}</h2>
             <ol className="login__steps">
               <li>
                 <div>
-                  <strong>Отправьте боту команду с кодом</strong>
-                  <p>С любого устройства, где у вас есть Telegram.</p>
+                  <strong>{t.sendTitle}</strong>
+                  <p>{t.sendText}</p>
                 </div>
               </li>
               <li>
                 <div>
-                  <strong>Подтвердите вход в боте</strong>
-                  <p>Нажмите кнопку под его ответом. Не подтверждайте код, который вам прислали.</p>
+                  <strong>{t.confirmTitle}</strong>
+                  <p>{t.confirmText}</p>
                 </div>
               </li>
               <li>
                 <div>
-                  <strong>Эта страница откроется сама</strong>
-                  <p>Обновлять её не нужно.</p>
+                  <strong>{t.openTitle}</strong>
+                  <p>{t.openText}</p>
                 </div>
               </li>
             </ol>
             <p className="login__invite">
-              <strong>Нет доступа?</strong> Нужна ссылка-приглашение от администратора.
+              <strong>{t.noAccess}</strong> {t.invite}
             </p>
             <LanguageSwitcher className="login__language" />
           </div>

@@ -1,9 +1,9 @@
-/* Добавление источника из другой подписки: мятная текстовая кнопка и плоский список под ней. */
+/* Adding a source from another subscription: a mint text button and a flat list under it. */
 .reuse-picker {
   margin-top: var(--s-3);
 }
 
-/* Текстовая кнопка тянется к левому краю колонки, чтобы выровняться с подсказкой над ней. */
+/* The text button sticks to the left edge of the column to line up with the hint above it. */
 .reuse-picker__toggle.ui-button--text {
   margin-left: calc(var(--s-3) * -1);
   color: var(--accent-text);

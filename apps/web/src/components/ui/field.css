@@ -1,4 +1,4 @@
-/* Общие стили поля ввода: TextField, TextArea, SearchField и Select. */
+/* Shared styles of inputs: TextField, TextArea, SearchField and Select. */
 .ui-field {
   display: grid;
   gap: var(--s-1);
@@ -27,7 +27,7 @@
   min-height: 48px;
 }
 
-/* Многострочное поле: высоту задаёт `rows`, тянуть можно только вниз, чтобы не ломать ширину окна. */
+/* Multiline field: `rows` sets the height; vertical resize only, to keep the dialog width. */
 .ui-field__control--area {
   padding: var(--s-3) var(--s-4);
   line-height: 1.45;
@@ -39,7 +39,7 @@
   opacity: 1;
 }
 
-/* Явно: прежнее правило `input:focus` слабее нужного кольца, а оно должно быть видно всегда. */
+/* Explicit: a plain `input:focus` rule is weaker than the ring, which must always show. */
 .ui-field__control:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;

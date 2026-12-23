@@ -1,6 +1,7 @@
 import type { Match } from '../../api';
 import { highlight, timeAgo } from '../../format';
-import { pluralRu } from '../../i18n/plural';
+import { useText } from '../../i18n/locale';
+import { pluralEn, pluralRu } from '../../i18n/plural';
 import { cx } from '../../lib/cx';
 import { sourceName, termsOf } from '../../lib/match';
 import { Avatar } from '../ui/Avatar';
@@ -9,6 +10,25 @@ import { IconArrowUpRight, IconCheck, IconMedia } from '../ui/icons';
 import { Pill } from '../ui/Pill';
 import './match-row.css';
 
+const en = {
+  hasMedia: 'has media',
+  duplicates: (count: number) => `also in ${count} other ${pluralEn(count, 'source', 'sources')}`,
+  unread: 'Unread.',
+  read: 'Read.',
+  markRead: 'Mark as read',
+  open: 'Open in Telegram',
+};
+const ru: typeof en = {
+  hasMedia: 'с медиа',
+  duplicates: (count) =>
+    `ещё в ${count} ${pluralRu(count, ['источнике', 'источниках', 'источниках'])}`,
+  unread: 'Не прочитано.',
+  read: 'Прочитано.',
+  markRead: 'Отметить прочитанным',
+  open: 'Открыть в Telegram',
+};
+const rowText = { en, ru };
+
 export interface MatchRowProps {
   match: Match;
   selected: boolean;
@@ -16,16 +36,15 @@ export interface MatchRowProps {
   onRead: () => void;
 }
 
-const DUPLICATE_FORMS: [string, string, string] = ['источнике', 'источниках', 'источниках'];
-
 /**
- * Плоский ряд сообщения. Выбор и быстрые действия — соседние элементы, а не вложенные:
- * внутри кнопки выбора нет других кнопок и ссылок.
+ * A flat message row. Selection and quick actions are siblings, not nested:
+ * the selection button contains no other buttons or links.
  */
 export function MatchRow({ match, selected, onSelect, onRead }: MatchRowProps): JSX.Element {
   const name = sourceName(match);
   const unread = match.is_read === 0;
   const duplicates = match.duplicate_count;
+  const t = useText(rowText);
 
   return (
     <li
@@ -58,7 +77,7 @@ export function MatchRow({ match, selected, onSelect, onRead }: MatchRowProps): 
             {match.has_media === 1 && (
               <>
                 <IconMedia aria-hidden="true" />
-                <span className="sr-only">с медиа</span>
+                <span className="sr-only">{t.hasMedia}</span>
               </>
             )}
             {duplicates > 0 && (
@@ -66,23 +85,21 @@ export function MatchRow({ match, selected, onSelect, onRead }: MatchRowProps): 
                 <span aria-hidden="true" className="num">
                   +{duplicates}
                 </span>
-                <span className="sr-only">
-                  ещё в {duplicates} {pluralRu(duplicates, DUPLICATE_FORMS)}
-                </span>
+                <span className="sr-only">{t.duplicates(duplicates)}</span>
               </>
             )}
           </span>
         </span>
-        <span className="sr-only">{unread ? 'Не прочитано.' : 'Прочитано.'}</span>
+        <span className="sr-only">{unread ? t.unread : t.read}</span>
       </button>
 
       <span className="match-row__actions">
         {unread && (
-          <IconButton label="Отметить прочитанным" onClick={onRead}>
+          <IconButton label={t.markRead} onClick={onRead}>
             <IconCheck />
           </IconButton>
         )}
-        <IconButton label="Открыть в Telegram" href={match.link} target="_blank" rel="noreferrer">
+        <IconButton label={t.open} href={match.link} target="_blank" rel="noreferrer">
           <IconArrowUpRight />
         </IconButton>
       </span>

@@ -1,4 +1,4 @@
-/* Внутренняя страница: шапка на фоне и белый лист с собственной прокруткой. */
+/* Inner page: a header on the background and a white sheet with its own scroll. */
 .page {
   flex: 1;
   min-height: 0;
@@ -52,7 +52,7 @@
   max-width: 880px;
 }
 
-/* Длинный текст читается в колонке до ~68 знаков. */
+/* Long text reads best in a column of up to ~68 characters. */
 .page__column--reading {
   max-width: 68ch;
 }
@@ -74,7 +74,7 @@
     font-size: var(--fs-18);
   }
 
-  /* Действие страницы уходит на свою строку и тянется на всю ширину. */
+  /* The page action moves to its own line and spans the full width. */
   .page__actions {
     flex: 1 1 100%;
   }

@@ -3,6 +3,7 @@ import { NavLink, useLocation } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type Subscription } from '../api';
 import { LanguageSwitcher } from '../i18n/LanguageSwitcher';
+import { useText } from '../i18n/locale';
 import { cx } from '../lib/cx';
 import { Avatar } from './ui/Avatar';
 import { Button } from './ui/Button';
@@ -12,6 +13,44 @@ import { Pill } from './ui/Pill';
 import { TextField } from './ui/TextField';
 import { useShell } from './shell/ShellContext';
 import './sidebar.css';
+
+const en = {
+  sections: 'Sections',
+  newSubscription: 'New subscription',
+  subscriptionName: 'Subscription name',
+  create: 'Create',
+  allNew: 'All new',
+  unread: 'unread',
+  subscriptions: 'Subscriptions',
+  paused: 'paused',
+  none: 'None yet',
+  sharedWithMe: 'Shared with me',
+  otherMember: 'another member',
+  muted: 'muted',
+  sourceSets: 'Source sets',
+  access: 'Access',
+  guide: 'How it works',
+  signOut: 'Sign out',
+};
+const ru: typeof en = {
+  sections: 'Разделы',
+  newSubscription: 'Новая подписка',
+  subscriptionName: 'Название подписки',
+  create: 'Создать',
+  allNew: 'Все новые',
+  unread: 'непрочитанных',
+  subscriptions: 'Подписки',
+  paused: 'пауза',
+  none: 'Пока ни одной',
+  sharedWithMe: 'Общие со мной',
+  otherMember: 'другой участник',
+  muted: 'заглушена',
+  sourceSets: 'Наборы источников',
+  access: 'Доступ',
+  guide: 'Как это работает',
+  signOut: 'Выйти',
+};
+const sidebarText = { en, ru };
 
 const itemClass = ({ isActive }: { isActive: boolean }): string =>
   cx('sidebar__item', isActive && 'is-active');
@@ -23,6 +62,7 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
   const queryClient = useQueryClient();
   const { sideOpen, setSideOpen, composing: adding, setComposing: setAdding } = useShell();
   const location = useLocation();
+  const t = useText(sidebarText);
 
   const { data: subscriptions } = useQuery({
     queryKey: ['subscriptions'],
@@ -39,10 +79,10 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
     },
   });
 
-  // Переход по ссылке закрывает ящик на телефоне.
+  // Following a link closes the drawer on a phone.
   useEffect(() => setSideOpen(false), [location.pathname, setSideOpen]);
 
-  // Esc закрывает ящик и возвращает фокус на кнопку меню.
+  // Esc closes the drawer and returns focus to the menu button.
   useEffect(() => {
     if (!sideOpen) return;
     const onKey = (event: KeyboardEvent) => {
@@ -54,9 +94,9 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
     return () => document.removeEventListener('keydown', onKey);
   }, [sideOpen, setSideOpen]);
 
-  // Приостановленные уезжают вниз: нового они не приносят и в повседневном списке мешают.
-  // Сортировка стабильная, порядок активных сохраняется. Для чужой подписки «не приносит нового»
-  // значит и заглушенную мной, и остановленную владельцем.
+  // Paused subscriptions sink to the bottom: they bring nothing new and clutter the everyday
+  // list. The sort is stable, so active ones keep their order. A shared subscription counts as
+  // paused both when I muted it and when its owner stopped it.
   const flowing = (subscription: Subscription): number =>
     subscription.enabled === 1 && subscription.paused_by_owner === 0 ? 1 : 0;
   const byActivity = (a: Subscription, b: Subscription): number => flowing(b) - flowing(a);
@@ -75,7 +115,7 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
 
   return (
     <>
-      <nav className={cx('sidebar', sideOpen && 'is-open')} id="sidebar" aria-label="Разделы">
+      <nav className={cx('sidebar', sideOpen && 'is-open')} id="sidebar" aria-label={t.sections}>
         <p className="sidebar__logo">
           <NavLink to="/">Match Feed</NavLink>
         </p>
@@ -87,7 +127,7 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
           onClick={() => setAdding(!adding)}
         >
           <IconPlus />
-          Новая подписка
+          {t.newSubscription}
         </Button>
 
         {adding && (
@@ -102,10 +142,10 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
             }}
           >
             <TextField
-              label="Название подписки"
+              label={t.subscriptionName}
               hideLabel
               autoFocus
-              placeholder="Название подписки"
+              placeholder={t.subscriptionName}
               value={name}
               onChange={(event) => setName(event.target.value)}
             />
@@ -115,7 +155,7 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
               size="sm"
               disabled={!name.trim() || create.isPending}
             >
-              Создать
+              {t.create}
             </Button>
           </form>
         )}
@@ -126,13 +166,13 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
               <span className="sidebar__icon" aria-hidden="true">
                 <IconInbox />
               </span>
-              <span className="sidebar__name">Все новые</span>
-              <Count value={stats?.unreadTotal ?? 0} srSuffix="непрочитанных" />
+              <span className="sidebar__name">{t.allNew}</span>
+              <Count value={stats?.unreadTotal ?? 0} srSuffix={t.unread} />
             </NavLink>
           </li>
         </ul>
 
-        <p className="sidebar__heading">Подписки</p>
+        <p className="sidebar__heading">{t.subscriptions}</p>
         <ul className="sidebar__list">
           {own.map((subscription) => (
             <li key={subscription.id}>
@@ -142,19 +182,19 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
                   {subscription.name}
                 </span>
                 {subscription.enabled === 0 ? (
-                  <Pill variant="outline">пауза</Pill>
+                  <Pill variant="outline">{t.paused}</Pill>
                 ) : (
-                  <Count value={subscription.unread} srSuffix="непрочитанных" />
+                  <Count value={subscription.unread} srSuffix={t.unread} />
                 )}
               </NavLink>
             </li>
           ))}
-          {own.length === 0 && <li className="sidebar__empty">Пока ни одной</li>}
+          {own.length === 0 && <li className="sidebar__empty">{t.none}</li>}
         </ul>
 
         {shared.length > 0 && (
           <>
-            <p className="sidebar__heading">Общие со мной</p>
+            <p className="sidebar__heading">{t.sharedWithMe}</p>
             <ul className="sidebar__list">
               {shared.map((subscription) => {
                 const idle = flowing(subscription) === 0;
@@ -167,15 +207,15 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
                           {subscription.name}
                         </span>
                         <span className="sidebar__caption">
-                          {subscription.owner_name ?? 'другой участник'}
+                          {subscription.owner_name ?? t.otherMember}
                         </span>
                       </span>
                       {subscription.enabled === 0 ? (
-                        <Pill variant="outline">заглушена</Pill>
+                        <Pill variant="outline">{t.muted}</Pill>
                       ) : subscription.paused_by_owner === 1 ? (
-                        <Pill variant="outline">пауза</Pill>
+                        <Pill variant="outline">{t.paused}</Pill>
                       ) : (
-                        <Count value={subscription.unread} srSuffix="непрочитанных" />
+                        <Count value={subscription.unread} srSuffix={t.unread} />
                       )}
                     </NavLink>
                   </li>
@@ -190,13 +230,13 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
         <ul className="sidebar__list">
           <li>
             <NavLink to="/source-sets" className={quietClass}>
-              <span className="sidebar__name">Наборы источников</span>
+              <span className="sidebar__name">{t.sourceSets}</span>
             </NavLink>
           </li>
           {isAdmin && (
             <li>
               <NavLink to="/access" className={quietClass}>
-                <span className="sidebar__name">Доступ</span>
+                <span className="sidebar__name">{t.access}</span>
               </NavLink>
             </li>
           )}
@@ -209,7 +249,7 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
         <ul className="sidebar__list">
           <li>
             <NavLink to="/guide" className={quietClass}>
-              <span className="sidebar__name">Как это работает</span>
+              <span className="sidebar__name">{t.guide}</span>
             </NavLink>
           </li>
           <li>
@@ -218,7 +258,7 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
               className="sidebar__item sidebar__item--quiet"
               onClick={() => void api.logout().then(() => window.location.reload())}
             >
-              <span className="sidebar__name">Выйти</span>
+              <span className="sidebar__name">{t.signOut}</span>
             </button>
           </li>
         </ul>

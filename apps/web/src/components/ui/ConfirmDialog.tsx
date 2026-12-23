@@ -1,36 +1,41 @@
 import type { ReactNode } from 'react';
+import { useText } from '../../i18n/locale';
 import { Button } from './Button';
 import { Dialog } from './Dialog';
 import './confirm-dialog.css';
 
+const confirmDialogText = { en: { cancel: 'Cancel' }, ru: { cancel: 'Отмена' } };
+
 export interface ConfirmDialogProps {
   open: boolean;
   title: string;
-  /** Что произойдёт, прямым текстом: «Подписка «X» удалится вместе со всеми совпадениями.» */
+  /** What will happen, plainly: “Subscription X and all its matches will be deleted.” */
   children: ReactNode;
-  /** Глагол действия: «Удалить подписку», а не «ОК». */
+  /** The action verb: “Delete subscription”, not “OK”. */
   confirmLabel: string;
   cancelLabel?: string;
-  /** danger — для необратимых действий. */
+  /** danger: for irreversible actions. */
   tone?: 'default' | 'danger';
-  /** Действие выполняется: кнопка подтверждения занята и недоступна. */
+  /** The action is running: the confirm button is busy and disabled. */
   busy?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
 
-/** Подтверждение вместо `window.confirm`. Фокус при открытии — на безопасном действии. */
+/** Replaces `window.confirm`. On open, focus is on the safe action. */
 export function ConfirmDialog({
   open,
   title,
   children,
   confirmLabel,
-  cancelLabel = 'Отмена',
+  cancelLabel,
   tone = 'default',
   busy,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps): JSX.Element {
+  const t = useText(confirmDialogText);
+
   return (
     <Dialog
       open={open}
@@ -39,7 +44,7 @@ export function ConfirmDialog({
       footer={
         <>
           <Button autoFocus onClick={onCancel}>
-            {cancelLabel}
+            {cancelLabel ?? t.cancel}
           </Button>
           <Button
             variant={tone === 'danger' ? 'danger' : 'accent'}

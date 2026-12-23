@@ -1,4 +1,4 @@
-/* Подключённые наборы: заголовок, пояснение и одна строка чипов с выбором набора в конце. */
+/* Attached sets: a heading, an explanation and one row of chips ending with the set picker. */
 .attached-sets {
   margin-top: var(--s-8);
 }

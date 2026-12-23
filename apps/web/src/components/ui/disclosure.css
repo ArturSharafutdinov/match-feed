@@ -1,4 +1,4 @@
-/* Отступ панели под аватар: 40px аватар + 12px зазор. Переопределяется там, где аватара нет. */
+/* Panel indent for an avatar: 40px avatar + 12px gap. Override where there is no avatar. */
 .ui-disclosure {
   --disclosure-indent: 52px;
   border-radius: var(--r-row);
@@ -72,7 +72,7 @@
   }
 }
 
-/* На телефоне слот справа переносится под кнопку, с тем же отступом, что у панели. */
+/* On phones the aside wraps under the button, with the same indent as the panel. */
 @media (max-width: 1023px) {
   .ui-disclosure__head {
     flex-wrap: wrap;

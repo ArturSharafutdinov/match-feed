@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { currentUser } from '../auth/plugin.js';
 import { ownedSubscription } from '../auth/access.js';
+import { ApiError } from '../i18n/api.js';
 import { getDb } from '../db/index.js';
 import { queueBackfill } from '../db/backfill.js';
 import {
@@ -16,49 +17,36 @@ import {
 const createBody = z.object({ name: z.string().trim().min(1).max(60) });
 
 /**
- * Управление потребителями данных из веб-интерфейса. Токены выпускает и
- * отзывает владелец подписки; сама выдача постов устроена отдельно (export.ts).
+ * Managing data consumers from the web app. The owner of a subscription issues
+ * and revokes tokens; delivering the posts is a separate API (export.ts).
  */
 export async function consumerRoutes(app: FastifyInstance): Promise<void> {
-  app.get<{ Params: { id: string } }>(
-    '/api/subscriptions/:id/consumers',
-    async (request, reply) => {
-      const subscription = ownedSubscription(
-        reply,
-        Number(request.params.id),
-        currentUser(request).id,
-      );
-      if (!subscription) return reply;
+  app.get<{ Params: { id: string } }>('/api/subscriptions/:id/consumers', async (request) => {
+    const subscription = ownedSubscription(Number(request.params.id), currentUser(request).id);
 
-      return {
-        consumers: listConsumers(subscription.id),
-        backfill: backfillProgress(subscription.id),
-      };
-    },
-  );
+    return {
+      consumers: listConsumers(subscription.id),
+      backfill: backfillProgress(subscription.id),
+    };
+  });
 
   app.post<{ Params: { id: string } }>(
     '/api/subscriptions/:id/consumers',
     async (request, reply) => {
-      const subscription = ownedSubscription(
-        reply,
-        Number(request.params.id),
-        currentUser(request).id,
-      );
-      if (!subscription) return reply;
+      const subscription = ownedSubscription(Number(request.params.id), currentUser(request).id);
 
       const { name } = createBody.parse(request.body);
       const { consumer, token } = createConsumer(subscription.id, name);
 
       reply.code(201);
-      // Токен виден только здесь: в базе лежит лишь его хэш.
+      // The token is visible only here: the database keeps just its hash.
       return { consumer: summarize(consumer), token };
     },
   );
 
   app.post<{ Params: { id: string } }>('/api/consumers/:id/revoke', async (request, reply) => {
     const consumer = ownedConsumer(request.params.id, currentUser(request).id);
-    if (!consumer) return reply.code(404).send({ error: 'Потребитель не найден' });
+    if (!consumer) throw new ApiError(404, (t) => t.consumerNotFound);
 
     revokeConsumer(consumer.id);
     reply.code(204);
@@ -66,22 +54,17 @@ export async function consumerRoutes(app: FastifyInstance): Promise<void> {
 
   app.delete<{ Params: { id: string } }>('/api/consumers/:id', async (request, reply) => {
     const consumer = ownedConsumer(request.params.id, currentUser(request).id);
-    if (!consumer) return reply.code(404).send({ error: 'Потребитель не найден' });
+    if (!consumer) throw new ApiError(404, (t) => t.consumerNotFound);
 
     deleteConsumer(consumer.id);
     reply.code(204);
   });
 
-  /** Повторить выгрузку для источников, где она не начиналась или упала. */
+  /** Retries the history backfill for sources where it never started or failed. */
   app.post<{ Params: { id: string } }>(
     '/api/subscriptions/:id/backfill',
     async (request, reply) => {
-      const subscription = ownedSubscription(
-        reply,
-        Number(request.params.id),
-        currentUser(request).id,
-      );
-      if (!subscription) return reply;
+      const subscription = ownedSubscription(Number(request.params.id), currentUser(request).id);
 
       reply.code(202);
       return { queued: queueBackfill(subscription.id) };
@@ -89,7 +72,7 @@ export async function consumerRoutes(app: FastifyInstance): Promise<void> {
   );
 }
 
-/** Потребитель, если он принадлежит подписке пользователя; чужой выглядит как несуществующий. */
+/** The consumer, if it belongs to the user’s subscription; someone else’s does not exist. */
 function ownedConsumer(rawId: string, userId: number) {
   const consumer = getConsumer(Number(rawId));
   if (!consumer) return null;
@@ -101,14 +84,14 @@ function ownedConsumer(rawId: string, userId: number) {
 }
 
 interface BackfillProgress {
-  /** Связей, для которых выгрузка вообще запрашивалась. */
+  /** Links for which a backfill was requested at all. */
   total: number;
   done: number;
   active: number;
   failed: number;
 }
 
-/** Сводка по выгрузке подписки для интерфейса. */
+/** Backfill summary of a subscription, for the web app. */
 function backfillProgress(subscriptionId: number): BackfillProgress {
   const rows = getDb()
     .prepare(

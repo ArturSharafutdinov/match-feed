@@ -24,26 +24,26 @@ async function main(): Promise<void> {
     startScheduler();
     startDigestLoop();
     startRetentionLoop();
-    console.log('[poller] запущен');
-    // Бот только доставляет уведомления; без токена приложение работает как есть.
+    console.log('[poller] started');
+    // The bot only delivers notifications; without a token the app works without it.
     startBot();
   } else {
-    // Приложением можно пользоваться и без сессии — настроить группы поиска,
-    // а опрос включится после `pnpm tg:login` и перезапуска.
-    console.warn('[poller] нет сессии Telegram, опрос не запущен — выполните `pnpm tg:login`');
+    // The app is usable without a session (subscriptions can be set up);
+    // polling starts after `pnpm tg:login` and a restart.
+    console.warn('[poller] no Telegram session, polling is off: run `pnpm tg:login`');
   }
 
   installShutdown(app);
 }
 
 /**
- * Корректное завершение по сигналу от Docker.
+ * Graceful shutdown on a signal, such as the one Docker sends.
  *
- * Порядок важен: сначала останавливаем всё, что ходит в базу, и только потом
- * закрываем её. Иначе better-sqlite3 разрушает свои объекты после уничтожения
- * окружения Node и роняет процесс с утверждением в нативном коде.
+ * The order matters: first stop everything that touches the database, then close
+ * it. Otherwise better-sqlite3 tears its objects down after the Node environment
+ * is gone and the process dies on a native assertion.
  */
-/** Столько ждём закрытия соединений, прежде чем завершиться принудительно. */
+/** How long to wait for connections to close before exiting anyway. */
 const SHUTDOWN_TIMEOUT_MS = 5000;
 
 function withTimeout(work: Promise<unknown>, ms: number): Promise<unknown> {
@@ -56,23 +56,23 @@ function installShutdown(app: Awaited<ReturnType<typeof buildApp>>): void {
   const shutdown = async (signal: string): Promise<void> => {
     if (stopping) return;
     stopping = true;
-    console.log(`[app] остановка по ${signal}`);
+    console.log(`[app] stopping on ${signal}`);
 
     stopScheduler();
     stopDigestLoop();
-    // Открытые SSE-соединения не закончатся сами, а app.close() их дожидается.
+    // Open SSE connections never end by themselves, and app.close() waits for them.
     closeEventStreams();
 
     try {
-      // Долгий опрос у бота и соединение с Telegram могут закрываться десятки
-      // секунд. Ждать их дольше отведённого нет смысла: база к этому моменту
-      // уже никем не используется, а Docker всё равно прибьёт процесс.
+      // The bot’s long poll and the Telegram connection can take tens of seconds
+      // to close. Waiting longer is pointless: nothing uses the database any
+      // more, and Docker would kill the process regardless.
       await withTimeout(
         Promise.all([stopBot(), app.close(), disconnectClient()]),
         SHUTDOWN_TIMEOUT_MS,
       );
     } catch (error) {
-      console.error('[app] ошибка при остановке:', (error as Error).message);
+      console.error('[app] shutdown failed:', (error as Error).message);
     } finally {
       closeDb();
       process.exit(0);

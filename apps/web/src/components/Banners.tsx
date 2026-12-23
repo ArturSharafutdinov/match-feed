@@ -1,10 +1,34 @@
+import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api';
+import { useText } from '../i18n/locale';
 import { Note } from './ui/Note';
 
+const en = {
+  noSessionTitle: 'No Telegram session.',
+  noSession: (command: ReactNode) => (
+    <>Sources aren’t being checked. Run {command} in the project root, then restart the server.</>
+  ),
+  floodWait: (minutes: number) =>
+    `Telegram has temporarily limited requests. Checking will resume in about ${minutes} min.`,
+  throttledTitle: (name: string) => `“${name}” is producing too many matches.`,
+  throttled: 'It has been switched to digests. Consider narrowing keywords or adding stop words.',
+};
+const ru: typeof en = {
+  noSessionTitle: 'Нет сессии Telegram.',
+  noSession: (command) => (
+    <>Источники не опрашиваются. Выполните {command} в корне проекта и перезапустите сервер.</>
+  ),
+  floodWait: (minutes) =>
+    `Telegram временно ограничил запросы. Опрос возобновится примерно через ${minutes} мин.`,
+  throttledTitle: (name) => `Подписка «${name}» даёт слишком много совпадений.`,
+  throttled: 'Она переведена на сводки. Стоит сузить ключевые слова или добавить стоп-слова.',
+};
+const bannersText = { en, ru };
+
 /**
- * Предупреждения, из-за которых приложение может «молчать»: нет сессии,
- * очередь на паузе после FLOOD_WAIT, группа сама переехала на дайджест.
+ * Warnings about why the app may have gone quiet: no Telegram session, polling paused after
+ * FLOOD_WAIT, or a subscription switched to digests because it matched too much.
  */
 export function Banners({ throttled }: { throttled: string[] }): JSX.Element | null {
   const { data: stats } = useQuery({
@@ -12,6 +36,7 @@ export function Banners({ throttled }: { throttled: string[] }): JSX.Element | n
     queryFn: api.stats,
     refetchInterval: 30_000,
   });
+  const t = useText(bannersText);
 
   if (!stats) return null;
 
@@ -25,19 +50,14 @@ export function Banners({ throttled }: { throttled: string[] }): JSX.Element | n
   return (
     <div className="app__banners">
       {!stats.hasSession && (
-        <Note tone="danger" title="Нет сессии Telegram.">
-          Источники не опрашиваются. Выполните <code>pnpm tg:login</code> в корне проекта и
-          перезапустите сервер.
+        <Note tone="danger" title={t.noSessionTitle}>
+          {t.noSession(<code>pnpm tg:login</code>)}
         </Note>
       )}
-      {floodMinutes !== null && (
-        <Note>
-          Telegram временно ограничил запросы. Опрос возобновится примерно через {floodMinutes} мин.
-        </Note>
-      )}
+      {floodMinutes !== null && <Note>{t.floodWait(floodMinutes)}</Note>}
       {throttled.map((name) => (
-        <Note key={name} title={`Группа «${name}» даёт слишком много совпадений.`}>
-          Она переведена на сводки. Стоит сузить ключевые слова или добавить стоп-слова.
+        <Note key={name} title={t.throttledTitle(name)}>
+          {t.throttled}
         </Note>
       ))}
     </div>

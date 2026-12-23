@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { api, type Invite } from '../../api';
+import { useText } from '../../i18n/locale';
 import { Button } from '../ui/Button';
 import { IconCheck } from '../ui/icons';
 import './invite-row.css';
@@ -9,7 +10,41 @@ const COPIED_FOR_MS = 2000;
 
 type CopyState = 'idle' | 'copied' | 'failed';
 
-/** Строка приглашения: ссылка или команда, копирование и отзыв. */
+const en = {
+  copied: 'Copied',
+  copy: 'Copy',
+  revoke: 'Revoke',
+  copyFailed: 'Couldn’t copy. Select the text and copy it by hand.',
+  linkHint: 'Send this link to the person. When they open it, the bot creates their account.',
+  commandHint:
+    'No bot username is set, so there is no ready link. Ask the person to open your bot in Telegram and send it this command.',
+  envHint: (variable: ReactNode) => (
+    <>
+      To get a link instead of a command, set the {variable} environment variable to the bot’s
+      username without “@” and restart the app.
+    </>
+  ),
+  validUntil: (date: Date) => `Valid until ${date.toLocaleString('en-GB')}`,
+};
+const ru: typeof en = {
+  copied: 'Скопировано',
+  copy: 'Копировать',
+  revoke: 'Отозвать',
+  copyFailed: 'Не удалось скопировать. Выделите текст и скопируйте вручную.',
+  linkHint: 'Отправьте эту ссылку человеку — при открытии бот создаст ему аккаунт.',
+  commandHint:
+    'Имя бота не задано, поэтому готовой ссылки нет. Попросите человека открыть вашего бота в Telegram и отправить ему эту команду.',
+  envHint: (variable) => (
+    <>
+      Чтобы вместо команды выдавалась ссылка, задайте переменную окружения {variable} — имя бота без
+      «@» — и перезапустите приложение.
+    </>
+  ),
+  validUntil: (date) => `Действует до ${date.toLocaleString('ru-RU')}`,
+};
+const inviteRowText = { en, ru };
+
+/** Invite row: the link or command, with copy and revoke. */
 export function InviteRow({
   invite,
   onRevoke,
@@ -18,9 +53,10 @@ export function InviteRow({
   onRevoke: () => void;
 }): JSX.Element {
   const [copy, setCopy] = useState<CopyState>('idle');
+  const t = useText(inviteRowText);
 
-  // Без имени бота готовой ссылки не собрать, поэтому копируем команду:
-  // её можно просто переслать, и она сработает в любом чате с ботом.
+  // Without a bot username there is no link to build, so the command is copied:
+  // it can be forwarded as is and works in any chat with the bot.
   const copyable = invite.link ?? `/start ${invite.code}`;
 
   const revoke = useMutation({
@@ -28,7 +64,7 @@ export function InviteRow({
     onSuccess: onRevoke,
   });
 
-  // «Скопировано» держится две секунды и гаснет само.
+  // The “copied” state lasts two seconds and clears itself.
   useEffect(() => {
     if (copy !== 'copied') return;
     const timer = window.setTimeout(() => setCopy('idle'), COPIED_FOR_MS);
@@ -51,10 +87,10 @@ export function InviteRow({
             {copy === 'copied' ? (
               <>
                 <IconCheck />
-                Скопировано
+                {t.copied}
               </>
             ) : (
-              'Копировать'
+              t.copy
             )}
           </Button>
           <Button
@@ -63,37 +99,24 @@ export function InviteRow({
             disabled={revoke.isPending}
             onClick={() => revoke.mutate()}
           >
-            Отозвать
+            {t.revoke}
           </Button>
         </div>
       </div>
       <p className="sr-only" role="status">
-        {copy === 'copied' ? 'Скопировано' : ''}
+        {copy === 'copied' ? t.copied : ''}
       </p>
 
-      {copy === 'failed' && (
-        <p className="invite-row__failure">
-          Не удалось скопировать. Выделите текст и скопируйте вручную.
-        </p>
-      )}
+      {copy === 'failed' && <p className="invite-row__failure">{t.copyFailed}</p>}
       {revoke.error && <p className="invite-row__failure">{revoke.error.message}</p>}
 
-      <p className="invite-row__hint">
-        {invite.link
-          ? 'Отправьте эту ссылку человеку — при открытии бот создаст ему аккаунт.'
-          : 'Имя бота не задано, поэтому готовой ссылки нет. Попросите человека открыть вашего бота в Telegram и отправить ему эту команду.'}
-      </p>
+      <p className="invite-row__hint">{invite.link ? t.linkHint : t.commandHint}</p>
 
       {!invite.link && (
-        <p className="invite-row__hint">
-          Чтобы вместо команды выдавалась ссылка, задайте переменную окружения{' '}
-          <code>TG_BOT_USERNAME</code> — имя бота без «@» — и перезапустите приложение.
-        </p>
+        <p className="invite-row__hint">{t.envHint(<code>TG_BOT_USERNAME</code>)}</p>
       )}
 
-      <p className="invite-row__hint">
-        Действует до {new Date(invite.expires_at * 1000).toLocaleString('ru-RU')}
-      </p>
+      <p className="invite-row__hint">{t.validUntil(new Date(invite.expires_at * 1000))}</p>
     </div>
   );
 }

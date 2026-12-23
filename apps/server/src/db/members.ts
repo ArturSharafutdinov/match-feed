@@ -3,18 +3,18 @@ import { getSubscription } from './subscriptions.js';
 import { nowSec, type DeliveryMode, type SubscriptionRow } from './types.js';
 
 /**
- * Участники подписки.
+ * Members of a subscription.
  *
- * Владелец ведёт подписку, участник получает её как свою, но только на чтение.
- * Сами совпадения общие, а всё личное — прочитано ли, отправлено ли в Telegram,
- * режим доставки, тихие часы, пауза — хранится у участника отдельно.
+ * The owner runs a subscription; a member gets it as theirs but read-only. The
+ * matches are shared, while everything personal (read, sent to Telegram, delivery
+ * mode, quiet hours, pause) is stored per member.
  */
 
 export interface MemberRow {
   id: number;
   subscription_id: number;
   user_id: number;
-  /** 0 — участник заглушил подписку для себя; владельца и других это не затрагивает. */
+  /** 0: the member muted the subscription for themselves; nobody else is affected. */
   enabled: number;
   delivery_mode: DeliveryMode;
   digest_interval_min: number;
@@ -26,7 +26,7 @@ export interface MemberView extends MemberRow {
   name: string | null;
 }
 
-/** Доступ пользователя к подписке: владелец правит, участник только читает. */
+/** What a user may do with a subscription: the owner edits, a member only reads. */
 export type Access =
   | { role: 'owner'; subscription: SubscriptionRow }
   | { role: 'member'; subscription: SubscriptionRow; member: MemberRow };
@@ -38,8 +38,8 @@ export function getMembership(subscriptionId: number, userId: number): MemberRow
 }
 
 /**
- * Единственная точка проверки доступа на чтение. `undefined` — подписки нет или
- * она чужая: для постороннего эти случаи неразличимы намеренно.
+ * The single point of the read access check. `undefined` means there is no such
+ * subscription or it is someone else’s: deliberately indistinguishable.
  */
 export function getAccess(subscriptionId: number, userId: number): Access | undefined {
   const subscription = getSubscription(subscriptionId);
@@ -62,19 +62,19 @@ export function listMembers(subscriptionId: number): MemberView[] {
     .all(subscriptionId) as MemberView[];
 }
 
-/** Все участники всех подписок — для сборки сводок. */
+/** All members of all subscriptions, for building digests. */
 export function listAllMembers(): MemberRow[] {
   return getDb().prepare('SELECT * FROM subscription_members').all() as MemberRow[];
 }
 
-/** Участники подписки, которым нужно доставлять новое. */
+/** Members of a subscription who should get what is new. */
 export function listMemberRows(subscriptionId: number): MemberRow[] {
   return getDb()
     .prepare('SELECT * FROM subscription_members WHERE subscription_id = ? ORDER BY id')
     .all(subscriptionId) as MemberRow[];
 }
 
-/** Сколько человек пользуется каждой из подписок владельца. */
+/** How many people use each of the owner’s subscriptions. */
 export function memberCounts(ownerId: number): Map<number, number> {
   const rows = getDb()
     .prepare(
@@ -94,7 +94,7 @@ export interface Membership {
   owner_name: string | null;
 }
 
-/** Чужие подписки, которыми пользуется этот человек. */
+/** Other people’s subscriptions this person uses. */
 export function listMemberships(userId: number): Membership[] {
   const db = getDb();
   const members = db
@@ -120,10 +120,10 @@ export function listMemberships(userId: number): Membership[] {
 }
 
 /**
- * Подключает участника. Режим доставки и интервал сводки берутся у владельца
- * как разумное начальное значение — дальше участник настраивает их сам.
- * Накопленное до подключения новым для него не считается: личного состояния
- * по старым совпадениям нет, а отсутствие строки значит «прочитано».
+ * Adds a member. Delivery mode and digest interval start as the owner’s, a
+ * sensible default the member can change. What piled up before joining is not
+ * new to them: there is no personal state for old matches, and a missing row
+ * means “read”.
  */
 export function addMember(
   subscription: SubscriptionRow,
@@ -149,7 +149,7 @@ export function addMember(
   return { member: getMembership(subscription.id, userId) as MemberRow, created: true };
 }
 
-/** Снимает участника; его личное состояние уходит каскадом. */
+/** Removes a member; their personal state goes by cascade. */
 export function removeMember(subscriptionId: number, userId: number): void {
   getDb()
     .prepare('DELETE FROM subscription_members WHERE subscription_id = ? AND user_id = ?')
@@ -186,7 +186,7 @@ export function getMember(id: number): MemberRow | undefined {
     MemberRow | undefined;
 }
 
-/** Люди, которых можно позвать в подписку: все, кто уже вошёл через бота. */
+/** People who can be added to a subscription: everyone signed in through the bot. */
 export function listDirectory(exceptUserId: number): { id: number; name: string | null }[] {
   return getDb()
     .prepare(

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { currentUser } from '../auth/plugin.js';
 import { userCanUseSource } from '../db/sources.js';
 import { ownedSubscription, readableSubscription } from '../auth/access.js';
+import { ApiError } from '../i18n/api.js';
 import {
   addSourceToSet,
   attachSet,
@@ -37,18 +38,18 @@ export async function sourceSetRoutes(app: FastifyInstance): Promise<void> {
     return createSourceSet(currentUser(request).id, body.name);
   });
 
-  // Состав читают и те, кому набор доступен только как общий (иначе его нельзя
-  // осмотреть перед подключением), и участники подписки, к которой он подключён.
-  // Правка по-прежнему только у владельца.
-  app.get<{ Params: { id: string } }>('/api/source-sets/:id/sources', async (request, reply) => {
+  // Readable also by those who only see the set as shared (to inspect it before
+  // attaching) and by members of a subscription it is attached to. Only the
+  // owner can change it.
+  app.get<{ Params: { id: string } }>('/api/source-sets/:id/sources', async (request) => {
     const set = getReadableSourceSet(Number(request.params.id), currentUser(request).id);
-    if (!set) return reply.code(404).send({ error: 'Набор не найден' });
+    if (!set) throw new ApiError(404, (t) => t.sourceSetNotFound);
     return sourcesInSet(set.id);
   });
 
-  app.patch<{ Params: { id: string } }>('/api/source-sets/:id', async (request, reply) => {
+  app.patch<{ Params: { id: string } }>('/api/source-sets/:id', async (request) => {
     const set = owned(request, Number(request.params.id));
-    if (!set) return reply.code(404).send({ error: 'Набор не найден' });
+    if (!set) throw new ApiError(404, (t) => t.sourceSetNotFound);
 
     const body = patchBody.parse(request.body);
     if (body.name !== undefined) renameSourceSet(set.id, body.name);
@@ -66,12 +67,12 @@ export async function sourceSetRoutes(app: FastifyInstance): Promise<void> {
   app.post<{ Params: { id: string } }>('/api/source-sets/:id/sources', async (request, reply) => {
     const user = currentUser(request);
     const set = owned(request, Number(request.params.id));
-    if (!set) return reply.code(404).send({ error: 'Набор не найден' });
+    if (!set) throw new ApiError(404, (t) => t.sourceSetNotFound);
 
     const { source_id: sourceId } = sourceBody.parse(request.body);
-    // Положить в набор можно только источник, уже видимый пользователю.
+    // Only a source the user can already see may be put into a set.
     if (!userCanUseSource(user.id, sourceId)) {
-      return reply.code(404).send({ error: 'Источник не найден' });
+      throw new ApiError(404, (t) => t.sourceNotFound);
     }
 
     addSourceToSet(set.id, sourceId);
@@ -83,36 +84,27 @@ export async function sourceSetRoutes(app: FastifyInstance): Promise<void> {
     '/api/source-sets/:id/sources/:sourceId',
     async (request, reply) => {
       const set = owned(request, Number(request.params.id));
-      if (!set) return reply.code(404).send({ error: 'Набор не найден' });
+      if (!set) throw new ApiError(404, (t) => t.sourceSetNotFound);
       removeSourceFromSet(set.id, Number(request.params.sourceId));
       reply.code(204);
     },
   );
 
-  /** Наборы, подключённые к подписке. */
-  app.get<{ Params: { id: string } }>(
-    '/api/subscriptions/:id/source-sets',
-    async (request, reply) => {
-      const subscription = readableSubscription(
-        reply,
-        Number(request.params.id),
-        currentUser(request).id,
-      );
-      if (!subscription) return reply;
-      return listSetsOfSubscription(subscription.id);
-    },
-  );
+  /** Sets attached to a subscription. */
+  app.get<{ Params: { id: string } }>('/api/subscriptions/:id/source-sets', async (request) => {
+    const subscription = readableSubscription(Number(request.params.id), currentUser(request).id);
+    return listSetsOfSubscription(subscription.id);
+  });
 
   app.post<{ Params: { id: string } }>(
     '/api/subscriptions/:id/source-sets',
     async (request, reply) => {
       const user = currentUser(request);
-      const subscription = ownedSubscription(reply, Number(request.params.id), user.id);
-      if (!subscription) return reply;
+      const subscription = ownedSubscription(Number(request.params.id), user.id);
 
       const { source_set_id: setId } = setBody.parse(request.body);
       if (!getUsableSourceSet(setId, user.id)) {
-        return reply.code(404).send({ error: 'Набор не найден' });
+        throw new ApiError(404, (t) => t.sourceSetNotFound);
       }
 
       attachSet(subscription.id, setId);
@@ -124,12 +116,7 @@ export async function sourceSetRoutes(app: FastifyInstance): Promise<void> {
   app.delete<{ Params: { id: string; setId: string } }>(
     '/api/subscriptions/:id/source-sets/:setId',
     async (request, reply) => {
-      const subscription = ownedSubscription(
-        reply,
-        Number(request.params.id),
-        currentUser(request).id,
-      );
-      if (!subscription) return reply;
+      const subscription = ownedSubscription(Number(request.params.id), currentUser(request).id);
       detachSet(subscription.id, Number(request.params.setId));
       reply.code(204);
     },

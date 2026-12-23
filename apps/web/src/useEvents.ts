@@ -11,8 +11,8 @@ export type FeedEvent =
   | { type: 'subscription-changed'; subscriptionId: number };
 
 /**
- * Живое обновление: сервер шлёт событие, мы просто инвалидируем кэш.
- * Данные всегда приходят обычным REST-запросом, событие — только сигнал.
+ * Live updates: the server sends an event and the client only invalidates the cache.
+ * Data always arrives through ordinary REST requests; an event is just a signal.
  */
 export function useEvents(onNotify: (event: FeedEvent) => void): void {
   const queryClient = useQueryClient();
@@ -35,7 +35,7 @@ export function useEvents(onNotify: (event: FeedEvent) => void): void {
       onNotify(event);
     };
 
-    // EventSource переподключается сам, шуметь в консоль на каждый разрыв не нужно.
+    // EventSource reconnects by itself, so a dropped connection is not worth reporting.
     source.onerror = () => undefined;
 
     return () => source.close();

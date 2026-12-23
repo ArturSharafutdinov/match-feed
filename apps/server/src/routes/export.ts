@@ -13,11 +13,11 @@ import { nowSec, type ConsumerRow, type MatchRow } from '../db/types.js';
 import { renderError } from '../i18n/errors.js';
 
 /**
- * Выдача постов внешним потребителям. Контракт описан в docs/consumer-contract.md.
+ * Delivers posts to external consumers. The contract is in docs/consumer-contract.md.
  *
- * Здесь нет сессий и cookie: потребитель — сервис, у него токен, привязанный к
- * одной подписке. Общая проверка входа пропускает этот префикс, а токен
- * проверяется ниже, в хуке самого плагина.
+ * There are no sessions or cookies here: a consumer is a service holding a token
+ * bound to one subscription. The session check skips this prefix, and the token
+ * is checked below, in the hook of this plugin.
  */
 
 declare module 'fastify' {
@@ -31,13 +31,13 @@ const BASE = '/api/export/v1';
 
 const DEFAULT_LIMIT = 100;
 const MAX_LIMIT = 500;
-/** Запросов в минуту на потребителя: хватает и на выгрузку пачками, и на частый опрос. */
+/** Requests per minute per consumer: room for paging through and for frequent polling. */
 const RATE_LIMIT = 300;
 const RATE_WINDOW_SEC = 60;
 
 const rate = new Map<number, { resetAt: number; count: number }>();
 
-/** Секунд до конца окна, если лимит исчерпан; иначе null. */
+/** Seconds until the window ends if the limit is used up, otherwise null. */
 function exceeded(consumerId: number): number | null {
   const now = nowSec();
   const entry = rate.get(consumerId);
@@ -49,7 +49,7 @@ function exceeded(consumerId: number): number | null {
   return entry.count > RATE_LIMIT ? entry.resetAt - now : null;
 }
 
-/** Ошибка в формате остального API (`error`), дополненная машинным кодом. */
+/** An error in the format of the rest of the API (`error`) plus a machine code. */
 function fail(reply: FastifyReply, status: number, code: string, message: string) {
   return reply.code(status).send({ error: message, code });
 }
@@ -86,7 +86,7 @@ function toItem(row: ExportRow) {
   };
 }
 
-/** Целое неотрицательное из строки запроса; undefined — параметра нет, null — он неверный. */
+/** A non-negative integer from the query string; undefined if absent, null if invalid. */
 function count(raw: string | undefined): number | undefined | null {
   if (raw === undefined) return undefined;
   return /^\d{1,15}$/.test(raw) ? Number(raw) : null;
@@ -100,13 +100,14 @@ export async function exportRoutes(app: FastifyInstance): Promise<void> {
     const token = /^Bearer\s+(\S+)$/i.exec(header)?.[1];
     const consumer = token ? findConsumerByToken(token) : undefined;
 
-    if (!consumer) return fail(reply, 401, 'unauthorized', 'Токен неверный или не передан');
-    if (consumer.revoked_at !== null) return fail(reply, 403, 'revoked', 'Токен отозван');
+    if (!consumer) return fail(reply, 401, 'unauthorized', 'Missing or invalid token');
+    if (consumer.revoked_at !== null)
+      return fail(reply, 403, 'revoked', 'The token has been revoked');
 
     const wait = exceeded(consumer.id);
     if (wait !== null) {
       reply.header('Retry-After', String(wait));
-      return fail(reply, 429, 'rate_limited', 'Слишком много запросов, подождите');
+      return fail(reply, 429, 'rate_limited', 'Too many requests, slow down');
     }
 
     request.consumer = consumer;
@@ -120,15 +121,16 @@ export async function exportRoutes(app: FastifyInstance): Promise<void> {
 
       const after = count(request.query.after);
       const limit = count(request.query.limit);
-      if (after === null) return fail(reply, 400, 'bad_request', 'after — целое число от 0');
+      if (after === null)
+        return fail(reply, 400, 'bad_request', 'after must be an integer, 0 or greater');
       if (limit === null || limit === 0 || (limit ?? 0) > MAX_LIMIT) {
-        return fail(reply, 400, 'bad_request', `limit — целое число от 1 до ${MAX_LIMIT}`);
+        return fail(reply, 400, 'bad_request', `limit must be an integer from 1 to ${MAX_LIMIT}`);
       }
 
       const from = after ?? consumer.cursor;
       const size = limit ?? DEFAULT_LIMIT;
 
-      // Берём на одну запись больше, чтобы узнать, есть ли продолжение, не считая всё.
+      // Fetch one extra row to learn whether there is more without counting everything.
       const rows = getDb()
         .prepare(
           `SELECT m.*, s.username AS source_username, s.title AS source_title, s.kind AS source_kind
@@ -157,10 +159,15 @@ export async function exportRoutes(app: FastifyInstance): Promise<void> {
 
     const parsed = ackBody.safeParse(request.body);
     if (!parsed.success) {
-      return fail(reply, 400, 'bad_request', 'Нужно поле cursor — целое число от 0');
+      return fail(
+        reply,
+        400,
+        'bad_request',
+        'A cursor field is required: an integer, 0 or greater',
+      );
     }
     if (parsed.data.cursor > latestMatchId(consumer.subscription_id)) {
-      return fail(reply, 400, 'cursor_ahead', 'Курсор больше последнего id подписки');
+      return fail(reply, 400, 'cursor_ahead', 'The cursor is past the last id of the subscription');
     }
 
     return { cursor: advanceCursor(consumer.id, parsed.data.cursor) };
@@ -170,7 +177,7 @@ export async function exportRoutes(app: FastifyInstance): Promise<void> {
     const consumer = request.consumer as ConsumerRow;
     const db = getDb();
     const subscription = getSubscription(consumer.subscription_id);
-    // Курсор мог сдвинуться после того, как хук прочитал запись.
+    // The cursor may have moved since the hook read the record.
     const fresh = db
       .prepare('SELECT * FROM consumers WHERE id = ?')
       .get(consumer.id) as ConsumerRow;
@@ -196,8 +203,8 @@ export async function exportRoutes(app: FastifyInstance): Promise<void> {
       backfill_error: string | null;
     }>;
 
-    // Источник, закрытый для чтения или сбойный, постов не даст, пока человек
-    // не поправит его, — ждать из-за него конца выгрузки бессмысленно.
+    // A closed or failing source yields nothing until someone fixes it, so there
+    // is no point in waiting for its backfill to finish.
     const complete = sources.every(
       (source) =>
         !['pending', 'running'].includes(source.backfill_state) ||

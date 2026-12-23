@@ -3,7 +3,7 @@
   border-radius: var(--r-row);
 }
 
-/* Разделитель между рядами: сдвинут под текст и скрыт у активной строки. */
+/* Row divider: inset to align with the text, hidden on the active row. */
 .match-row::after {
   content: '';
   position: absolute;
@@ -44,7 +44,7 @@
   --pill-bg: var(--surface);
 }
 
-/* Непрочитанное: точка, жирное название и текст для скринридера, а не один цвет. */
+/* Unread: a dot, a bold name and screen-reader text, not color alone. */
 .match-row.is-unread::before {
   content: '';
   position: absolute;
@@ -111,7 +111,7 @@
   height: 14px;
 }
 
-/* Быстрые действия — соседи кнопки выбора. Видны при наведении, фокусе и у выбранной строки. */
+/* Quick actions are siblings of the select button, shown on hover, focus and the selected row. */
 .match-row__actions {
   position: absolute;
   right: var(--s-3);
@@ -159,7 +159,7 @@
     left: 66px;
   }
 
-  /* До тапа ни одна строка не выбрана. */
+  /* No row is selected before a tap. */
   .match-row.is-selected .match-row__main {
     background: none;
   }

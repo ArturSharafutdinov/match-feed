@@ -1,4 +1,4 @@
-/* Скелет статичный: мерцание отвлекает, а загрузка обычно короткая. Цвет виден на --bg в обеих темах. */
+/* The skeleton is static: shimmer distracts and loading is usually short. Visible on --bg in both themes. */
 .ui-skeleton__label {
   margin: 0;
   padding: var(--s-2) var(--s-5) var(--s-3);

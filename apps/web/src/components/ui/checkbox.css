@@ -11,7 +11,7 @@
   cursor: pointer;
 }
 
-/* Нативный input скрыт визуально, но остаётся фокусируемым. */
+/* The native input is visually hidden but stays focusable. */
 .ui-checkbox__input {
   position: absolute;
   width: 22px;

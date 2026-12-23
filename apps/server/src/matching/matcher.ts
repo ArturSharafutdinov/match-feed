@@ -1,21 +1,21 @@
 import { normalize, normalizeTerm, hasTerm, type Normalized } from './normalize.js';
 
 export interface Ruleset {
-  /** Достаточно одного попадания. Пустой список означает «пропускать всё». */
+  /** One hit is enough. An empty list means “let everything through”. */
   includes: string[];
-  /** Должны присутствовать все — это логика «И». */
+  /** All of them must be present. */
   requires: string[];
-  /** Любое попадание отменяет совпадение. */
+  /** Any hit cancels the match. */
   excludes: string[];
 }
 
 export interface MatchResult {
   matched: boolean;
-  /** Сработавшие термины (include + require) — для подсветки в карточке. */
+  /** The terms that hit (include and require), for highlighting in the card. */
   terms: string[];
 }
 
-/** Предварительно нормализованный набор правил: считаем один раз на источник, а не на сообщение. */
+/** A pre-normalised set of rules: built once per source, not per message. */
 export interface CompiledRuleset {
   includes: Array<{ raw: string; norm: string }>;
   requires: Array<{ raw: string; norm: string }>;
@@ -34,13 +34,13 @@ export function compileRuleset(rules: Ruleset): CompiledRuleset {
 }
 
 /**
- * Сообщение проходит, когда выполнено всё сразу:
- *   1. не сработало ни одно стоп-слово;
- *   2. присутствуют все обязательные термины;
- *   3. сработал хотя бы один include — либо includes вообще не заданы.
+ * A message passes when all of these hold:
+ *   1. no stop word hit;
+ *   2. every required term is present;
+ *   3. at least one include hit, or there are no includes at all.
  *
- * Пункт 3 и даёт режим «забирать из источника всё»: канал без ключевых слов
- * пропускает любые посты, а require/exclude при желании работают как фильтр шума.
+ * Point 3 gives the “take everything” mode: a channel without keywords lets every
+ * post through, and require and exclude can still filter the noise.
  */
 export function matchCompiled(text: string, rules: CompiledRuleset): MatchResult {
   const empty: MatchResult = { matched: false, terms: [] };

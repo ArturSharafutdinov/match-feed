@@ -4,15 +4,15 @@ import { queueBackfill } from './backfill.js';
 import { nowSec, type ConsumerRow } from './types.js';
 
 /**
- * Потребители данных: внешние сервисы, которые забирают посты подписки по HTTP.
+ * Data consumers: external services that fetch a subscription’s posts over HTTP.
  *
- * Токен привязан к одной подписке и в базе хранится только в виде SHA-256:
- * показать его можно один раз, при создании.
+ * A token is bound to one subscription and stored only as SHA-256: it can be
+ * shown once, when it is created.
  */
 
-/** Префикс помогает сканерам секретов находить токен, попавший в репозиторий. */
+/** A prefix helps secret scanners spot a token that ended up in a repository. */
 const TOKEN_PREFIX = 'mf_';
-/** Потребитель, не заходивший дольше этого срока, не держит чистку архива. */
+/** A consumer silent for longer than this no longer holds back retention. */
 export const ABANDONED_AFTER_DAYS = 30;
 
 function hashToken(token: string): string {
@@ -32,8 +32,8 @@ export function createConsumer(
     )
     .run(subscriptionId, name, hashToken(token), nowSec());
 
-  // Первый потребитель обычно приходит к уже собранной подписке: источникам,
-  // которые ещё не выгружались, ставим стартовую выгрузку.
+  // The first consumer usually arrives at a subscription already set up: queue a
+  // backfill for the sources that have not had one.
   queueBackfill(subscriptionId, db);
 
   return { consumer: getConsumer(Number(info.lastInsertRowid), db) as ConsumerRow, token };
@@ -48,11 +48,11 @@ export function findConsumerByToken(token: string, db: DB = getDb()): ConsumerRo
     ConsumerRow | undefined;
 }
 
-/** Потребитель для интерфейса: без хэша токена, он клиенту ни к чему. */
+/** A consumer for the web app: without the token hash, which the client has no use for. */
 export interface ConsumerSummary extends Omit<ConsumerRow, 'token_hash'> {
-  /** Постов новее курсора, которые потребитель ещё не подтвердил. */
+  /** Posts newer than the cursor that the consumer has not acknowledged yet. */
   lag: number;
-  /** Не отозван и заходил недавно — именно такой держит чистку архива. */
+  /** Not revoked and seen recently: such a consumer holds back retention. */
   active: boolean;
 }
 
@@ -75,7 +75,7 @@ function isActive(consumer: ConsumerRow): boolean {
   return seen >= nowSec() - ABANDONED_AFTER_DAYS * 24 * 3600;
 }
 
-/** Постов новее курсора. Дубли не считаются: потребителю их не отдают. */
+/** Posts newer than the cursor. Duplicates are not counted: they are not delivered. */
 export function lagOf(consumer: ConsumerRow, db: DB = getDb()): number {
   const row = db
     .prepare(
@@ -86,7 +86,7 @@ export function lagOf(consumer: ConsumerRow, db: DB = getDb()): number {
   return row.n;
 }
 
-/** Отметка «заходил»: пишем не чаще раза в полминуты, чтобы опрос не нагружал базу. */
+/** “Last seen”, written at most twice a minute so that polling does not load the database. */
 export function touchConsumer(consumer: ConsumerRow, db: DB = getDb()): void {
   const now = nowSec();
   if (consumer.last_seen_at !== null && now - consumer.last_seen_at < 30) return;
@@ -94,8 +94,8 @@ export function touchConsumer(consumer: ConsumerRow, db: DB = getDb()): void {
 }
 
 /**
- * Курсор только растёт: меньшее значение — не ошибка, а запоздавший повтор, и
- * он ничего не откатывает. Возвращает курсор после подтверждения.
+ * The cursor only grows: a smaller value is a late retry, not an error, and rolls
+ * nothing back. Returns the cursor after the acknowledgement.
  */
 export function advanceCursor(consumerId: number, cursor: number, db: DB = getDb()): number {
   db.prepare('UPDATE consumers SET cursor = MAX(cursor, ?) WHERE id = ?').run(cursor, consumerId);
@@ -113,7 +113,7 @@ export function deleteConsumer(id: number, db: DB = getDb()): void {
   db.prepare('DELETE FROM consumers WHERE id = ?').run(id);
 }
 
-/** Наибольший id подписки, включая дубли: выше него подтверждать нечего. */
+/** Highest id of the subscription, duplicates included: nothing above it can be acknowledged. */
 export function latestMatchId(subscriptionId: number, db: DB = getDb()): number {
   const row = db
     .prepare('SELECT MAX(id) AS id FROM matches WHERE subscription_id = ?')
@@ -122,8 +122,8 @@ export function latestMatchId(subscriptionId: number, db: DB = getDb()): number 
 }
 
 /**
- * Самый маленький курсор среди активных потребителей подписки; null, если
- * активных нет. Всё, что не больше него, обработано всеми и может уйти в чистку.
+ * The lowest cursor among the active consumers of a subscription, or null if
+ * there are none. Everything up to it has been processed by all and may be purged.
  */
 export function slowestActiveCursor(subscriptionId: number, db: DB = getDb()): number | null {
   const threshold = nowSec() - ABANDONED_AFTER_DAYS * 24 * 3600;

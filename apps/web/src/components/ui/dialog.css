@@ -71,7 +71,7 @@
   }
 }
 
-/* На телефоне окно прижато к низу и скруглено только сверху. */
+/* On phones the dialog sticks to the bottom, rounded at the top only. */
 @media (max-width: 559px) {
   .ui-dialog,
   .ui-dialog--md {

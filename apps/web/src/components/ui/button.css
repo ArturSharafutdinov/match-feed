@@ -23,7 +23,7 @@
   font-size: var(--fs-13);
 }
 
-/* Границу в :hover задаём явно: прежние глобальные правила `button:hover` её перекрашивали. */
+/* The :hover border is explicit: broad `button:hover` rules would otherwise repaint it. */
 .ui-button--outline:hover:not(:disabled):not([aria-disabled='true']) {
   background: var(--hover);
   border-color: var(--line);

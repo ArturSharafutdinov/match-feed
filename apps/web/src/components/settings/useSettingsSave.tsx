@@ -1,8 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, type Subscription, type SubscriptionPatch } from '../../api';
+import { useText } from '../../i18n/locale';
 
-/** Поле, которое сохранилось или не сохранилось: подтверждение показывается рядом с ним. */
+const en = { saved: 'Saved' };
+const ru: typeof en = { saved: 'Сохранено' };
+export const savedText = { en, ru };
+
+/** The field that was or wasn’t saved: the confirmation is shown next to it. */
 type Field = 'enabled' | 'name' | 'delivery' | 'digest' | 'quiet' | 'poll' | 'dedup' | 'retention';
 
 type Status = { field: Field; kind: 'saved' } | { field: Field; kind: 'error'; message: string };
@@ -14,12 +19,13 @@ const SAVED_FOR_MS = 2000;
 
 export type SettingsSave = ReturnType<typeof useSettingsSave>;
 
-/** Сохранение настроек: одно на всю вкладку, поэтому «Сохранено» горит только у одного поля. */
+/** Saving settings: one instance for the whole tab, so only one field shows “Saved” at a time. */
 export function useSettingsSave(subscription: Subscription) {
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<Status | null>(null);
+  const t = useText(savedText);
 
-  // «Сохранено» держится две секунды и гаснет само.
+  // “Saved” stays for two seconds and then clears itself.
   useEffect(() => {
     if (status?.kind !== 'saved') return;
     const timer = window.setTimeout(() => setStatus(null), SAVED_FOR_MS);
@@ -39,19 +45,19 @@ export function useSettingsSave(subscription: Subscription) {
 
   const update = (field: Field, patch: SubscriptionPatch) => save.mutate({ field, patch });
 
-  /** Подсказка поля; после сохранения в её конце появляется «✓ Сохранено». Строка есть всегда, поэтому вёрстка не прыгает. */
+  /** A field’s hint, with “✓ Saved” appended after saving. The line is always there, so the layout doesn’t jump. */
   const hint = (field: Field, text: string): ReactNode => (
     <>
       {text}
       {status?.field === field && status.kind === 'saved' && (
-        <span className="settings__saved"> ✓ Сохранено</span>
+        <span className="settings__saved"> ✓ {t.saved}</span>
       )}
     </>
   );
   const failure = (field: Field): string | null =>
     status?.field === field && status.kind === 'error' ? status.message : null;
 
-  /** Число сохраняется, когда поле потеряло фокус и значение действительно изменилось. */
+  /** A number is saved on blur, and only if the value actually changed. */
   const saveNumber =
     (field: Field, current: number, key: NumericSetting) =>
     (event: { target: HTMLInputElement }) => {

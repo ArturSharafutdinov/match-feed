@@ -19,63 +19,63 @@ const DAY = 24 * HOUR;
 
 beforeEach(() => {
   resetBackfillPace();
-  // Глобальная пауза очереди живёт в той же базе: снимаем, чтобы тесты не влияли друг на друга.
+  // The queue’s global pause lives in the same database: clear it to keep tests independent.
   deleteState('flood_wait_until');
 });
 
-describe('пауза после FLOOD_WAIT', () => {
-  it('выдерживает срок целиком и ещё 15 минут остывания', () => {
+describe('pause after FLOOD_WAIT', () => {
+  it('waits out the whole term plus a 15-minute cool-down', () => {
     const now = nowSec();
     expect(holdAfterFlood(120, now)).toBe(now + 120 + 15 * MIN);
     expect(currentPause(now + 1)).toEqual({ reason: 'flood', until: now + 120 + 15 * MIN });
   });
 
-  it('срок дольше часа не режется: общая очередь режет его до часа, выгрузка нет', () => {
+  it('keeps a term over an hour: the shared queue caps it, the backfill does not', () => {
     const now = nowSec();
     const until = holdAfterFlood(6 * HOUR, now);
     expect(until).toBe(now + 6 * HOUR + 15 * MIN);
   });
 
-  it('повторный срыв за сутки удваивает остывание', () => {
+  it('doubles the cool-down on a repeated failure within a day', () => {
     const now = nowSec();
     expect(holdAfterFlood(10, now)).toBe(now + 10 + 15 * MIN);
     expect(holdAfterFlood(10, now + 1000)).toBe(now + 1000 + 10 + 30 * MIN);
     expect(holdAfterFlood(10, now + 2000)).toBe(now + 2000 + 10 + 60 * MIN);
   });
 
-  it('остывание упирается в потолок в 4 часа', () => {
+  it('caps the cool-down at 4 hours', () => {
     const now = nowSec();
     let until = 0;
     for (let i = 0; i < 8; i++) until = holdAfterFlood(0, now + i);
     expect(until).toBe(now + 7 + 4 * HOUR);
   });
 
-  it('срывы старше суток повторными не считаются', () => {
+  it('does not count failures older than a day as repeated', () => {
     const now = nowSec();
     holdAfterFlood(10, now - DAY - 5);
     expect(holdAfterFlood(10, now)).toBe(now + 10 + 15 * MIN);
   });
 
-  it('короткий срыв не сокращает уже назначенную длинную паузу', () => {
+  it('does not let a short failure shorten a long pause already set', () => {
     const now = nowSec();
     const long = holdAfterFlood(5 * HOUR, now);
     expect(holdAfterFlood(1, now + 10)).toBe(long);
     expect(currentPause(now + 20)?.until).toBe(long);
   });
 
-  it('после срока выгрузка снова может идти', () => {
+  it('lets the backfill run again after the term', () => {
     const now = nowSec();
     const until = holdAfterFlood(30, now);
     expect(currentPause(until - 1)).not.toBeNull();
     expect(currentPause(until)).toBeNull();
   });
 
-  it('пауза переживает перезапуск: она лежит в базе, а не в памяти', () => {
+  it('survives a restart, being kept in the database rather than memory', () => {
     holdAfterFlood(300);
     expect(Number(getState('backfill_hold_until'))).toBeGreaterThan(nowSec());
   });
 
-  it('срыв в общей очереди сам останавливает выгрузку', async () => {
+  it('stops the backfill by itself on a failure in the shared queue', async () => {
     const before = nowSec();
     await expect(
       enqueue(async () => {
@@ -83,17 +83,17 @@ describe('пауза после FLOOD_WAIT', () => {
       }),
     ).rejects.toBeInstanceOf(FloodWaitPause);
 
-    // Выгрузка ждёт срок целиком и остывание…
+    // The backfill waits out the whole term plus the cool-down…
     const hold = currentPause();
     expect(hold?.reason).toBe('flood');
     expect(hold!.until).toBeGreaterThanOrEqual(before + 7200 + 15 * MIN);
-    // …а общая очередь, как и прежде, не больше часа.
+    // …while the shared queue, as before, waits an hour at most.
     expect(floodWaitUntil()!).toBeLessThanOrEqual(nowSec() + HOUR + 5);
   });
 });
 
-describe('лимит запросов в час', () => {
-  it('до лимита выгрузка идёт, на лимите встаёт до конца окна', () => {
+describe('hourly request limit', () => {
+  it('runs up to the limit and stops there until the window ends', () => {
     configureBackfillPace({ hourlyLimit: 5 });
     const now = nowSec();
 
@@ -104,7 +104,7 @@ describe('лимит запросов в час', () => {
     expect(currentPause(now + 60)).toEqual({ reason: 'limit', until: now + HOUR });
   });
 
-  it('окно отсчитывается от первого запроса и после часа обнуляется', () => {
+  it('counts the window from the first request and resets it after an hour', () => {
     configureBackfillPace({ hourlyLimit: 3 });
     const now = nowSec();
 
@@ -112,18 +112,18 @@ describe('лимит запросов в час', () => {
     expect(currentPause(now + HOUR - 1)?.reason).toBe('limit');
     expect(currentPause(now + HOUR)).toBeNull();
 
-    // Новое окно начинается с нуля, а не с хвоста старого.
+    // A new window starts from zero, not from the tail of the old one.
     spendRequests(2, now + HOUR);
     expect(currentPause(now + HOUR + 1)).toBeNull();
     spendRequests(1, now + HOUR + 2);
     expect(currentPause(now + HOUR + 2)).toEqual({ reason: 'limit', until: now + 2 * HOUR });
   });
 
-  it('по умолчанию лимит — 300 запросов в час', () => {
+  it('defaults to 300 requests per hour', () => {
     expect(getPaceSettings().hourlyLimit).toBe(300);
   });
 
-  it('паузу от срыва лимит не перекрывает: она приходит первой', () => {
+  it('gives way to the pause from a failure, which comes first', () => {
     configureBackfillPace({ hourlyLimit: 1 });
     const now = nowSec();
     spendRequests(1, now);
@@ -132,8 +132,8 @@ describe('лимит запросов в час', () => {
   });
 });
 
-describe('пауза между шагами', () => {
-  it('после шага следующий не раньше, чем через паузу с добавкой', () => {
+describe('pause between steps', () => {
+  it('delays the next step by the pause plus jitter', () => {
     configureBackfillPace({ gapMs: 10_000, jitterMs: 4_000 });
     const t = 1_000_000;
 
@@ -146,13 +146,13 @@ describe('пауза между шагами', () => {
     expect(msUntilNextStep(t + wait)).toBe(0);
   });
 
-  it('без паузы шаги идут подряд', () => {
+  it('runs steps back to back without a pause', () => {
     configureBackfillPace({ gapMs: 0, jitterMs: 0 });
     markStepDone(5000);
     expect(msUntilNextStep(5000)).toBe(0);
   });
 
-  it('по умолчанию пауза — 10–14 секунд', () => {
+  it('defaults to a pause of 10–14 seconds', () => {
     expect(getPaceSettings()).toMatchObject({ gapMs: 10_000, jitterMs: 4_000 });
   });
 });

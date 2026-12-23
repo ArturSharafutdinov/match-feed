@@ -1,10 +1,10 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 
 interface ShellState {
-  /** Выдвижной ящик с подписками открыт (только на телефоне). */
+  /** The subscriptions drawer is open (phones only). */
   sideOpen: boolean;
   setSideOpen: (open: boolean) => void;
-  /** Форма новой подписки в боковой колонке раскрыта. */
+  /** The new-subscription form in the sidebar is expanded. */
   composing: boolean;
   setComposing: (open: boolean) => void;
 }
@@ -23,6 +23,6 @@ export function ShellProvider({ children }: { children: ReactNode }): JSX.Elemen
 
 export function useShell(): ShellState {
   const value = useContext(ShellContext);
-  if (!value) throw new Error('useShell используется вне ShellProvider');
+  if (!value) throw new Error('useShell must be used inside ShellProvider');
   return value;
 }

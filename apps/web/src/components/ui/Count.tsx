@@ -3,16 +3,16 @@ import './count.css';
 
 export interface CountProps {
   value: number;
-  /** accent — заливка (боковая колонка), soft — тихая (рядом с заголовком). */
+  /** accent: filled (sidebar); soft: quiet (next to a heading). */
   variant?: 'accent' | 'soft';
-  /** Нулевой счётчик по умолчанию не показывается: пусто — это победа, а не «0». */
+  /** A zero count is hidden by default: empty is a win, not a “0”. */
   showZero?: boolean;
-  /** Слова для скринридера после числа, например «непрочитанных». */
+  /** Words for screen readers after the number, e.g. “unread”. */
   srSuffix?: string;
   className?: string;
 }
 
-/** Пилюля-счётчик непрочитанного. */
+/** Unread counter pill. */
 export function Count({
   value,
   variant = 'accent',

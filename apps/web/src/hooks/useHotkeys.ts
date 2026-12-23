@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 
 export type HotkeyMap = Record<string, (event: KeyboardEvent) => void>;
 
-/** Клавиши, которые можно удерживать для повтора: прокрутка списка. Остальные срабатывают один раз. */
+/** Keys that repeat while held (list navigation). The rest fire once. */
 const REPEATABLE = new Set(['j', 'k']);
 
 function isTyping(target: EventTarget | null): boolean {
@@ -11,8 +11,8 @@ function isTyping(target: EventTarget | null): boolean {
 }
 
 /**
- * Клавиша без привязки к раскладке: при русской раскладке physical J даёт «о», но `code` остаётся KeyJ.
- * Слэш и вопрос — одна физическая клавиша, различаются по Shift.
+ * Layout-independent key: with a Russian layout the J key types a Cyrillic letter,
+ * but `code` is still KeyJ. “/” and “?” share a physical key and differ by Shift.
  */
 function physicalKey(event: KeyboardEvent): string | undefined {
   const letter = /^Key([A-Z])$/.exec(event.code);
@@ -22,10 +22,10 @@ function physicalKey(event: KeyboardEvent): string | undefined {
 }
 
 /**
- * Горячие клавиши страницы. Не срабатывают с модификаторами, во время набора текста
- * (кроме Escape), при открытом диалоге и при удержании клавиши (кроме j/k).
- * Ищет обработчик сначала по `event.key`, затем по физической клавише, чтобы работать на любой раскладке.
- * Карту можно менять на каждом рендере: подписка не пересоздаётся.
+ * Page hotkeys. They do not fire with modifiers, while typing (except Escape), with
+ * a dialog open, or on key repeat (except j/k). A handler is looked up by
+ * `event.key` first and then by the physical key, so that any layout works.
+ * The map may change on every render: the listener is not re-subscribed.
  */
 export function useHotkeys(map: HotkeyMap, enabled = true): void {
   const latest = useRef(map);

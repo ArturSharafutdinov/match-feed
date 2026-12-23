@@ -1,4 +1,4 @@
-/* Три колонки: боковая (в каркасе), список и лист чтения. На телефоне список и лист — два экрана. */
+/* Three columns: sidebar (in the shell), list and reading sheet. On phones list and sheet are two screens. */
 .feed {
   flex: 1;
   min-height: 0;

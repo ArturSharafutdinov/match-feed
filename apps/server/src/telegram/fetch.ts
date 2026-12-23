@@ -12,28 +12,28 @@ export interface FetchedPost {
   link: string;
   senderTitle: string | null;
   hasMedia: boolean;
-  /** id темы форума, если группа разбита на темы. */
+  /** Id of the forum topic, if the group is split into topics. */
   topicId: number | null;
 }
 
-/** Сколько последних сообщений смотрим при первом подключении источника. */
+/** How many recent messages are read when a source is first polled. */
 export const INITIAL_SCAN = 50;
-/** Потолок за один тик: остаток доберём следующим. */
+/** Upper bound per tick: the rest is picked up by the next one. */
 const MAX_PER_TICK = 200;
 
-/** Страница стартовой выгрузки: потолок одного запроса истории у Telegram. */
+/** A backfill page: the limit of one history request to Telegram. */
 export const HISTORY_PAGE = 100;
 
 export interface FetchResult {
   posts: FetchedPost[];
-  /** Упёрлись в потолок — у источника есть ещё непрочитанное. */
+  /** The limit was hit: the source has more unread. */
   hasMore: boolean;
 }
 
 export async function fetchNewPosts(source: SourceRow): Promise<FetchResult> {
   const raw =
     source.last_seen_msg_id === 0
-      ? // Первое подключение: берём последние сообщения, чтобы сразу было что показать.
+      ? // First poll: take the latest messages so there is something to show at once.
         await getLatest(source, INITIAL_SCAN)
       : await getSince(source, source.last_seen_msg_id, MAX_PER_TICK);
 
@@ -45,9 +45,9 @@ export async function fetchRecentPosts(source: SourceRow, limit: number): Promis
 }
 
 /**
- * Откуда начинать выгрузку окна: id самого нового сообщения, которое старше
- * `sinceDate`. Читать нужно всё, что новее него. 0 — история короче окна,
- * тогда читаем с самого начала.
+ * Where a backfill window starts: the id of the newest message older than
+ * `sinceDate`; everything newer has to be read. 0 means the history is shorter
+ * than the window, so reading starts from the very beginning.
  */
 export async function findHistoryStart(source: SourceRow, sinceDate: number): Promise<number> {
   const peer = inputPeer(source);
@@ -60,7 +60,7 @@ export async function findHistoryStart(source: SourceRow, sinceDate: number): Pr
   return (messages as unknown as Api.Message[])[0]?.id ?? 0;
 }
 
-/** id самого нового сообщения источника; 0 — источник пуст. */
+/** Id of the newest message of a source; 0 if the source is empty. */
 export async function latestMessageId(source: SourceRow): Promise<number> {
   const peer = inputPeer(source);
 
@@ -74,20 +74,20 @@ export async function latestMessageId(source: SourceRow): Promise<number> {
 
 export interface HistoryPage {
   posts: FetchedPost[];
-  /** Наибольший id среди прочитанных сообщений: следующая страница идёт после него. */
+  /** Highest id read: the next page follows it. */
   lastId: number;
-  /** Сколько сообщений вернул Telegram до схлопывания альбомов и отсева пустых. */
+  /** How many messages Telegram returned, before merging albums and dropping empty ones. */
   rawCount: number;
 }
 
 /**
- * Страница истории вперёд — от `afterId` к новым сообщениям.
+ * A page of history going forward, from `afterId` towards newer messages.
  *
- * Идём от старых к новым, как и обычный опрос: так id постов в журнале растут
- * вместе с датой, а при обрыве выгрузка продолжается с последнего id без
- * дыр. Альбом, разрезанный границей страницы, может дать запись со ссылкой на
- * не первое сообщение — на корректность это не влияет, повтор отсеет сверка
- * текста.
+ * Reading goes from old to new, like regular polling: post ids in the journal
+ * then grow with the date, and an interrupted backfill resumes from the last id
+ * with no gaps. An album cut by a page boundary may yield a record linking to a
+ * message that is not its first; that is harmless, and the repeat is caught by
+ * the text comparison.
  */
 export async function fetchHistoryPage(
   source: SourceRow,
@@ -100,13 +100,13 @@ export async function fetchHistoryPage(
 }
 
 /**
- * Сообщения новее `minId`, начиная с самых старых.
+ * Messages newer than `minId`, oldest first.
  *
- * Порядок здесь принципиален. При обычной выборке Telegram отдаёт новейшие
- * `limit` сообщений, и если источник успел написать больше потолка, всё, что
- * между ними, потерялось бы навсегда: курсор ушёл бы вперёд по максимальному id.
- * Идя от старых к новым, мы за тик забираем ближайший кусок, двигаем курсор
- * ровно на него, а хвост доберём следующим тиком.
+ * The order matters. A plain request gives the newest `limit` messages, and if
+ * the source wrote more than that, everything in between would be lost for good:
+ * the cursor would move to the highest id. Going from old to new, a tick takes
+ * the nearest chunk, moves the cursor exactly past it and leaves the tail for the
+ * next tick.
  */
 async function getSince(source: SourceRow, minId: number, limit: number): Promise<Api.Message[]> {
   const peer = inputPeer(source);
@@ -123,7 +123,7 @@ async function getSince(source: SourceRow, minId: number, limit: number): Promis
   return messages as unknown as Api.Message[];
 }
 
-/** Последние сообщения источника, в хронологическом порядке. */
+/** The latest messages of a source, in chronological order. */
 async function getLatest(source: SourceRow, limit: number): Promise<Api.Message[]> {
   const peer = inputPeer(source);
 
@@ -132,14 +132,14 @@ async function getLatest(source: SourceRow, limit: number): Promise<Api.Message[
     return client.getMessages(peer, { limit: Math.min(limit, MAX_PER_TICK) });
   });
 
-  // Здесь Telegram отдаёт от новых к старым — разворачиваем.
+  // Telegram returns newest first here, so reverse.
   return [...(messages as unknown as Api.Message[])].reverse();
 }
 
 /**
- * Пост с несколькими фото приходит как несколько сообщений с общим groupedId.
- * Схлопываем их в одну запись: текст лежит в одном из сообщений альбома,
- * ссылку строим на первое.
+ * A post with several photos arrives as several messages sharing a groupedId.
+ * They are merged into one record: the text is in one message of the album, and
+ * the link points to the first.
  */
 function collapseAlbums(messages: Api.Message[], source: SourceRow): FetchedPost[] {
   const username = source.username;
@@ -179,8 +179,8 @@ function collapseAlbums(messages: Api.Message[], source: SourceRow): FetchedPost
 }
 
 function toPost(message: Api.Message, username: string): FetchedPost | null {
-  // `message.message` — это и текст сообщения, и подпись к медиа. Объявления и
-  // новостные посты почти всегда медиа + подпись, так что отдельной ветки не нужно.
+  // `message.message` is both the text and the caption of media. Ads and news
+  // posts are almost always media plus caption, so no separate branch is needed.
   const text = (message.message ?? '').trim();
   if (!text) return null;
 
@@ -198,12 +198,12 @@ function toPost(message: Api.Message, username: string): FetchedPost | null {
 }
 
 /**
- * id темы, к которой относится сообщение.
+ * Id of the forum topic a message belongs to.
  *
- * Telegram помечает такие сообщения флагом `forumTopic` и кладёт корень ветки в
- * `replyToTopId`. У прямого ответа на первое сообщение темы `replyToTopId` пуст,
- * и корнем выступает `replyToMsgId`. Сообщения в теме General заголовка ответа
- * не имеют вовсе — для них ссылка остаётся обычной.
+ * Telegram flags such messages with `forumTopic` and puts the root of the thread
+ * in `replyToTopId`. For a direct reply to the first message of a topic it is
+ * empty, and `replyToMsgId` is the root. Messages in the General topic have no
+ * reply header at all, so their link stays plain.
  */
 function forumTopicId(message: Api.Message): number | null {
   const replyTo = message.replyTo;

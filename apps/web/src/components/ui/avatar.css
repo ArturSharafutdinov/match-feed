@@ -28,7 +28,7 @@
   --avatar-size: 48px;
 }
 
-/* Тон не бывает фиолетовым: набор подобран под мятный акцент. */
+/* No purple tones: the set is chosen to sit with the mint accent. */
 .ui-avatar--tone-0 {
   --h: 165;
 }

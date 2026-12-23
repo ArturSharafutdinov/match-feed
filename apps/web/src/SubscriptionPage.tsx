@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams, Navigate } from 'react-router-dom';
 import { api } from './api';
-import { pluralRu } from './i18n/plural';
+import { useText } from './i18n/locale';
 import { KeywordsTab } from './components/KeywordsTab';
 import { MatchFeed } from './components/MatchFeed';
 import { SettingsTab } from './components/SettingsTab';
@@ -13,21 +13,16 @@ import { Note } from './components/ui/Note';
 import { SkeletonRows } from './components/ui/Skeleton';
 import { Switch } from './components/ui/Switch';
 import { Tabs } from './components/ui/Tabs';
+import { switchText } from './components/subscription/switchText';
+import { subscriptionPageText } from './SubscriptionPage.text';
 import './components/subscription/subscription-page.css';
 
-const SOURCE_FORMS: [string, string, string] = ['источник', 'источника', 'источников'];
-const SET_FORMS: [string, string, string] = [
-  'подключённый набор',
-  'подключённых набора',
-  'подключённых наборов',
-];
-/** После «у»: «у 1 человека», «у 2 человек». */
-const MEMBER_GENITIVE_FORMS: [string, string, string] = ['человека', 'человек', 'человек'];
-
-/** Страница подписки: шапка с паузой, вкладки и содержимое выбранной вкладки. */
+/** Subscription page: a header with the pause switch, the tabs and the selected tab’s content. */
 export function SubscriptionPage(): JSX.Element {
   const { id, tab } = useParams<{ id: string; tab?: string }>();
   const subscriptionId = Number(id);
+  const t = useText(subscriptionPageText);
+  const toggle = useText(switchText);
 
   const queryClient = useQueryClient();
   const {
@@ -39,7 +34,7 @@ export function SubscriptionPage(): JSX.Element {
   } = useQuery({ queryKey: ['subscriptions'], queryFn: api.subscriptions });
   const subscription = subscriptions?.find((candidate) => candidate.id === subscriptionId);
 
-  // Тот же запрос, что и во вкладке «Источники»: кэш общий, лишних обращений к серверу нет.
+  // Same query key as the Sources tab, so the cache is shared and nothing is requested twice.
   const { data: sources } = useQuery({
     queryKey: ['sources', subscriptionId],
     queryFn: () => api.sources(subscriptionId),
@@ -60,7 +55,7 @@ export function SubscriptionPage(): JSX.Element {
         <div className="subscription__bar">
           <MenuButton />
         </div>
-        <SkeletonRows label="Загружаю подписку…" count={4} />
+        <SkeletonRows label={t.loading} count={4} />
       </div>
     );
   }
@@ -72,12 +67,12 @@ export function SubscriptionPage(): JSX.Element {
           <MenuButton />
         </div>
         <ErrorState
-          title="Не удалось загрузить подписку."
+          title={t.loadFailed}
           onRetry={() => void refetch()}
           retrying={isFetching}
           className="subscription__error"
         >
-          Сервер не ответил. Проверьте соединение и повторите попытку.
+          {t.noResponse}
         </ErrorState>
       </div>
     );
@@ -89,21 +84,14 @@ export function SubscriptionPage(): JSX.Element {
   const own = subscription.is_own === 1;
   const base = `/subscriptions/${subscriptionId}`;
 
-  // Чужая подписка читается и настраивается только в части уведомлений: это единственный
-  // сигнал «только чтение» в шапке, плашек на каждой вкладке нет.
+  // A member can only read someone else’s subscription and set their own notifications. This line
+  // is the only “read-only” signal in the header; the tabs have no banner of their own.
   const parts: string[] = [];
-  if (!own) parts.push(`Ведёт ${subscription.owner_name ?? 'другой участник'}, только чтение`);
-  else if (subscription.member_count > 0)
-    parts.push(
-      `Доступ у ${subscription.member_count} ${pluralRu(subscription.member_count, MEMBER_GENITIVE_FORMS)}`,
-    );
+  if (!own) parts.push(t.managedBy(subscription.owner_name));
+  else if (subscription.member_count > 0) parts.push(t.sharedWith(subscription.member_count));
   if (sources) {
-    parts.push(
-      sources.length === 0
-        ? 'Источников пока нет'
-        : `${sources.length} ${pluralRu(sources.length, SOURCE_FORMS)}`,
-    );
-    if (sets && sets.length > 0) parts.push(`${sets.length} ${pluralRu(sets.length, SET_FORMS)}`);
+    parts.push(sources.length === 0 ? t.noSources : t.sources(sources.length));
+    if (sets && sets.length > 0) parts.push(t.attachedSets(sets.length));
   }
 
   return (
@@ -124,46 +112,33 @@ export function SubscriptionPage(): JSX.Element {
           label={
             own
               ? active
-                ? 'Подписка активна'
-                : 'Подписка на паузе'
+                ? toggle.ownActive
+                : toggle.ownPaused
               : active
-                ? 'Получаю подписку'
-                : 'Заглушена для меня'
+                ? toggle.memberActive
+                : toggle.memberMuted
           }
         />
       </header>
 
       <Tabs
         className="subscription__tabs"
-        label="Разделы подписки"
+        label={t.tabsLabel}
         items={[
-          { to: base, label: 'Совпадения', end: true },
-          { to: `${base}/sources`, label: 'Источники' },
-          { to: `${base}/keywords`, label: 'Ключевые слова' },
-          { to: `${base}/settings`, label: 'Настройки' },
+          { to: base, label: t.matches, end: true },
+          { to: `${base}/sources`, label: t.sourcesTab },
+          { to: `${base}/keywords`, label: t.keywords },
+          { to: `${base}/settings`, label: t.settings },
         ]}
       />
 
-      {own && !active && (
-        <Note className="subscription__paused">
-          Подписка на паузе — источники не опрашиваются. Включить её можно переключателем в шапке
-          страницы.
-        </Note>
-      )}
+      {own && !active && <Note className="subscription__paused">{t.pausedNote}</Note>}
 
       {!own && subscription.paused_by_owner === 1 && (
-        <Note className="subscription__paused">
-          Владелец приостановил подписку, поэтому новых совпадений пока нет. Всё найденное раньше
-          осталось в ленте.
-        </Note>
+        <Note className="subscription__paused">{t.pausedByOwnerNote}</Note>
       )}
 
-      {!own && !active && (
-        <Note className="subscription__paused">
-          Подписка заглушена для вас: новое не копится и уведомления не приходят. Включить её можно
-          переключателем в шапке страницы.
-        </Note>
-      )}
+      {!own && !active && <Note className="subscription__paused">{t.mutedNote}</Note>}
 
       {!tab ? (
         <div className="subscription__body">
@@ -175,13 +150,13 @@ export function SubscriptionPage(): JSX.Element {
             {tab === 'sources' && (
               <SourcesTab
                 subscriptionId={subscriptionId}
-                readOnlyFor={own ? undefined : (subscription.owner_name ?? 'владелец')}
+                readOnlyFor={own ? undefined : (subscription.owner_name ?? t.owner)}
               />
             )}
             {tab === 'keywords' && (
               <KeywordsTab
                 subscriptionId={subscriptionId}
-                readOnlyFor={own ? undefined : (subscription.owner_name ?? 'владелец')}
+                readOnlyFor={own ? undefined : (subscription.owner_name ?? t.owner)}
               />
             )}
             {tab === 'settings' && <SettingsTab subscription={subscription} />}

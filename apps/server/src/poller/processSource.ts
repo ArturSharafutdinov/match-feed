@@ -18,17 +18,17 @@ export interface ProcessResult {
   scanned: number;
   matched: number;
   duplicates: number;
-  /** У источника осталось непрочитанное — стоит проверить его снова сразу. */
+  /** The source has more unread, so it is worth checking again right away. */
   hasMore: boolean;
 }
 
 /**
- * Читает новые сообщения источника и раскладывает их по группам поиска.
+ * Reads the new messages of a source and spreads them over subscriptions.
  *
- * Источник общий, поэтому Telegram опрашивается **один раз**, сколько бы групп
- * его ни использовало, а дальше один и тот же набор сообщений прогоняется через
- * правила каждой группы отдельно. Курсор `last_seen_msg_id` тоже общий — он
- * относится к источнику, а не к группе.
+ * A source is shared, so Telegram is polled **once** however many subscriptions
+ * use it, and the same messages are then run through the rules of each one. The
+ * `last_seen_msg_id` cursor is shared too: it belongs to the source, not to a
+ * subscription.
  */
 export async function processSource(source: SourceRow): Promise<ProcessResult> {
   const bindings = activeBindings(source.id);
@@ -40,15 +40,14 @@ export async function processSource(source: SourceRow): Promise<ProcessResult> {
   let duplicates = 0;
 
   for (const binding of bindings) {
-    // Источник, только что привязанный к новой группе, не должен молчать до
-    // следующего поста: курсор уже далеко впереди, поэтому для такой связи
-    // отдельно прогоняем свежую историю.
+    // A source just added to a subscription must not stay silent until the next
+    // post: the cursor is far ahead, so recent history is run for this link.
     const forBinding = binding.backfill_pending
       ? await fetchRecentPosts(source, INITIAL_SCAN)
       : posts;
 
-    // Отсечка по времени возобновления к свежепривязанному источнику не
-    // применяется: его историю пользователь хочет видеть именно сейчас.
+    // The resume cutoff does not apply to a newly added source: the user wants to
+    // see its history right now.
     const result = applyToSubscription(binding, forBinding, !binding.backfill_pending);
     matched += result.matched;
     duplicates += result.duplicates;
@@ -60,19 +59,19 @@ export async function processSource(source: SourceRow): Promise<ProcessResult> {
     (max, post) => Math.max(max, post.messageId),
     source.last_seen_msg_id,
   );
-  // Курсор двигаем даже когда ничего не совпало: иначе те же сообщения
-  // будут перечитываться на каждом тике.
+  // Move the cursor even when nothing matched, or the same messages would be
+  // read again on every tick.
   if (highestId > source.last_seen_msg_id) advanceLastSeen(source.id, highestId);
 
   return { scanned: posts.length, matched, duplicates, hasMore };
 }
 
 /**
- * Прогоняет сообщения через правила подписки и записывает совпадения.
+ * Runs messages through the rules of a subscription and records the matches.
  *
- * Сообщения стартовой выгрузки (`origin: 'backfill'`) идут тем же путём, но без
- * уведомлений и без отсечки по паузе: это архив, а не новости. Дубли для них
- * ищутся по дате публикации, а в ленте они сразу прочитаны.
+ * Backfilled messages (`origin: 'backfill'`) take the same path but without
+ * notifications or the pause cutoff: they are an archive, not news. Their
+ * duplicates are found by publication date, and they show as read in the feed.
  */
 export function applyToSubscription(
   binding: BoundSource,
@@ -90,14 +89,14 @@ export function applyToSubscription(
   let duplicates = 0;
 
   for (const post of posts) {
-    // Опубликовано, пока подписка стояла на паузе, — пропускаем.
+    // Published while the subscription was paused: skip.
     if (cutoff !== null && post.date < cutoff) continue;
 
     const result = matchCompiled(post.text, rules);
     if (!result.matched) continue;
 
     const hash = textHash(post.text);
-    // Тот же пост из другого источника внутри окна — сохраняем, но не уведомляем.
+    // The same post from another source within the window: keep it, do not notify.
     const original = findCrossPostOriginal(
       subscription.id,
       hash,
@@ -121,7 +120,7 @@ export function applyToSubscription(
       isRead: archive,
     });
 
-    // null означает, что это сообщение уже записано в этой группе поиска.
+    // null means the subscription already has this message.
     if (id === null) continue;
 
     if (original) {
@@ -146,9 +145,9 @@ export interface TestHit {
 }
 
 /**
- * Сухой прогон по последним сообщениям: показать, что нашлось бы, ничего не
- * сохраняя. Нужен, чтобы подобрать ключевые слова, не дожидаясь новых сообщений
- * и не засоряя ленту мусорными совпадениями.
+ * A dry run over recent messages: shows what would be found without saving
+ * anything, so keywords can be tuned without waiting for new messages or filling
+ * the feed with junk.
  */
 export async function testSource(
   source: SourceRow,

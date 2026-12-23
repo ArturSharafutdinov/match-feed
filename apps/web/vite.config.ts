@@ -5,8 +5,8 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
-    // Фронт ходит на тот же origin, а Vite проксирует на сервер — не нужен CORS
-    // и не нужно прописывать адрес API в коде.
+    // The frontend calls its own origin and Vite proxies to the server, so there
+    // is no CORS setup and no API address in the code.
     proxy: {
       '/api': {
         target: 'http://127.0.0.1:3001',

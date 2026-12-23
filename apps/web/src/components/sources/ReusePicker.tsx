@@ -1,14 +1,42 @@
 import { useId, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { api, type KnownSource, type Source } from '../../api';
+import { useText } from '../../i18n/locale';
 import { Button } from '../ui/Button';
 import { Note } from '../ui/Note';
 import './reuse-picker.css';
 
+const en = {
+  toggle: 'Add a source from another subscription',
+  loading: 'Loading sources…',
+  loadFailed: 'Couldn’t load the sources.',
+  retry: 'Try again',
+  noResponse: 'The server didn’t respond. Check your connection and try again.',
+  allAdded: 'All known sources are already in this subscription.',
+  alreadyIn: (names: string) => `already in: ${names}`,
+  addHereName: (name: string) => `Add here “${name}”`,
+  addHere: 'Add here',
+  collapse: 'Collapse',
+};
+
+const ru: typeof en = {
+  toggle: 'Добавить источник из другой подписки',
+  loading: 'Загружаю источники…',
+  loadFailed: 'Не удалось загрузить источники.',
+  retry: 'Повторить',
+  noResponse: 'Сервер не ответил. Проверьте соединение и повторите попытку.',
+  allAdded: 'Все известные источники уже добавлены в эту подписку.',
+  alreadyIn: (names) => `уже в: ${names}`,
+  addHereName: (name) => `Добавить сюда «${name}»`,
+  addHere: 'Добавить сюда',
+  collapse: 'Свернуть',
+};
+
+const reusePickerText = { en, ru };
+
 /**
- * Добавление источника, который уже заведён в другой подписке.
- * Запись остаётся одна, поэтому Telegram опрашивается один раз независимо от
- * того, в скольких группах источник используется.
+ * Adds a source that already exists in another subscription. The record stays a single one, so
+ * Telegram is polled once however many subscriptions use the source.
  */
 export function ReusePicker({
   subscriptionId,
@@ -23,6 +51,7 @@ export function ReusePicker({
 }): JSX.Element {
   const [open, setOpen] = useState(false);
   const panelId = useId();
+  const t = useText(reusePickerText);
 
   const {
     data: known,
@@ -53,25 +82,25 @@ export function ReusePicker({
         aria-controls={panelId}
         onClick={() => setOpen(!open)}
       >
-        Добавить источник из другой подписки
+        {t.toggle}
       </Button>
 
       <div id={panelId} hidden={!open}>
         <div aria-live="polite">
-          {isLoading && <p className="reuse-picker__status">Загружаю источники…</p>}
+          {isLoading && <p className="reuse-picker__status">{t.loading}</p>}
         </div>
 
         {isError && (
           <Note
             tone="danger"
-            title="Не удалось загрузить источники."
+            title={t.loadFailed}
             actions={
               <Button variant="accent" onClick={() => void refetch()} disabled={isFetching}>
-                Повторить
+                {t.retry}
               </Button>
             }
           >
-            Сервер не ответил. Проверьте соединение и повторите попытку.
+            {t.noResponse}
           </Note>
         )}
 
@@ -81,11 +110,7 @@ export function ReusePicker({
           </Note>
         )}
 
-        {known && available.length === 0 && (
-          <p className="reuse-picker__status">
-            Все известные источники уже добавлены в эту подписку.
-          </p>
-        )}
+        {known && available.length === 0 && <p className="reuse-picker__status">{t.allAdded}</p>}
 
         {available.length > 0 && (
           <ul className="reuse-picker__list">
@@ -97,17 +122,17 @@ export function ReusePicker({
                     <span className="reuse-picker__name">{name}</span>
                     {source.subscription_names && (
                       <span className="reuse-picker__where">
-                        уже в: {source.subscription_names}
+                        {t.alreadyIn(source.subscription_names)}
                       </span>
                     )}
                   </span>
                   <Button
                     size="sm"
                     disabled={link.isPending}
-                    aria-label={`Добавить сюда «${name}»`}
+                    aria-label={t.addHereName(name)}
                     onClick={() => guard(name, () => link.mutate(source.id))}
                   >
-                    Добавить сюда
+                    {t.addHere}
                   </Button>
                 </li>
               );
@@ -122,7 +147,7 @@ export function ReusePicker({
             className="reuse-picker__close"
             onClick={() => setOpen(false)}
           >
-            Свернуть
+            {t.collapse}
           </Button>
         )}
       </div>

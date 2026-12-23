@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { SESSION_COOKIE, userForToken } from './session.js';
 import type { UserRow } from '../db/types.js';
+import { ApiError } from '../i18n/api.js';
 import { EXPORT_PREFIX } from '../routes/export.js';
 
 declare module 'fastify' {
@@ -9,7 +10,7 @@ declare module 'fastify' {
   }
 }
 
-/** Пути, доступные без сессии: сам вход и отдача статики. */
+/** Paths that need no session: signing in itself and the health check. */
 const PUBLIC_API = new Set([
   '/api/health',
   '/api/auth/login-code',
@@ -19,22 +20,21 @@ const PUBLIC_API = new Set([
 ]);
 
 /**
- * Проверка сессии для всех /api/*.
+ * Checks the session on every /api/* request.
  *
- * Список открытых путей задан явным перечислением, а не префиксом: при
- * добавлении нового роута он по умолчанию окажется закрытым, и это правильная
- * сторона для ошибки.
+ * Open paths are listed one by one rather than by prefix: a new route is closed
+ * by default, which is the right side to err on.
  */
 export function registerAuth(app: FastifyInstance): void {
-  app.addHook('preHandler', async (request, reply) => {
+  app.addHook('preHandler', async (request) => {
     const url = request.url.split('?')[0] ?? '';
     if (!url.startsWith('/api/')) return;
 
-    // Выдача данных потребителям не знает про сессии: там свой токен, и
-    // проверяет его сам плагин. Это единственное исключение из перечисления
-    // выше, и оно ограничено одним префиксом. Путь проверяется и как пришёл, и
-    // после схлопывания `..`: адрес вроде `/api/export/v1/../subscriptions`
-    // не должен обойти вход, даже если роутер когда-нибудь начнёт его сводить.
+    // The export API has no sessions: it has its own token, checked by its
+    // plugin. This is the only exception to the list above, limited to one
+    // prefix. The path is checked both as received and with `..` collapsed, so
+    // that an address like `/api/export/v1/../subscriptions` cannot skip the
+    // session check even if the router ever starts resolving it.
     if (url.startsWith(EXPORT_PREFIX) && normalizedPath(request.url).startsWith(EXPORT_PREFIX))
       return;
 
@@ -42,12 +42,12 @@ export function registerAuth(app: FastifyInstance): void {
 
     if (PUBLIC_API.has(url)) return;
     if (!request.user) {
-      return reply.code(401).send({ error: 'Требуется вход' });
+      throw new ApiError(401, (t) => t.signInRequired);
     }
   });
 }
 
-/** Путь после схлопывания `.` и `..`, как его читает браузер и WHATWG-парсер. */
+/** The path with `.` and `..` collapsed, as a browser or the WHATWG parser reads it. */
 function normalizedPath(rawUrl: string): string {
   try {
     return new URL(rawUrl, 'http://localhost').pathname;
@@ -56,18 +56,14 @@ function normalizedPath(rawUrl: string): string {
   }
 }
 
-/** Пользователь запроса. Вызывается только под защищённым роутом. */
+/** The user of the request. Call it only behind a protected route. */
 export function currentUser(request: FastifyRequest): UserRow {
-  if (!request.user) throw new Error('Роут вызван без проверки сессии');
+  if (!request.user) throw new Error('Route reached without a session check');
   return request.user;
 }
 
 export function requireAdmin(request: FastifyRequest): UserRow {
   const user = currentUser(request);
-  if (!user.is_admin) {
-    const error = new Error('Недостаточно прав') as Error & { statusCode?: number };
-    error.statusCode = 403;
-    throw error;
-  }
+  if (!user.is_admin) throw new ApiError(403, (t) => t.forbidden);
   return user;
 }

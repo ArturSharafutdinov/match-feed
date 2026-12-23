@@ -10,10 +10,10 @@ import { runDigestTick } from '../notify/digest.js';
 import { subscribe, type FeedEvent } from '../notify/feed.js';
 
 let app: FastifyInstance;
-/** Сессионные куки двух пользователей: второй нужен для проверок изоляции. */
+/** Session cookies of two users: the second one is for the isolation checks. */
 const cookies: Record<number, string> = {};
 
-/** Только те поля запроса, которые используются в тестах. */
+/** Only the request fields the tests use. */
 interface Inject {
   method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   url: string;
@@ -21,7 +21,7 @@ interface Inject {
   headers?: Record<string, string>;
 }
 
-/** Запрос от имени пользователя (по умолчанию — первого). */
+/** A request on behalf of a user (the first by default). */
 function as(userId: number) {
   return (options: Inject) =>
     app.inject({
@@ -52,12 +52,12 @@ beforeEach(() => {
     db.prepare(
       `INSERT INTO users (id, telegram_user_id, telegram_chat_id, display_name, is_admin, created_at)
        VALUES (?, ?, ?, ?, ?, 0)`,
-    ).run(id, telegramId, telegramId, `Пользователь ${id}`, id === 1 ? 1 : 0);
+    ).run(id, telegramId, telegramId, `User ${id}`, id === 1 ? 1 : 0);
     cookies[id] = createSession(id);
   }
 });
 
-/** Резолвленный источник, привязанный к группе — без обращения к Telegram. */
+/** A resolved source added to a subscription, without calling Telegram. */
 function seedSource(subscriptionId: number, username: string): number {
   const db = getDb();
   const existing = db.prepare('SELECT id FROM sources WHERE username = ?').get(username) as
@@ -88,8 +88,8 @@ async function createSubscription(name = 'Gaming console'): Promise<number> {
   return response.json().id as number;
 }
 
-describe('группы поиска', () => {
-  it('создаются, читаются и обновляются', async () => {
+describe('subscriptions', () => {
+  it('are created, read and updated', async () => {
     const id = await createSubscription();
 
     const list = await as(1)({ method: 'GET', url: '/api/subscriptions' });
@@ -113,7 +113,7 @@ describe('группы поиска', () => {
     expect(JSON.parse(updated.json().quiet_hours)).toEqual({ from: 23, to: 8 });
   });
 
-  it('отвергают пустое имя', async () => {
+  it('reject an empty name', async () => {
     const response = await as(1)({
       method: 'POST',
       url: '/api/subscriptions',
@@ -122,7 +122,7 @@ describe('группы поиска', () => {
     expect(response.statusCode).toBe(400);
   });
 
-  it('интервал опроса нельзя опустить ниже минуты', async () => {
+  it('do not allow a polling interval under a minute', async () => {
     const id = await createSubscription();
     const response = await as(1)({
       method: 'PATCH',
@@ -133,8 +133,8 @@ describe('группы поиска', () => {
   });
 });
 
-describe('возврат из тихого режима', () => {
-  /** Свежее совпадение в группе: вставка и решение о доставке, как это делает поллер. */
+describe('leaving silent mode', () => {
+  /** A fresh match of the subscription: insert and delivery decision, as in the poller. */
   function arrive(subscriptionId: number, sourceId: number, messageId: number): void {
     const id = insertMatch({
       subscriptionId: subscriptionId,
@@ -163,22 +163,22 @@ describe('возврат из тихого режима', () => {
     });
 
   it.each(['instant', 'digest'])(
-    'накопленное до тишины и за её время не приходит в Telegram после возврата в %s',
+    'does not send to Telegram what piled up before and during silence, after returning to %s',
     async (mode) => {
       const subscriptionId = await createSubscription();
       const sourceId = seedSource(subscriptionId, 'alpha');
 
-      // Две находки копятся в сводке и в Telegram ещё не ушли.
+      // Two matches pile up for a digest and have not reached Telegram yet.
       await setMode(subscriptionId, 'digest');
       arrive(subscriptionId, sourceId, 1);
       arrive(subscriptionId, sourceId, 2);
       expect(pendingMatches(subscriptionId)).toHaveLength(2);
 
-      // Рассылку выключили, ещё одно объявление пришло в тишине.
+      // Delivery is turned off, one more ad arrives in silence.
       await setMode(subscriptionId, 'silent');
       arrive(subscriptionId, sourceId, 3);
 
-      // Рассылку включили: старое пропускается, а в ленте оно остаётся.
+      // Delivery is turned on: the old ones are skipped but stay in the feed.
       await setMode(subscriptionId, mode);
       expect(pendingMatches(subscriptionId)).toHaveLength(0);
 
@@ -191,13 +191,13 @@ describe('возврат из тихого режима', () => {
       const feed = await as(1)({ method: 'GET', url: '/api/matches' });
       expect(feed.json().items).toHaveLength(3);
 
-      // А вот новое после включения доставляется как обычно.
+      // What is new after turning on is delivered as usual.
       arrive(subscriptionId, sourceId, 4);
       expect(pendingMatches(subscriptionId)).toHaveLength(mode === 'digest' ? 1 : 0);
     },
   );
 
-  it('смена одного режима на другой без тишины ничего не пропускает', async () => {
+  it('skips nothing when changing between modes without silence', async () => {
     const subscriptionId = await createSubscription();
     const sourceId = seedSource(subscriptionId, 'alpha');
 
@@ -209,8 +209,8 @@ describe('возврат из тихого режима', () => {
   });
 });
 
-describe('источники', () => {
-  it('приватная ссылка отклоняется с понятным текстом и до обращения к Telegram', async () => {
+describe('sources', () => {
+  it('rejects a private link with a clear message and without calling Telegram', async () => {
     const id = await createSubscription();
     const response = await as(1)({
       method: 'POST',
@@ -224,8 +224,8 @@ describe('источники', () => {
   });
 });
 
-describe('ключевые слова', () => {
-  it('заводятся всех трёх типов', async () => {
+describe('keywords', () => {
+  it('can be added in all three kinds', async () => {
     const subscriptionId = await createSubscription();
 
     for (const kind of ['include', 'require', 'exclude'] as const) {
@@ -244,7 +244,7 @@ describe('ключевые слова', () => {
     expect(list.json()).toHaveLength(3);
   });
 
-  it('не допускают дублей', async () => {
+  it('refuse duplicates', async () => {
     const subscriptionId = await createSubscription();
     const payload = { term: 'PS5', kind: 'include' as const };
 
@@ -258,7 +258,7 @@ describe('ключевые слова', () => {
     expect(second.statusCode).toBe(409);
   });
 
-  it('не принимают слово из одних знаков препинания', async () => {
+  it('refuse a word made of punctuation only', async () => {
     const subscriptionId = await createSubscription();
     const response = await as(1)({
       method: 'POST',
@@ -268,9 +268,9 @@ describe('ключевые слова', () => {
     expect(response.statusCode).toBe(400);
   });
 
-  it('не принимают чужой источник', async () => {
-    const first = await createSubscription('Первая');
-    const second = await createSubscription('Вторая');
+  it('refuse a source of another subscription', async () => {
+    const first = await createSubscription('First');
+    const second = await createSubscription('Second');
     const sourceId = seedSource(second, 'other');
 
     const response = await as(1)({
@@ -281,7 +281,7 @@ describe('ключевые слова', () => {
     expect(response.statusCode).toBe(400);
   });
 
-  describe('списком', () => {
+  describe('in bulk', () => {
     const bulk = (subscriptionId: number, payload: Record<string, unknown>, userId = 1) =>
       as(userId)({
         method: 'POST',
@@ -293,7 +293,7 @@ describe('ключевые слова', () => {
         .prepare('SELECT term, kind, source_id FROM keywords WHERE subscription_id = ? ORDER BY id')
         .all(subscriptionId);
 
-    it('добавляют общие слова всех трёх видов за один запрос', async () => {
+    it('adds shared words of all three kinds in one request', async () => {
       const subscriptionId = await createSubscription();
 
       const response = await bulk(subscriptionId, {
@@ -314,7 +314,7 @@ describe('ключевые слова', () => {
       ]);
     });
 
-    it('пропускают дубли по нормализованному виду, пустые строки и негодные слова', async () => {
+    it('skips duplicates by normalised form, empty lines and bad words', async () => {
       const subscriptionId = await createSubscription();
       await as(1)({
         method: 'POST',
@@ -324,7 +324,7 @@ describe('ключевые слова', () => {
 
       const response = await bulk(subscriptionId, {
         include: ['ps5', 'Vue.js', 'vue js', '   ', '!!!', 'x'.repeat(101), 'ёлка'],
-        // Тот же термин в другом виде — другое слово, оно добавляется.
+        // The same term in another kind is a different keyword and is added.
         exclude: ['ps5'],
       });
 
@@ -341,7 +341,7 @@ describe('ключевые слова', () => {
       ]);
     });
 
-    it('не считают дублем слово, которое есть только у источника', async () => {
+    it('does not count a word that only a source has as a duplicate', async () => {
       const subscriptionId = await createSubscription();
       const sourceId = seedSource(subscriptionId, 'channel');
       await as(1)({
@@ -356,7 +356,7 @@ describe('ключевые слова', () => {
       expect(stored(subscriptionId)).toHaveLength(2);
     });
 
-    it('отказывают, когда слов больше предела, и ничего не добавляют', async () => {
+    it('refuses more words than the limit and adds nothing', async () => {
       const subscriptionId = await createSubscription();
       const include = Array.from({ length: 301 }, (_, index) => `слово${index}`);
 
@@ -366,7 +366,7 @@ describe('ключевые слова', () => {
       expect(stored(subscriptionId)).toEqual([]);
     });
 
-    it('не пускают в чужую подписку', async () => {
+    it('does not work on someone else’s subscription', async () => {
       const subscriptionId = await createSubscription();
 
       const response = await bulk(subscriptionId, { include: ['ps5'] }, 2);
@@ -377,8 +377,8 @@ describe('ключевые слова', () => {
   });
 });
 
-describe('лента и статистика', () => {
-  it('отдаёт пустую ленту и нулевую статистику на чистой базе', async () => {
+describe('feed and statistics', () => {
+  it('returns an empty feed and zero counters on a clean database', async () => {
     const matches = await as(1)({ method: 'GET', url: '/api/matches' });
     expect(matches.json()).toEqual({ items: [], nextCursor: null });
 
@@ -386,7 +386,7 @@ describe('лента и статистика', () => {
     expect(stats.json()).toMatchObject({ unreadTotal: 0, floodWaitUntil: null, hasSession: false });
   });
 
-  it('считает непрочитанное по группам и умеет прочитать всё', async () => {
+  it('counts unread per subscription and can mark all as read', async () => {
     const subscriptionId = await createSubscription();
     const sourceId = seedSource(subscriptionId, 'x');
     getDb()
@@ -408,10 +408,10 @@ describe('лента и статистика', () => {
   });
 });
 
-describe('переиспользование источников', () => {
-  it('один источник живёт в нескольких группах поиска', async () => {
+describe('reusing sources', () => {
+  it('keeps one source in several subscriptions', async () => {
     const gaming = await createSubscription('Gaming console');
-    const news = await createSubscription('Технологии');
+    const news = await createSubscription('Tech');
     const sourceId = seedSource(gaming, 'baraholka');
 
     const linked = await as(1)({
@@ -423,7 +423,7 @@ describe('переиспользование источников', () => {
     expect(linked.statusCode).toBe(201);
     expect(linked.json()).toMatchObject({ source_id: sourceId, subscription_id: news });
 
-    // Запись источника по-прежнему одна — Telegram опрашивается один раз.
+    // There is still one source record, so Telegram is polled once.
     expect(getDb().prepare('SELECT COUNT(*) AS n FROM sources').get()).toEqual({ n: 1 });
     expect(getDb().prepare('SELECT COUNT(*) AS n FROM subscription_sources').get()).toEqual({
       n: 2,
@@ -438,9 +438,9 @@ describe('переиспользование источников', () => {
     }
   });
 
-  it('добавление той же ссылки во вторую группу не плодит второй источник', async () => {
-    const first = await createSubscription('Первая');
-    const second = await createSubscription('Вторая');
+  it('does not create a second source when the same link is added to another one', async () => {
+    const first = await createSubscription('First');
+    const second = await createSubscription('Second');
     seedSource(first, 'baraholka');
 
     const response = await as(1)({
@@ -453,7 +453,7 @@ describe('переиспользование источников', () => {
     expect(getDb().prepare('SELECT COUNT(*) AS n FROM sources').get()).toEqual({ n: 1 });
   });
 
-  it('повторная привязка к той же группе не создаёт дубль', async () => {
+  it('does not duplicate a repeated add to the same subscription', async () => {
     const subscriptionId = await createSubscription();
     const sourceId = seedSource(subscriptionId, 'baraholka');
 
@@ -469,9 +469,9 @@ describe('переиспользование источников', () => {
     });
   });
 
-  it('привязка к новой группе помечается на догонку истории', async () => {
-    const first = await createSubscription('Первая');
-    const second = await createSubscription('Вторая');
+  it('marks a link to a new subscription for a history catch-up', async () => {
+    const first = await createSubscription('First');
+    const second = await createSubscription('Second');
     const sourceId = seedSource(first, 'baraholka');
 
     const linked = await as(1)({
@@ -480,14 +480,14 @@ describe('переиспользование источников', () => {
       payload: { source_id: sourceId },
     });
 
-    // Общий курсор источника уже ушёл вперёд, поэтому новая группа без догонки
-    // молчала бы до следующего поста.
+    // The source’s shared cursor has moved on, so without a catch-up the new
+    // subscription would stay empty until the next post.
     expect(linked.json().backfill_pending).toBe(1);
   });
 
-  it('настройки привязки у групп независимы', async () => {
-    const first = await createSubscription('Первая');
-    const second = await createSubscription('Вторая');
+  it('keeps the settings of links independent', async () => {
+    const first = await createSubscription('First');
+    const second = await createSubscription('Second');
     const sourceId = seedSource(first, 'baraholka');
     const linked = await as(1)({
       method: 'POST',
@@ -508,9 +508,9 @@ describe('переиспользование источников', () => {
     expect(inSecond.json()[0]).toMatchObject({ use_own_keywords_only: 1, enabled: 0 });
   });
 
-  it('отвязка от одной группы не трогает остальные', async () => {
-    const first = await createSubscription('Первая');
-    const second = await createSubscription('Вторая');
+  it('leaves other subscriptions alone when removed from one', async () => {
+    const first = await createSubscription('First');
+    const second = await createSubscription('Second');
     const sourceId = seedSource(first, 'baraholka');
     const linked = await as(1)({
       method: 'POST',
@@ -524,13 +524,13 @@ describe('переиспользование источников', () => {
     });
     expect(removed.statusCode).toBe(204);
 
-    // Источник остался, потому что им пользуется первая группа.
+    // The source stayed because the first subscription uses it.
     expect(getDb().prepare('SELECT COUNT(*) AS n FROM sources').get()).toEqual({ n: 1 });
     const inFirst = await as(1)({ method: 'GET', url: `/api/subscriptions/${first}/sources` });
     expect(inFirst.json()).toHaveLength(1);
   });
 
-  it('отвязка от последней группы удаляет и сам источник', async () => {
+  it('is deleted when removed from the last subscription', async () => {
     const subscriptionId = await createSubscription();
     seedSource(subscriptionId, 'baraholka');
     const list = await as(1)({
@@ -543,9 +543,9 @@ describe('переиспользование источников', () => {
     expect(getDb().prepare('SELECT COUNT(*) AS n FROM sources').get()).toEqual({ n: 0 });
   });
 
-  it('отвязка уносит совпадения только своей группы', async () => {
-    const first = await createSubscription('Первая');
-    const second = await createSubscription('Вторая');
+  it('takes away only the matches of the subscription it is removed from', async () => {
+    const first = await createSubscription('First');
+    const second = await createSubscription('Second');
     const sourceId = seedSource(first, 'baraholka');
     const linked = await as(1)({
       method: 'POST',
@@ -567,9 +567,9 @@ describe('переиспользование источников', () => {
     expect(remaining).toEqual([{ g: first }]);
   });
 
-  it('общий список источников показывает, где каждый используется', async () => {
-    const first = await createSubscription('Первая');
-    const second = await createSubscription('Вторая');
+  it('shows in the common list where each source is used', async () => {
+    const first = await createSubscription('First');
+    const second = await createSubscription('Second');
     const sourceId = seedSource(first, 'baraholka');
     await as(1)({
       method: 'POST',
@@ -579,7 +579,7 @@ describe('переиспользование источников', () => {
 
     const all = await as(1)({ method: 'GET', url: '/api/sources' });
     expect(all.json()).toHaveLength(1);
-    expect(all.json()[0].subscription_names).toContain('Первая');
-    expect(all.json()[0].subscription_names).toContain('Вторая');
+    expect(all.json()[0].subscription_names).toContain('First');
+    expect(all.json()[0].subscription_names).toContain('Second');
   });
 });

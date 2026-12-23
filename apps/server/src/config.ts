@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 export const repoRoot = resolve(here, '../../..');
 
-// Минимальный .env-лоадер: не тянем dotenv ради пятнадцати строк.
+// A minimal .env loader: fifteen lines do not justify a dependency.
 function loadEnvFile(): void {
   const path = resolve(repoRoot, '.env');
   if (!existsSync(path)) return;
@@ -36,12 +36,12 @@ const schema = z.object({
   TG_BOT_TOKEN: z.string().default(''),
   PORT: z.coerce.number().int().positive().default(3001),
   HOST: z.string().default('127.0.0.1'),
-  /** Внешний адрес приложения: от протокола зависит флаг Secure у куки. */
+  /** Public address of the app: its protocol decides the Secure flag of cookies. */
   APP_URL: z.string().default('http://localhost:3001'),
   /**
-   * Имя бота, из которого собираются ссылки-приглашения. Хранится без «@» и без
-   * адреса: вписать «@bot» или «https://t.me/bot» — естественная ошибка, а в
-   * ссылке она даёт неработающий `t.me/@bot`, причём молча.
+   * The bot’s name, used to build invite links. Stored without “@” or the address:
+   * typing “@bot” or “https://t.me/bot” is a natural mistake, and in a link it
+   * silently yields a broken `t.me/@bot`.
    */
   TG_BOT_USERNAME: z
     .string()
@@ -75,8 +75,8 @@ export function getConfig(): Config {
   if (!parsed.success) {
     const missing = parsed.error.issues.map((i) => i.path.join('.')).join(', ');
     throw new Error(
-      `Некорректная конфигурация (${missing}). Скопируйте .env.example в .env и заполните ` +
-        `TG_API_ID / TG_API_HASH с https://my.telegram.org`,
+      `Invalid configuration (${missing}). Copy .env.example to .env and fill in ` +
+        `TG_API_ID and TG_API_HASH from https://my.telegram.org`,
     );
   }
   cached = parsed.data;

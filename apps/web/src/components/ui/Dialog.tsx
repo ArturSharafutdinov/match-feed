@@ -1,23 +1,26 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useText } from '../../i18n/locale';
 import { cx } from '../../lib/cx';
 import { IconButton } from './IconButton';
 import { IconClose } from './icons';
 import './dialog.css';
 
+const dialogText = { en: { close: 'Close' }, ru: { close: 'Закрыть' } };
+
 export interface DialogProps {
   open: boolean;
-  /** Вызывается на закрытие: Esc, кнопка «Закрыть» или клик по фону. */
+  /** Called on Esc, the close button or a click on the backdrop. */
   onClose: () => void;
   title: string;
   children: ReactNode;
-  /** Ряд кнопок внизу. */
+  /** Row of buttons at the bottom. */
   footer?: ReactNode;
   width?: 'sm' | 'md';
 }
 
 /**
- * Модальное окно на нативном `<dialog>`: ловушку фокуса, Esc и недоступность
- * фона даёт браузер, а фокус после закрытия возвращается на открывший элемент.
+ * Modal on the native `<dialog>`: the browser provides the focus trap, Esc and an
+ * inert background, and returns focus to the opener on close.
  */
 export function Dialog({
   open,
@@ -29,6 +32,7 @@ export function Dialog({
 }: DialogProps): JSX.Element {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const t = useText(dialogText);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -42,11 +46,11 @@ export function Dialog({
       ref={ref}
       className={cx('ui-dialog', width === 'md' && 'ui-dialog--md')}
       aria-labelledby={titleId}
-      // Событие close приходит и после программного закрытия: тогда `open` уже false, повторно не зовём.
+      // `close` also fires after a programmatic close: `open` is already false then.
       onClose={() => {
         if (open) onClose();
       }}
-      // Клик по самому <dialog> (а не по панели внутри) — это клик по фону.
+      // A click on <dialog> itself (not the panel inside) is a click on the backdrop.
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -56,7 +60,7 @@ export function Dialog({
           <h2 className="ui-dialog__title" id={titleId}>
             {title}
           </h2>
-          <IconButton label="Закрыть" onClick={onClose}>
+          <IconButton label={t.close} onClick={onClose}>
             <IconClose />
           </IconButton>
         </div>

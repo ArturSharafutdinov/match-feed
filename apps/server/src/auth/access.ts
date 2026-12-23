@@ -1,62 +1,41 @@
-import type { FastifyReply } from 'fastify';
+import { ApiError, type ApiMessage } from '../i18n/api.js';
 import { getAccess } from '../db/members.js';
 import { getBoundSource } from '../db/sources.js';
 import type { BoundSource, SubscriptionRow } from '../db/types.js';
 
 /**
- * Правка подписки доступна только владельцу. Участник получает отдельный отказ
- * с пояснением, а не «не найдено»: он видит подписку и вправе знать, почему
- * кнопка не сработала. Посторонний по-прежнему получает 404 — для него чужая
- * подписка и несуществующая неразличимы.
+ * Only the owner may change a subscription. A member is refused with an
+ * explanation rather than “not found”: they can see the subscription and should
+ * know why a button did not work. Anyone else gets a 404, so that someone else’s
+ * subscription cannot be told apart from one that does not exist.
  */
-export const READ_ONLY_MESSAGE =
-  'Эта подписка чужая: вы можете читать её и настраивать свои уведомления, но менять источники, слова и общие настройки может только владелец';
 
-/** Подписка для чтения: своя или та, где пользователь участник. */
-export function readableSubscription(
-  reply: FastifyReply,
-  subscriptionId: number,
-  userId: number,
-  notFound = 'Подписка не найдена',
-): SubscriptionRow | null {
+const subscriptionNotFound: ApiMessage = (t) => t.subscriptionNotFound;
+const sourceNotFound: ApiMessage = (t) => t.sourceNotFound;
+
+/** A subscription to read: the user’s own or one they are a member of. */
+export function readableSubscription(subscriptionId: number, userId: number): SubscriptionRow {
   const access = getAccess(subscriptionId, userId);
-  if (!access) {
-    void reply.code(404).send({ error: notFound });
-    return null;
-  }
+  if (!access) throw new ApiError(404, subscriptionNotFound);
   return access.subscription;
 }
 
-/** Подписка для правки: только своя. На чужую участнику отвечает 403, постороннему 404. */
+/** A subscription to change: the user’s own. A member gets a 403, anyone else a 404. */
 export function ownedSubscription(
-  reply: FastifyReply,
   subscriptionId: number,
   userId: number,
-  notFound = 'Подписка не найдена',
-): SubscriptionRow | null {
+  notFound: ApiMessage = subscriptionNotFound,
+): SubscriptionRow {
   const access = getAccess(subscriptionId, userId);
-  if (!access) {
-    void reply.code(404).send({ error: notFound });
-    return null;
-  }
-  if (access.role !== 'owner') {
-    void reply.code(403).send({ error: READ_ONLY_MESSAGE });
-    return null;
-  }
+  if (!access) throw new ApiError(404, notFound);
+  if (access.role !== 'owner') throw new ApiError(403, (t) => t.readOnly);
   return access.subscription;
 }
 
-/** Связь источника с подпиской для правки — те же правила, что и для самой подписки. */
-export function ownedBinding(
-  reply: FastifyReply,
-  bindingId: number,
-  userId: number,
-  notFound = 'Источник не найден',
-): BoundSource | null {
+/** A source of a subscription to change, under the same rules as the subscription itself. */
+export function ownedBinding(bindingId: number, userId: number): BoundSource {
   const binding = getBoundSource(bindingId);
-  if (!binding) {
-    void reply.code(404).send({ error: notFound });
-    return null;
-  }
-  return ownedSubscription(reply, binding.subscription_id, userId, notFound) ? binding : null;
+  if (!binding) throw new ApiError(404, sourceNotFound);
+  ownedSubscription(binding.subscription_id, userId, sourceNotFound);
+  return binding;
 }

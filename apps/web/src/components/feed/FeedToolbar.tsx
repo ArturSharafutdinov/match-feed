@@ -1,4 +1,5 @@
 import { useState, type Ref } from 'react';
+import { useText } from '../../i18n/locale';
 import { cx } from '../../lib/cx';
 import { MenuButton } from '../shell/MenuButton';
 import { Button } from '../ui/Button';
@@ -9,8 +10,32 @@ import { Segmented } from '../ui/Segmented';
 import { TextField } from '../ui/TextField';
 import './feed-toolbar.css';
 
+const en = {
+  unread: 'unread',
+  readAll: 'Mark all as read',
+  search: 'Search the archive',
+  show: 'Show',
+  scopeNew: 'New',
+  scopeAll: 'All',
+  period: 'Dates',
+  from: 'From date',
+  to: 'To date',
+};
+const ru: typeof en = {
+  unread: 'непрочитанных',
+  readAll: 'Прочитать всё',
+  search: 'Поиск по архиву',
+  show: 'Показывать',
+  scopeNew: 'Новые',
+  scopeAll: 'Все',
+  period: 'Период',
+  from: 'Показать с даты',
+  to: 'Показать по дату',
+};
+const toolbarText = { en, ru };
+
 export interface FeedToolbarProps {
-  /** Заголовок экрана. Без него (лента внутри страницы подписки) остаётся только «Прочитать всё». */
+  /** Screen title. Without it (the feed inside a subscription page) only “Mark all as read” remains. */
   title?: string;
   unreadCount: number;
   search: string;
@@ -30,7 +55,7 @@ export interface FeedToolbarProps {
 
 type Scope = 'new' | 'all';
 
-/** Шапка колонки списка: заголовок, «Прочитать всё», поиск, «Новые | Все» и период. */
+/** Header of the list column: title, “Mark all as read”, search, “New | All” and the date range. */
 export function FeedToolbar({
   title,
   unreadCount,
@@ -49,6 +74,7 @@ export function FeedToolbar({
   readAllPending,
 }: FeedToolbarProps): JSX.Element {
   const [periodOpen, setPeriodOpen] = useState(Boolean(from || to));
+  const t = useText(toolbarText);
 
   return (
     <div className="feed-toolbar">
@@ -57,7 +83,7 @@ export function FeedToolbar({
           <>
             <MenuButton />
             <h1 className="feed-toolbar__title">{title}</h1>
-            <Count value={unreadCount} variant="soft" srSuffix="непрочитанных" />
+            <Count value={unreadCount} variant="soft" srSuffix={t.unread} />
           </>
         )}
         <span className="feed-toolbar__grow" />
@@ -67,13 +93,13 @@ export function FeedToolbar({
           disabled={unreadCount === 0 || readAllPending}
           aria-busy={readAllPending || undefined}
         >
-          Прочитать всё
+          {t.readAll}
         </Button>
       </div>
 
       <form
         role="search"
-        aria-label="Поиск по архиву"
+        aria-label={t.search}
         onSubmit={(event) => {
           event.preventDefault();
           onSearchSubmit();
@@ -81,8 +107,8 @@ export function FeedToolbar({
       >
         <SearchField
           ref={searchRef}
-          label="Поиск по архиву"
-          placeholder="Поиск по архиву"
+          label={t.search}
+          placeholder={t.search}
           value={search}
           onChange={onSearchChange}
           onClear={onSearchClear}
@@ -91,12 +117,12 @@ export function FeedToolbar({
 
       <div className="feed-toolbar__filters">
         <Segmented<Scope>
-          label="Показывать"
+          label={t.show}
           value={unreadOnly ? 'new' : 'all'}
           onChange={(value) => onUnreadOnlyChange(value === 'new')}
           options={[
-            { value: 'new', label: 'Новые' },
-            { value: 'all', label: 'Все' },
+            { value: 'new', label: t.scopeNew },
+            { value: 'all', label: t.scopeAll },
           ]}
         />
         <button
@@ -106,21 +132,21 @@ export function FeedToolbar({
           aria-controls="feed-period"
           onClick={() => setPeriodOpen((current) => !current)}
         >
-          Период
+          {t.period}
           <IconChevronDown />
         </button>
       </div>
 
       <div className="feed-toolbar__period" id="feed-period" hidden={!periodOpen}>
         <TextField
-          label="Показать с даты"
+          label={t.from}
           hideLabel
           type="date"
           value={from}
           onChange={(event) => onFromChange(event.target.value)}
         />
         <TextField
-          label="Показать по дату"
+          label={t.to}
           hideLabel
           type="date"
           value={to}

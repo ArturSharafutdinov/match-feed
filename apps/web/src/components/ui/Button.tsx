@@ -6,10 +6,10 @@ import './button.css';
 type Variant = 'accent' | 'outline' | 'text' | 'danger';
 
 interface Shared {
-  /** accent — главное действие экрана, outline — обычное, text — второстепенное, danger — необратимое. */
+  /** accent: the screen’s main action; outline: regular; text: secondary; danger: irreversible. */
   variant?: Variant;
   size?: 'md' | 'sm';
-  /** Подсказка клавиши внутри кнопки; на телефоне скрыта. */
+  /** Key hint inside the button; hidden on phones. */
   keyHint?: string;
   children: ReactNode;
   className?: string;
@@ -30,7 +30,7 @@ type AsLink = Shared &
 
 export type ButtonProps = AsButton | AsAnchor | AsLink;
 
-/** Отделяет собственные свойства кнопки от тех, что уходят на элемент. */
+/** Separates the button’s own props from those passed on to the element. */
 function split<T extends Shared>(props: T) {
   const { variant = 'outline', size = 'md', keyHint, children, className, ...dom } = props;
   const classes = cx(
@@ -53,9 +53,8 @@ function split<T extends Shared>(props: T) {
 }
 
 /**
- * Кнопка. По умолчанию `<button>`; с `href` — обычная ссылка (внешняя), с `to` —
- * ссылка роутера. Ссылка выглядит как кнопка, но остаётся ссылкой: никакого
- * вложения `<a><button>`.
+ * A `<button>` by default, a plain (external) link with `href`, a router link with
+ * `to`. A link looks like a button but stays a link: no nested `<a><button>`.
  */
 export function Button(props: ButtonProps): JSX.Element {
   if (props.to !== undefined) {

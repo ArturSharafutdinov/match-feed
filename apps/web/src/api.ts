@@ -4,6 +4,17 @@ export type DeliveryMode = 'instant' | 'digest' | 'silent';
 export type KeywordKind = 'include' | 'require' | 'exclude';
 export type SourceStatus = 'pending' | 'ok' | 'needs_join' | 'error';
 
+const apiText = {
+  en: {
+    signInRequired: 'Sign in to continue',
+    requestFailed: (status: number) => `Request failed (${status})`,
+  },
+  ru: {
+    signInRequired: 'Требуется вход',
+    requestFailed: (status: number) => `Ошибка запроса (${status})`,
+  },
+};
+
 export interface Subscription {
   id: number;
   name: string;
@@ -14,30 +25,30 @@ export interface Subscription {
   quiet_hours: string | null;
   dedup_window_hours: number;
   retention_days: number;
-  /** Момент последнего включения после паузы; старее него совпадения не собираются. */
+  /** Last time it was turned back on; older matches are not collected. */
   resumed_at: number | null;
   unread: number;
   /**
-   * 1 — подписку ведёт сам пользователь. 0 — она чужая, он её участник: читает ленту,
-   * видит источники и слова, но правит только свои уведомления.
+   * 1: the user owns the subscription. 0: the user is a member of someone else’s,
+   * can read the feed, sources and keywords, and edits only their own notifications.
    */
   is_own: number;
-  /** Владелец чужой подписки. У своей — null. */
+  /** Owner of someone else’s subscription; null for your own. */
   owner_name: string | null;
   /**
-   * Для чужой подписки `enabled`, режим доставки и тихие часы — личные настройки
-   * участника. Остановил ли подписку сам владелец, говорит этот признак.
+   * For a member, `enabled`, the delivery mode and quiet hours are personal settings.
+   * This flag says whether the owner has paused the subscription.
    */
   paused_by_owner: number;
-  /** Сколько человек пользуется своей подпиской как участники. */
+  /** How many people use your subscription as members. */
   member_count: number;
-  /** За сколько суток подтянуть историю новых источников для сервисов-потребителей; 0 — не подтягивать. */
+  /** Days of history to load from new sources for consumer services; 0 loads none. */
   backfill_days: number;
 }
 
 /**
- * Поля, которые принимает PATCH подписки. Повторяет схему на сервере, а не
- * `Partial<Subscription>`: там `enabled` хранится числом, а по сети идёт булевым.
+ * Fields accepted by the subscription PATCH. Mirrors the server schema rather than
+ * `Partial<Subscription>`: `enabled` is stored as a number but sent as a boolean.
  */
 export interface SubscriptionPatch {
   name?: string;
@@ -51,10 +62,10 @@ export interface SubscriptionPatch {
   backfill_days?: number;
 }
 
-/** Источник вместе с настройками его связи с конкретной подпиской. */
+/** A source with the settings of its link to one subscription. */
 export interface Source {
   id: number;
-  /** id связи с подпиской — им адресуются настройки и отвязка. */
+  /** Id of the link to the subscription; settings and unlinking use it. */
   binding_id: number;
   subscription_id: number;
   source_id: number;
@@ -70,7 +81,7 @@ export interface Source {
   backfill_pending: number;
 }
 
-/** Известный источник и перечень подписок, где он уже используется. */
+/** A known source and the subscriptions that already use it. */
 export interface KnownSource {
   id: number;
   input: string;
@@ -88,7 +99,7 @@ export interface Keyword {
   kind: KeywordKind;
 }
 
-/** Почему слово из списка не добавилось (`routes/keywords.ts`). */
+/** Why a term from a bulk list was not added (`routes/keywords.ts`). */
 export type BulkSkipReason = 'duplicate' | 'too_long' | 'only_punctuation';
 
 export interface BulkKeywordsResult {
@@ -155,38 +166,38 @@ export interface SourceSet {
   id: number;
   name: string;
   source_count: number;
-  /** Сколько **своих** подписок используют набор. */
+  /** How many of **your** subscriptions use the set. */
   subscription_count: number;
-  /** Опубликован: виден всем участникам. */
+  /** Shared: visible to every user. */
   is_shared: number;
-  /** 0 — набор чужой, доступен только для чтения и подключения. */
+  /** 0: someone else’s set, which can only be read and attached. */
   is_own: number;
   owner_name: string | null;
-  /** Только для своего опубликованного: сколько чужих подписок его подключили. */
+  /** Your shared sets only: how many other people’s subscriptions use it. */
   used_by_others: number;
 }
 
-/** Участник своей подписки: человек с доступом на чтение. */
+/** A member of your subscription: someone with read access. */
 export interface Member {
   user_id: number;
   name: string | null;
   joined_at: number;
 }
 
-/** Внешний сервис, который забирает посты подписки по токену. */
+/** An external service that pulls a subscription’s posts with a token. */
 export interface Consumer {
   id: number;
   name: string;
-  /** Постов, которые сервис ещё не подтвердил. */
+  /** Posts the service has not acknowledged yet. */
   lag: number;
   created_at: number;
   last_seen_at: number | null;
   revoked_at: number | null;
-  /** Не отозван и заходил за последний месяц. Забытый токен не держит чистку архива. */
+  /** Not revoked and seen within a month. A forgotten token does not block cleanup. */
   active: boolean;
 }
 
-/** Сводка по подтягиванию истории: сколько источников нужно, готово, идёт или упало. */
+/** History backfill summary: sources needed, done, in progress and failed. */
 export interface BackfillProgress {
   total: number;
   done: number;
@@ -194,7 +205,7 @@ export interface BackfillProgress {
   failed: number;
 }
 
-/** Пользователь, которого можно добавить в подписку. */
+/** A user who can be added to a subscription. */
 export interface DirectoryUser {
   id: number;
   name: string | null;
@@ -210,7 +221,7 @@ export interface Invite {
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
     ...init,
-    // Сессия живёт в куке, её нужно слать вместе с запросом.
+    // The session is a cookie and must be sent with the request.
     credentials: 'include',
     headers: {
       'X-Locale': getLocale(),
@@ -219,12 +230,12 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     },
   });
 
-  if (response.status === 401) throw new UnauthorizedError('Требуется вход');
+  if (response.status === 401) throw new UnauthorizedError(apiText[getLocale()].signInRequired);
 
   if (!response.ok) {
-    // Сервер отвечает понятным текстом ошибки — показываем его как есть.
+    // The server replies with a readable, localized error: show it as is.
     const body = (await response.json().catch(() => null)) as { error?: string } | null;
-    throw new ApiError(body?.error ?? `Ошибка запроса (${response.status})`);
+    throw new ApiError(body?.error ?? apiText[getLocale()].requestFailed(response.status));
   }
 
   if (response.status === 204) return undefined as T;
@@ -268,7 +279,7 @@ export const api = {
     ),
   removeMember: (subscriptionId: number, userId: number) =>
     request<void>(`/api/subscriptions/${subscriptionId}/members/${userId}`, { method: 'DELETE' }),
-  /** Участник отключается от чужой подписки сам. */
+  /** A member leaves someone else’s subscription. */
   leaveSubscription: (subscriptionId: number) =>
     request<void>(`/api/subscriptions/${subscriptionId}/membership`, { method: 'DELETE' }),
   users: () => request<DirectoryUser[]>('/api/users'),
@@ -277,7 +288,7 @@ export const api = {
     request<{ consumers: Consumer[]; backfill: BackfillProgress }>(
       `/api/subscriptions/${subscriptionId}/consumers`,
     ),
-  /** Токен приходит один раз: потом сервер хранит только его хэш. */
+  /** The token is returned once: the server keeps only its hash. */
   createConsumer: (subscriptionId: number, name: string) =>
     request<{ consumer: Consumer; token: string }>(
       `/api/subscriptions/${subscriptionId}/consumers`,
@@ -301,7 +312,7 @@ export const api = {
       method: 'POST',
       ...json({ input }),
     }),
-  /** Привязывает к подписке источник, уже заведённый в другой подписке. */
+  /** Links a source that another subscription already has. */
   linkSource: (subscriptionId: number, sourceId: number) =>
     request<Source>(`/api/subscriptions/${subscriptionId}/sources`, {
       method: 'POST',

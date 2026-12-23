@@ -2,7 +2,7 @@
   padding: var(--s-2) var(--s-5) var(--s-8);
 }
 
-/* Заголовок ошибки — отдельной крупной строкой над пояснением. */
+/* The error title is a larger line of its own above the explanation. */
 .ui-error .ui-note__title {
   display: block;
   margin-bottom: var(--s-1);

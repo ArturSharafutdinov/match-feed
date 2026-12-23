@@ -1,12 +1,11 @@
 import { getDb, type DB } from './index.js';
 import { nowSec, type SourceRow } from './types.js';
 
-/** Очередь опроса: кого и когда проверять и чем кончилась проверка. */
+/** The polling schedule: whom to check, when, and how the check went. */
 
 /**
- * Источники, которым пора на проверку: резолвлены, подошли по расписанию и
- * нужны хотя бы одной включённой группе поиска. Каждый попадает в выборку один
- * раз, сколько бы групп его ни использовало.
+ * Sources due for a check: resolved, scheduled by now and needed by at least one
+ * active subscription. Each appears once, however many subscriptions use it.
  */
 export function dueSources(db: DB = getDb()): SourceRow[] {
   return db
@@ -25,9 +24,9 @@ export function dueSources(db: DB = getDb()): SourceRow[] {
 }
 
 /**
- * Интервал опроса источника — минимальный среди групп, которые его используют:
- * если новостной группе нужна проверка раз в минуту, барахолка с интервалом в
- * час не должна её тормозить.
+ * The interval of a source is the shortest among the subscriptions using it: if a
+ * news one needs a check every minute, a flea-market one set to an hour must not
+ * slow it down.
  */
 export function pollIntervalFor(sourceId: number, db: DB = getDb()): number | null {
   const row = db
@@ -42,7 +41,7 @@ export function pollIntervalFor(sourceId: number, db: DB = getDb()): number | nu
 }
 
 export function scheduleNextCheck(source: SourceRow, intervalSec: number, db: DB = getDb()): void {
-  // Джиттер разводит источники по времени, чтобы очередь не получала их пачкой.
+  // Jitter spreads sources over time so that they do not reach the queue in bursts.
   const jitter = Math.floor(Math.random() * Math.max(5, intervalSec * 0.1));
   db.prepare('UPDATE sources SET last_checked_at = ?, next_check_at = ? WHERE id = ?').run(
     nowSec(),

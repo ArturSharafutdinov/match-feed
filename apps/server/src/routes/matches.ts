@@ -9,6 +9,7 @@ import {
 } from '../db/matchesQuery.js';
 import { getMatch } from '../db/matches.js';
 import { currentUser } from '../auth/plugin.js';
+import { ApiError } from '../i18n/api.js';
 import { floodWaitUntil } from '../telegram/queue.js';
 import { hasSession } from '../telegram/client.js';
 
@@ -39,9 +40,9 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
     });
   });
 
-  app.get<{ Params: { id: string } }>('/api/matches/:id/duplicates', async (request, reply) => {
+  app.get<{ Params: { id: string } }>('/api/matches/:id/duplicates', async (request) => {
     const id = Number(request.params.id);
-    if (!getMatch(id)) return reply.code(404).send({ error: 'Совпадение не найдено' });
+    if (!getMatch(id)) throw new ApiError(404, (t) => t.matchNotFound);
     return duplicatesOf(id, currentUser(request).id);
   });
 

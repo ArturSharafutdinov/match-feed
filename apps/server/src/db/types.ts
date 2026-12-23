@@ -2,21 +2,21 @@ export type DeliveryMode = 'instant' | 'digest' | 'silent';
 export type SourceStatus = 'pending' | 'ok' | 'needs_join' | 'error';
 export type SourceKind = 'channel' | 'supergroup';
 type KeywordKind = 'include' | 'require' | 'exclude';
-/** Ход стартовой выгрузки истории для связи подписки с источником. */
+/** Progress of the history backfill for a subscription’s link to a source. */
 type BackfillState = 'none' | 'pending' | 'running' | 'done' | 'failed';
-/** Откуда пост: из обычного опроса или из стартовой выгрузки истории. */
+/** Where a post came from: regular polling or the history backfill. */
 export type MatchOrigin = 'live' | 'backfill';
 
 export interface QuietHours {
-  /** Час начала тишины, 0–23. */
+  /** Hour the quiet period starts, 0–23. */
   from: number;
-  /** Час окончания тишины, 0–23. Окно может пересекать полночь. */
+  /** Hour the quiet period ends, 0–23. The window may cross midnight. */
   to: number;
 }
 
 export interface UserRow {
   id: number;
-  /** NULL у записи-заглушки, пока её не занял первый вошедший через бота. */
+  /** NULL for the placeholder record until the first person to sign in claims it. */
   telegram_user_id: string | null;
   telegram_chat_id: string | null;
   display_name: string | null;
@@ -48,22 +48,22 @@ export interface SubscriptionRow {
   dedup_window_hours: number;
   retention_days: number;
   /**
-   * Момент последнего включения после паузы. Сообщения старше него не считаются
-   * совпадениями: возобновление означает «ловим новое», а не «разгребаем архив».
-   * NULL — подписка ни разу не выключалась.
+   * When the subscription was last turned on after a pause. Older messages are not
+   * matches: resuming means “catch what is new”, not “work through the backlog”.
+   * NULL if the subscription has never been turned off.
    */
   resumed_at: number | null;
-  /** Глубина стартовой выгрузки для новых источников подписки; 0 — без выгрузки. */
+  /** How far back to load history for new sources, in days; 0 turns it off. */
   backfill_days: number;
-  /** Наибольший id, удалённый чисткой: по нему потребитель узнаёт о потерянных постах. */
+  /** Highest id removed by retention: it tells a consumer that posts were lost. */
   purged_through_id: number;
   created_at: number;
 }
 
 /**
- * Источник — одна телеграм-группа или канал. Общий для всех групп поиска:
- * канал, добавленный в три группы, читается один раз за тик, а найденное
- * прогоняется через правила каждой группы отдельно.
+ * A source is one Telegram group or channel, shared by all subscriptions: a
+ * channel added to three of them is read once per tick, and what it yields is run
+ * through the rules of each subscription separately.
  */
 export interface SourceRow {
   id: number;
@@ -81,30 +81,30 @@ export interface SourceRow {
   created_at: number;
 }
 
-/** Связь источника с группой поиска и настройки, специфичные для этой пары. */
+/** The link between a source and a subscription, with the settings of that pair. */
 interface SubscriptionSourceRow {
   id: number;
   subscription_id: number;
   source_id: number;
   enabled: number;
   use_own_keywords_only: number;
-  /** Источник только что привязан к группе — прогнать по нему свежую историю. */
+  /** Just added to the subscription: run its recent history through the rules. */
   backfill_pending: number;
   backfill_state: BackfillState;
-  /** Последний прочитанный id: следующая страница начинается после него. */
+  /** Last id read: the next page starts after it. */
   backfill_min_id: number;
-  /** Курсор источника на старте выгрузки: выше читает обычный опрос. */
+  /** The source’s cursor when the backfill began: regular polling reads above it. */
   backfill_upper_id: number;
   backfill_loaded: number;
-  /** Дата последнего загруженного сообщения, unix-секунды. */
+  /** Date of the last loaded message, in Unix seconds. */
   backfill_reached: number | null;
   backfill_error: string | null;
   created_at: number;
 }
 
-/** Источник вместе с настройками его связи с конкретной группой поиска. */
+/** A source together with the settings of its link to one subscription. */
 export interface BoundSource extends SourceRow, Omit<SubscriptionSourceRow, 'id' | 'created_at'> {
-  /** id связи, а не источника — нужен для отвязки. */
+  /** Id of the link, not of the source; needed to remove it. */
   binding_id: number;
 }
 
@@ -141,7 +141,7 @@ export interface ConsumerRow {
   subscription_id: number;
   name: string;
   token_hash: string;
-  /** id последнего подтверждённого потребителем поста. */
+  /** Id of the last post the consumer acknowledged. */
   cursor: number;
   created_at: number;
   last_seen_at: number | null;

@@ -1,4 +1,4 @@
-/* Ряд набора поверх Disclosure. Панель выровнена по тексту шапки: 12px + 40px аватар + 12px зазор. */
+/* Set row on top of Disclosure. The panel aligns with the header text: 12px + 40px avatar + 12px gap. */
 .ui-disclosure.set-row {
   --disclosure-indent: 64px;
 }

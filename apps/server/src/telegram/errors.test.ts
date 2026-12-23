@@ -48,6 +48,7 @@ describe('storedError', () => {
 
 describe('renderError', () => {
   it('returns text written by an earlier version unchanged', () => {
+    // Such text in the database was written by an earlier, Russian-only version.
     expect(renderError('Источник недоступен', 'en')).toBe('Источник недоступен');
     expect(renderError('["no_such_code",""]', 'en')).toBe('["no_such_code",""]');
   });

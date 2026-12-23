@@ -1,30 +1,35 @@
 import type { ReactNode } from 'react';
+import { useText } from '../../i18n/locale';
 import { cx } from '../../lib/cx';
 import { Button } from './Button';
 import { Note } from './Note';
 import './error-state.css';
 
+const errorStateText = { en: { retry: 'Try again' }, ru: { retry: 'Повторить' } };
+
 export interface ErrorStateProps {
-  /** Что произошло: «Не удалось загрузить ленту.» */
+  /** What happened: “Couldn’t load the feed.” */
   title: string;
-  /** Что делать: «Сервер не ответил. Проверьте соединение и повторите попытку.» */
+  /** What to do: “The server didn’t respond. Check your connection and try again.” */
   children?: ReactNode;
   onRetry?: () => void;
   retryLabel?: string;
-  /** Повтор выполняется: кнопка занята и недоступна. */
+  /** A retry is running: the button is busy and disabled. */
   retrying?: boolean;
   className?: string;
 }
 
-/** Ошибка загрузки списка: называет проблему и предлагает повторить, без извинений. */
+/** A list that failed to load: names the problem and offers a retry, no apologies. */
 export function ErrorState({
   title,
   children,
   onRetry,
-  retryLabel = 'Повторить',
+  retryLabel,
   retrying,
   className,
 }: ErrorStateProps): JSX.Element {
+  const t = useText(errorStateText);
+
   return (
     <div className={cx('ui-error', className)}>
       <Note
@@ -38,7 +43,7 @@ export function ErrorState({
               disabled={retrying}
               aria-busy={retrying || undefined}
             >
-              {retryLabel}
+              {retryLabel ?? t.retry}
             </Button>
           )
         }

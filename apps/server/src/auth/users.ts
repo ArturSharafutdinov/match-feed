@@ -4,7 +4,7 @@ import { getDb } from '../db/index.js';
 import { nowSec, type InviteRow, type UserRow } from '../db/types.js';
 import { localeFromTag, parseLocale, type Locale } from '../i18n/locale.js';
 
-/** Приглашение действует неделю — этого хватает, чтобы передать ссылку. */
+/** An invite lasts a week, which is enough to pass the link on. */
 const INVITE_TTL_SEC = 7 * 24 * 3600;
 
 export function getUser(id: number): UserRow | undefined {
@@ -21,9 +21,9 @@ export function listUsers(): UserRow[] {
 }
 
 /**
- * Запись-заглушка, созданная миграцией: ей принадлежат группы поиска, которые
- * существовали до появления пользователей. Первый вошедший занимает её, чтобы
- * уже настроенное не осиротело.
+ * The placeholder record created by a migration. It owns the subscriptions that
+ * existed before there were users; the first person to sign in claims it, so
+ * that nothing already set up is orphaned.
  */
 function unclaimedOwner(): UserRow | undefined {
   return getDb()
@@ -52,11 +52,11 @@ export function ownershipWarning(): string | null {
 }
 
 /**
- * Находит пользователя по телеграм-аккаунту.
+ * Finds the user behind a Telegram account.
  *
- * Первый обратившийся занимает запись владельца и получает права администратора.
- * Остальным нужен код приглашения — открытой регистрации нет намеренно: все
- * пользователи делят один аккаунт-парсер и его лимиты.
+ * The first person to arrive claims the owner record and becomes administrator.
+ * Everyone else needs an invite: there is deliberately no open registration,
+ * because all users share one reader account and its rate limits.
  *
  * With OWNER_TELEGRAM_ID set, only that account can claim the owner record.
  */
@@ -86,7 +86,7 @@ export function resolveUser(identity: Identity): UserRow | null {
   return getUser(owner.id) ?? null;
 }
 
-/** Регистрация по одноразовому приглашению. */
+/** Registration with a one-time invite. */
 export function registerWithInvite(code: string, identity: Identity): UserRow | null {
   const db = getDb();
   const invite = db
@@ -136,8 +136,8 @@ export function revokeInvite(code: string): void {
 }
 
 /**
- * Чат, куда доставлять уведомления этому пользователю. Адресат берётся из самого
- * события, а не из владельца подписки: участник получает уведомления у себя.
+ * The chat this user’s notifications go to. It is taken from the recipient, not
+ * from the owner of the subscription: members are notified in their own chats.
  */
 export function chatIdForUser(userId: number): string | null {
   const row = getDb()

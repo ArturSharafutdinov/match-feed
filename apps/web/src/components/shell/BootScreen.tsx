@@ -1,7 +1,14 @@
+import { useText } from '../../i18n/locale';
 import './boot-screen.css';
 
-/** Первая загрузка: пока проверяется сессия, на экране логотип и «печатающий» бот. */
+const en = { loading: 'Loading the app…' };
+const ru: typeof en = { loading: 'Загружаю приложение…' };
+const bootText = { en, ru };
+
+/** First load: a logo and a “typing” bot are shown while the session is checked. */
 export function BootScreen(): JSX.Element {
+  const t = useText(bootText);
+
   return (
     <main className="boot" aria-busy="true">
       <p className="boot__logo">Match Feed</p>
@@ -11,7 +18,7 @@ export function BootScreen(): JSX.Element {
         <i />
       </span>
       <p className="sr-only" role="status">
-        Загружаю приложение…
+        {t.loading}
       </p>
     </main>
   );

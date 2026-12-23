@@ -13,11 +13,11 @@ export interface ResolveOutcome {
 }
 
 /**
- * Резолвит источник и сохраняет peer_id + access_hash навсегда.
+ * Resolves a source and stores its peer_id and access_hash for good.
  *
- * Вызывается один раз при добавлении источника и вручную по кнопке «Повторить».
- * В поллере не используется: `contacts.resolveUsername` лимитирован жёстко и
- * ловит FLOOD_WAIT на десятки минут, поэтому имя резолвится строго один раз.
+ * Called once when a source is added, and by hand with “Retry”. The poller never
+ * uses it: `contacts.resolveUsername` is strictly rate-limited and earns a
+ * FLOOD_WAIT of tens of minutes, so a name is resolved only once.
  */
 export async function resolveSource(source: SourceRow): Promise<ResolveOutcome> {
   try {
@@ -54,8 +54,8 @@ export async function resolveSource(source: SourceRow): Promise<ResolveOutcome> 
 }
 
 /**
- * Пробное чтение. У части публичных групп история закрыта для не-участников —
- * лучше сказать об этом сразу, чем молча ничего не находить.
+ * A trial read. Some public groups hide their history from non-members: better to
+ * say so at once than to silently find nothing.
  */
 async function probeAccess(source: SourceRow): Promise<ResolveOutcome> {
   try {
@@ -71,7 +71,7 @@ async function probeAccess(source: SourceRow): Promise<ResolveOutcome> {
   } catch (error) {
     const seconds = floodWaitSeconds(error);
     if (seconds !== null) {
-      // Резолв уже прошёл и сохранён — источник рабочий, просто сейчас пауза.
+      // Resolving succeeded and is saved: the source works, there is just a pause now.
       return finish(source.id, 'ok', null);
     }
     return finish(source.id, 'needs_join', storedError(error));

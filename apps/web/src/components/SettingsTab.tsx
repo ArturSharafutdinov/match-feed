@@ -1,21 +1,23 @@
 import type { Subscription } from '../api';
+import { useText } from '../i18n/locale';
 import { ConsumersPanel } from './consumers/ConsumersPanel';
 import { MembersPanel } from './members/MembersPanel';
 import { DeleteSection } from './settings/DeleteSection';
 import { NotifySection } from './settings/NotifySection';
 import { MainSection } from './settings/MainSection';
 import { StorageSection } from './settings/StorageSection';
-import { useSettingsSave } from './settings/useSettingsSave';
+import { savedText, useSettingsSave } from './settings/useSettingsSave';
 import './settings/settings-tab.css';
 
 export function SettingsTab({ subscription }: { subscription: Subscription }): JSX.Element {
   const settings = useSettingsSave(subscription);
   const own = subscription.is_own === 1;
+  const t = useText(savedText);
 
   return (
     <div className="settings">
       <p className="sr-only" role="status">
-        {settings.status?.kind === 'saved' ? 'Сохранено' : ''}
+        {settings.status?.kind === 'saved' ? t.saved : ''}
       </p>
 
       <MainSection subscription={subscription} settings={settings} />

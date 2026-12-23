@@ -1,7 +1,7 @@
 import { getDb, type DB } from './index.js';
 import { nowSec, type MatchOrigin, type MatchRow } from './types.js';
 
-/** Запись находок и поиск одной из них; выборки для ленты — в matchesQuery.ts. */
+/** Writing matches and finding one; the feed queries are in matchesQuery.ts. */
 
 export interface MatchInsert {
   subscriptionId: number;
@@ -15,13 +15,13 @@ export interface MatchInsert {
   senderTitle: string | null;
   hasMedia: boolean;
   dupOfMatchId: number | null;
-  /** По умолчанию — обычный опрос. */
+  /** Regular polling by default. */
   origin?: MatchOrigin;
-  /** Пост из стартовой выгрузки не считается новым: в ленте он сразу прочитан. */
+  /** A backfilled post is not new: it shows as read in the feed. */
   isRead?: boolean;
 }
 
-/** Возвращает id вставленной записи или null, если сообщение уже записано в этой группе. */
+/** Returns the new id, or null if the subscription already has this message. */
 export function insertMatch(input: MatchInsert, db: DB = getDb()): number | null {
   const result = db
     .prepare(
@@ -52,13 +52,13 @@ export function insertMatch(input: MatchInsert, db: DB = getDb()): number | null
 }
 
 /**
- * Ищет оригинал того же поста в этой группе поиска внутри окна схлопывания.
- * Так одна новость из десяти каналов даёт одну карточку, а не десять.
+ * Finds the original of the same post in this subscription within the merge
+ * window, so that one story from ten channels gives one card, not ten.
  *
- * Окно обычно считается от момента записи. У постов стартовой выгрузки все
- * записи создаются сейчас, поэтому для них передаётся `referenceDate` — дата
- * публикации, и окно считается по датам сообщений: иначе повтор недельной
- * давности счёлся бы дублем.
+ * The window is normally counted from the time of writing. Backfilled posts are
+ * all written now, so for them `referenceDate` (the publication date) is passed
+ * and the window is counted by message dates: otherwise a repeat from a week ago
+ * would count as a duplicate.
  */
 export function findCrossPostOriginal(
   subscriptionId: number,

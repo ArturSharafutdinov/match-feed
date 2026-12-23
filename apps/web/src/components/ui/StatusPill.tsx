@@ -1,18 +1,26 @@
+import { useText } from '../../i18n/locale';
 import { cx } from '../../lib/cx';
 import type { SourceStatus } from '../../api';
 import './status-pill.css';
 
-/** Подписи статусов: одна карта на всё приложение. */
-const STATUS_LABEL: Record<SourceStatus, string> = {
+/** Status labels: one map for the whole app. */
+const en: Record<SourceStatus, string> = {
+  ok: 'working',
+  pending: 'checking',
+  needs_join: 'needs joining',
+  error: 'error',
+};
+const ru: typeof en = {
   ok: 'работает',
   pending: 'проверяется',
   needs_join: 'нужно вступить',
   error: 'ошибка',
 };
+const statusText = { en, ru };
 
 /**
- * Глифы отличаются формой, а не цветом: кружок с галочкой, пунктирное кольцо, ромб, треугольник.
- * Вырезы (галочка, «!») — настоящие отверстия (evenodd), а не краска цвета фона.
+ * The glyphs differ in shape, not only color: checked circle, dashed ring, diamond, triangle.
+ * The cut-outs (check mark, “!”) are real holes (evenodd), not background-colored paint.
  */
 function Glyph({ status }: { status: SourceStatus }): JSX.Element {
   const common = { viewBox: '0 0 13 13', 'aria-hidden': true, focusable: false } as const;
@@ -51,7 +59,7 @@ function Glyph({ status }: { status: SourceStatus }): JSX.Element {
   }
 }
 
-/** Статус источника: слово плюс глиф. */
+/** Source status: a word plus a glyph. */
 export function StatusPill({
   status,
   className,
@@ -59,10 +67,12 @@ export function StatusPill({
   status: SourceStatus;
   className?: string;
 }): JSX.Element {
+  const t = useText(statusText);
+
   return (
     <span className={cx('ui-status', `ui-status--${status}`, className)}>
       <Glyph status={status} />
-      {STATUS_LABEL[status]}
+      {t[status]}
     </span>
   );
 }

@@ -1,4 +1,4 @@
-/* Базовые правила: сброс, фокус, служебные классы. Цвета и размеры — из tokens.css. */
+/* Base rules: reset, focus, utility classes. Colors and sizes come from tokens.css. */
 
 *,
 *::before,
@@ -28,7 +28,7 @@ a {
   color: inherit;
 }
 
-/* Фокус виден всегда, когда им управляют с клавиатуры. */
+/* Focus is always visible for keyboard users. */
 :focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
@@ -67,12 +67,12 @@ a {
   top: var(--s-2);
 }
 
-/* Цифры в счётчиках и времени не прыгают по ширине. */
+/* Digits in counters and times do not shift in width. */
 .num {
   font-variant-numeric: tabular-nums;
 }
 
-/* Найденное слово: мятная подсветка плюс подчёркивание, цвет не единственный признак. */
+/* Matched term: mint highlight plus underline, so color is not the only cue. */
 mark {
   color: inherit;
   font-weight: 600;
@@ -105,7 +105,7 @@ kbd {
   border-radius: var(--s-1);
 }
 
-/* Тонкая прокрутка там, где она есть. */
+/* Thin scrollbars where there are any. */
 * {
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;

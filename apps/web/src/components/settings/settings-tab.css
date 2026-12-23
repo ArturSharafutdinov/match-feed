@@ -1,4 +1,4 @@
-/* Вкладка «Настройки»: плоские разделы, как на вкладках «Источники» и «Ключевые слова». */
+/* The Settings tab: flat sections, like the Sources and Keywords tabs. */
 .settings__section + .settings__section {
   margin-top: var(--s-8);
 }
@@ -18,7 +18,7 @@
   max-width: 62ch;
 }
 
-/* Поле уже подсказки: подсказка длиннее самого поля и занимает ширину колонки. */
+/* The field is narrower than its hint: the hint is longer and takes the column width. */
 .settings__field .ui-field__control,
 .settings__field .ui-select {
   max-width: 360px;
@@ -39,7 +39,7 @@
   margin: 0 0 var(--s-4);
 }
 
-/* Общие параметры чужой подписки: просто фразы, без полей, которые нельзя изменить. */
+/* Shared options of someone else’s subscription: plain sentences, no fields that can’t be edited. */
 .settings__facts {
   display: grid;
   gap: var(--s-2);
@@ -56,7 +56,7 @@
   font-weight: 600;
 }
 
-/* Подтверждение сохранения: слово и галочка, а не только цвет. */
+/* Save confirmation: a word and a check mark, not colour alone. */
 .settings__saved {
   color: var(--accent-text);
   font-weight: 600;

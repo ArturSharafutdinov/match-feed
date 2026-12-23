@@ -80,3 +80,51 @@ describe('language of a request', () => {
     expect(localeOfUser(1)).toBe('ru');
   });
 });
+
+describe('language of API errors', () => {
+  const missing = async (url: string, headers: Record<string, string> = {}): Promise<unknown> =>
+    (await app.inject({ method: 'GET', url, headers })).json();
+
+  it('words a refusal of a route in the language of the request', async () => {
+    const url = '/api/subscriptions/999/sources';
+    expect(await missing(url, { cookie, 'x-locale': 'en' })).toEqual({
+      error: 'Subscription not found',
+    });
+    expect(await missing(url, { cookie, 'x-locale': 'ru' })).toEqual({
+      error: 'Подписка не найдена',
+    });
+  });
+
+  it('does the same before anyone has signed in', async () => {
+    expect(await missing('/api/invites')).toEqual({ error: 'Sign in required' });
+    expect(await missing('/api/invites', { 'accept-language': 'ru-RU' })).toEqual({
+      error: 'Требуется вход',
+    });
+  });
+
+  it('words the rate limit and validation errors too', async () => {
+    const invalid = await app.inject({
+      method: 'PUT',
+      url: '/api/me/locale',
+      headers: { cookie, 'x-locale': 'ru' },
+      payload: { locale: 'de' },
+    });
+    expect(invalid.json().error).toBe('Некорректные данные');
+
+    const request = () =>
+      app.inject({
+        method: 'POST',
+        url: '/api/auth/login-code',
+        headers: { 'accept-language': 'ru' },
+      });
+    let response = await request();
+    for (let sent = 1; response.statusCode === 200 && sent < 50; sent++) response = await request();
+    expect(response.statusCode).toBe(429);
+    expect(response.json().error).toMatch(/^Слишком много запросов/);
+  });
+
+  it('keeps the export API in English', async () => {
+    const response = await missing('/api/export/v1/posts', { 'x-locale': 'ru' });
+    expect(response).toEqual({ error: 'Missing or invalid token', code: 'unauthorized' });
+  });
+});

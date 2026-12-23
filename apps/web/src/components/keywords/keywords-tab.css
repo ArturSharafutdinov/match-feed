@@ -1,4 +1,4 @@
-/* Вкладка «Ключевые слова»: вводная фраза и два раздела, как и на вкладке «Источники». */
+/* The Keywords tab: a lead sentence and two sections, like the Sources tab. */
 .keywords__lead {
   margin: 0;
   max-width: 62ch;
@@ -22,7 +22,7 @@
   font-weight: 700;
 }
 
-/* Заголовок раздела и действие над всем разделом: «Добавить списком». */
+/* Section heading and an action on the whole section: “Add a list”. */
 .keywords__bar {
   display: flex;
   flex-wrap: wrap;
@@ -36,7 +36,7 @@
   margin: 0;
 }
 
-/* Три вида слов идут столбцом с воздухом между ними: у каждого своё правило и своя подсказка. */
+/* The three kinds are stacked with air between them: each has its own rule and hint. */
 .keywords__kinds {
   display: grid;
   gap: var(--s-6);
@@ -54,7 +54,7 @@
   overflow-wrap: anywhere;
 }
 
-/* Скелет рассчитан на колонку списка с отступом 20px; здесь отступ листа уже есть. */
+/* The skeleton is built for a list column with 20px padding; the sheet already provides it here. */
 .keywords__skeleton .ui-skeleton__label,
 .keywords__skeleton .ui-skeleton__row {
   padding-inline: var(--s-3);

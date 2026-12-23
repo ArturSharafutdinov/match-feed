@@ -9,11 +9,11 @@ export interface SelectProps extends Omit<SelectHTMLAttributes<HTMLSelectElement
   hideLabel?: boolean;
   hint?: ReactNode;
   error?: string | null;
-  /** sm — для фильтров и коротких строк управления. */
+  /** sm: for filters and short control rows. */
   size?: 'md' | 'sm';
 }
 
-/** Нативный `<select>`: мобильные пикеры и клавиатура работают как привыкли, меняется только вид. */
+/** Native `<select>`: mobile pickers and the keyboard behave as usual, only the look changes. */
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
   {
     label,

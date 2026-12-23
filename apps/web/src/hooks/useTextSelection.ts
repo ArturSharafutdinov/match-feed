@@ -2,15 +2,15 @@ import { useEffect, useState, type RefObject } from 'react';
 import { snapToWords } from '../lib/selection';
 
 export interface TextSelection {
-  /** Слово или фраза, как они попадут в ключевые слова: края притянуты к границам слов. */
+  /** The word or phrase as it will be saved: edges snapped to word boundaries. */
   term: string;
-  /** Копия диапазона: по ней считается положение плашки, даже когда выделение уже снято. */
+  /** Copy of the range: positions the popup even after the selection is gone. */
   range: Range;
 }
 
-/** Пауза после последнего изменения: пока выделение тянут, плашка не мигает. */
+/** Quiet time after the last change, so the popup does not flicker while dragging. */
 const SETTLE_MS = 200;
-/** Нажатие внутри плашки на телефоне может снять выделение раньше, чем придёт click. */
+/** On phones a press inside the popup can drop the selection before `click` arrives. */
 const KEEP_AFTER_PRESS_MS = 500;
 
 function offsetIn(root: Node, node: Node, offset: number): number {
@@ -20,7 +20,7 @@ function offsetIn(root: Node, node: Node, offset: number): number {
   return range.toString().length;
 }
 
-/** Выделение целиком внутри `root`, иначе null. */
+/** The selection if it lies entirely inside `root`, otherwise null. */
 function read(root: HTMLElement): { term: string; range: Range; key: string } | null {
   const selection = window.getSelection();
   if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null;
@@ -37,8 +37,9 @@ function read(root: HTMLElement): { term: string; range: Range; key: string } | 
 }
 
 /**
- * Что выделено в тексте `scope`. Обновляется после паузы, пока кнопка мыши нажата — не обновляется,
- * снятие выделения замечает сразу. `keep` — плашка с действиями: нажатие на неё выделение не снимает.
+ * What is selected within `scope`. Updates after a pause and never while the mouse
+ * button is down; clearing is noticed at once. Pressing inside `keep` (the popup
+ * with actions) does not dismiss the selection.
  */
 export function useTextSelection(
   scope: RefObject<HTMLElement>,
@@ -63,7 +64,7 @@ export function useTextSelection(
         return;
       }
 
-      // То же выделение: не создаём новый объект, чтобы подписчики не сбрасывали своё состояние.
+      // Same selection: keep the object, or consumers would reset their state.
       if (next.key === lastKey) return;
       lastKey = next.key;
       setCurrent({ term: next.term, range: next.range });

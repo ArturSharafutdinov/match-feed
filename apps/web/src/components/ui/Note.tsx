@@ -4,17 +4,17 @@ import { IconTriangle } from './icons';
 import './note.css';
 
 export interface NoteProps {
-  /** info — пояснение или предупреждение (мятная плашка), danger — сбой (красноватая). */
+  /** info: explanation or warning (mint); danger: failure (reddish). */
   tone?: 'info' | 'danger';
-  /** Короткий заголовок, жирным в начале текста. */
+  /** Short title, bold at the start of the text. */
   title?: string;
   children: ReactNode;
-  /** Кнопки под текстом. */
+  /** Buttons under the text. */
   actions?: ReactNode;
   className?: string;
 }
 
-/** Мягкая плашка. `status` для пояснений, `alert` для сбоев: скринридер зачитает её сам. */
+/** Soft banner. `status` for explanations, `alert` for failures: screen readers announce it. */
 export function Note({
   tone = 'info',
   title,

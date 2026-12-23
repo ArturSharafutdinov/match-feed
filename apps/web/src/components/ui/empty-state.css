@@ -8,7 +8,7 @@
   gap: var(--s-4);
 }
 
-/* Тот же элемент, что счётчик в боковой колонке, только выросший. Onest: у Unbounded нуль похож на букву «О». */
+/* The same element as the sidebar counter, grown up. Onest: in Unbounded a zero looks like the letter O. */
 .ui-empty__zero {
   flex: none;
   display: inline-grid;

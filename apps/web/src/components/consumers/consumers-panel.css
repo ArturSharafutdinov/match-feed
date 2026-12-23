@@ -1,5 +1,5 @@
-/* Панель «Другие сервисы»: список с линиями между рядами, как у участников, и одна выделенная плашка —
-   токен, который виден только раз. Отступ между разделами даёт общий `.settings__section + .settings__section`. */
+/* The “Other services” panel: a list with rules between rows, like members, and one highlighted note
+   for the token, which is visible only once. Section spacing comes from the shared `.settings__section + .settings__section`. */
 .consumers__depth {
   margin-top: var(--s-4);
 }
@@ -60,8 +60,8 @@
   margin-top: var(--s-3);
 }
 
-/* Токен: единственный выделенный элемент раздела. Плотный светлый блок внутри мятной плашки,
-   моноширинный шрифт — чтобы символы нельзя было спутать при переписывании. */
+/* The token is the only highlighted element of the section: a solid light block inside the mint note,
+   in a monospace font so that characters can’t be confused when retyping. */
 .consumers__issued {
   margin-top: var(--s-4);
   padding: var(--s-4) var(--s-5);
@@ -117,7 +117,7 @@
   min-height: 48px;
 }
 
-/* Скелет рассчитан на колонку списка; здесь отступ листа уже есть. */
+/* The skeleton is built for a list column; the sheet already provides the padding here. */
 .consumers__skeleton .ui-skeleton__label,
 .consumers__skeleton .ui-skeleton__row {
   padding-inline: 0;

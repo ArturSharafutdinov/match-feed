@@ -2,7 +2,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type Consumer, type Subscription } from '../../api';
 import { timeAgo } from '../../format';
-import { pluralRu } from '../../i18n/plural';
+import { getLocale, useText } from '../../i18n/locale';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
@@ -10,31 +10,27 @@ import { Note } from '../ui/Note';
 import { Select } from '../ui/Select';
 import { SkeletonRows } from '../ui/Skeleton';
 import { TextField } from '../ui/TextField';
+import { consumersText } from './ConsumersPanel.text';
+import { savedText } from '../settings/useSettingsSave';
 import './consumers-panel.css';
 
 const DEPTHS = [0, 7, 14, 30, 60, 90];
-const POST_FORMS: [string, string, string] = ['пост', 'поста', 'постов'];
-/** После «из» и «у» нужен родительный падеж: «из 1 источника», «из 3 источников». */
-const SOURCE_OF_FORMS: [string, string, string] = ['источника', 'источников', 'источников'];
 const COPIED_FOR_MS = 2000;
-const DATE = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' });
 
-const depthLabel = (days: number): string =>
-  days === 0 ? 'Не подтягивать' : `За ${days} ${pluralRu(days, ['день', 'дня', 'дней'])}`;
-
-/** Токен только что созданного сервиса: после закрытия плашки увидеть его снова нельзя. */
+/** Token of a just-created service: once the note is closed it can’t be seen again. */
 interface Issued {
   name: string;
   token: string;
 }
 
 /**
- * Другие сервисы подписки. Сервис с токеном сам забирает найденные посты и
- * работает с ними у себя; читать подписку он может, менять — нет. Токен
- * показывается один раз: на сервере хранится только его хэш.
+ * Other services of a subscription. A service with a token collects the found posts itself; it can
+ * read the subscription but not change it. The token is shown once: the server keeps only its hash.
  */
 export function ConsumersPanel({ subscription }: { subscription: Subscription }): JSX.Element {
   const queryClient = useQueryClient();
+  const t = useText(consumersText);
+  const saved = useText(savedText).saved;
   const [name, setName] = useState('');
   const [issued, setIssued] = useState<Issued | null>(null);
   const [copy, setCopy] = useState<'idle' | 'copied' | 'select'>('idle');
@@ -45,7 +41,7 @@ export function ConsumersPanel({ subscription }: { subscription: Subscription })
   const consumers = useQuery({
     queryKey: ['consumers', subscription.id],
     queryFn: () => api.consumers(subscription.id),
-    // Отставание меняется, пока сервис работает; пока идёт подтягивание истории, смотрим чаще.
+    // The lag changes while the service runs; poll more often while history is being backfilled.
     refetchInterval: (query) => (query.state.data?.backfill.active ? 10_000 : 30_000),
   });
 
@@ -95,7 +91,7 @@ export function ConsumersPanel({ subscription }: { subscription: Subscription })
     },
   });
 
-  // Отозванные уходят вниз: работающие сервисы важнее.
+  // Revoked ones go to the bottom: working services matter more.
   const list = [...(consumers.data?.consumers ?? [])].sort(
     (a, b) => Number(a.revoked_at !== null) - Number(b.revoked_at !== null),
   );
@@ -118,7 +114,7 @@ export function ConsumersPanel({ subscription }: { subscription: Subscription })
       setCopy('copied');
       window.setTimeout(() => setCopy('idle'), COPIED_FOR_MS);
     } catch {
-      // Без разрешения на буфер (например, по http) выделяем токен: остаётся нажать Ctrl+C.
+      // Without clipboard access (e.g. over plain http) select the token, ready for Ctrl+C.
       const node = tokenRef.current;
       if (node) {
         const range = document.createRange();
@@ -136,31 +132,26 @@ export function ConsumersPanel({ subscription }: { subscription: Subscription })
   return (
     <section className="settings__section consumers" aria-labelledby="settings-consumers">
       <h2 className="settings__heading" id="settings-consumers">
-        Другие сервисы
+        {t.heading}
       </h2>
-      <p className="settings__hint">
-        Сервис с токеном сам забирает найденные посты и работает с ними у себя, например разбирает
-        вакансии. Читать подписку он может, менять — нет.
-      </p>
+      <p className="settings__hint">{t.hint}</p>
 
       <Select
         className="settings__field consumers__depth"
-        label="Подтянуть историю"
+        label={t.depthLabel}
         value={subscription.backfill_days}
         disabled={update.isPending}
         hint={
           <>
-            Для источников, которые ещё не подтягивались: при подключении сервиса они отдадут посты
-            за этот срок, дальше придёт только новое. В ленте и в Telegram эта история не отмечается
-            как новая.
-            {depthSaved && <span className="settings__saved"> ✓ Сохранено</span>}
+            {t.depthHint}
+            {depthSaved && <span className="settings__saved"> ✓ {saved}</span>}
           </>
         }
         onChange={(event) => update.mutate({ backfill_days: Number(event.target.value) })}
       >
         {depths.map((days) => (
           <option key={days} value={days}>
-            {depthLabel(days)}
+            {days === 0 ? t.noDepth : t.depthDays(days)}
           </option>
         ))}
       </Select>
@@ -168,10 +159,10 @@ export function ConsumersPanel({ subscription }: { subscription: Subscription })
       {progress && progress.total > 0 && (
         <p className="consumers__progress" role="status">
           {progress.active > 0
-            ? `Подтягиваю историю: готово ${progress.done} из ${progress.total} ${pluralRu(progress.total, SOURCE_OF_FORMS)}.`
+            ? t.loadingHistory(progress.done, progress.total)
             : progress.failed > 0
-              ? `Не удалось подтянуть историю у ${progress.failed} ${pluralRu(progress.failed, SOURCE_OF_FORMS)}.`
-              : 'История подтянута.'}
+              ? t.historyFailed(progress.failed)
+              : t.historyLoaded}
           {progress.failed > 0 && progress.active === 0 && (
             <>
               {' '}
@@ -181,7 +172,7 @@ export function ConsumersPanel({ subscription }: { subscription: Subscription })
                 onClick={() => retry.mutate()}
                 disabled={retry.isPending}
               >
-                Повторить
+                {t.retry}
               </Button>
             </>
           )}
@@ -189,29 +180,29 @@ export function ConsumersPanel({ subscription }: { subscription: Subscription })
       )}
 
       {consumers.isLoading && (
-        <SkeletonRows className="consumers__skeleton" label="Загружаю сервисы…" count={2} />
+        <SkeletonRows className="consumers__skeleton" label={t.loading} count={2} />
       )}
 
       {consumers.isError && (
         <Note
           tone="danger"
           className="consumers__note"
-          title="Не удалось загрузить сервисы."
+          title={t.loadFailed}
           actions={
             <Button
               variant="accent"
               onClick={() => void consumers.refetch()}
               disabled={consumers.isFetching}
             >
-              Повторить
+              {t.retry}
             </Button>
           }
         >
-          Сервер не ответил. Проверьте соединение и повторите попытку.
+          {t.noResponse}
         </Note>
       )}
 
-      {consumers.data && list.length === 0 && <p className="consumers__none">Сервисов пока нет.</p>}
+      {consumers.data && list.length === 0 && <p className="consumers__none">{t.none}</p>}
 
       {list.length > 0 && (
         <ul className="consumers__list">
@@ -229,20 +220,20 @@ export function ConsumersPanel({ subscription }: { subscription: Subscription })
                 <Button
                   size="sm"
                   variant="text"
-                  aria-label={`Отозвать токен: ${consumer.name}`}
+                  aria-label={t.revokeFor(consumer.name)}
                   onClick={() => setRevoking(consumer)}
                 >
-                  Отозвать
+                  {t.revoke}
                 </Button>
               ) : (
                 <Button
                   size="sm"
                   variant="text"
-                  aria-label={`Удалить из списка: ${consumer.name}`}
+                  aria-label={t.forgetFor(consumer.name)}
                   disabled={forget.isPending}
                   onClick={() => forget.mutate(consumer.id)}
                 >
-                  Удалить
+                  {t.forget}
                 </Button>
               )}
             </li>
@@ -259,42 +250,40 @@ export function ConsumersPanel({ subscription }: { subscription: Subscription })
               onClick={() => update.mutate({ delivery_mode: 'silent' })}
               disabled={update.isPending}
             >
-              Включить «Тихо»
+              {t.goSilent}
             </Button>
           }
         >
-          Подписка присылает уведомления в Telegram. Сервису они не нужны: в режиме «Тихо» посты
-          копятся в ленте и сервис их забирает, а вам ничего не приходит.
+          {t.notSilentNote}
         </Note>
       )}
 
       {issued && (
         <div className="consumers__issued" role="status">
-          <p className="consumers__issued-title">Токен для «{issued.name}»</p>
+          <p className="consumers__issued-title">{t.tokenFor(issued.name)}</p>
           <code className="consumers__token" ref={tokenRef}>
             {issued.token}
           </code>
           <div className="consumers__issued-actions">
             <Button variant="accent" onClick={() => void copyToken()}>
-              {copy === 'copied' ? 'Скопировано ✓' : 'Скопировать'}
+              {copy === 'copied' ? t.copied : t.copy}
             </Button>
             <Button variant="text" onClick={() => setIssued(null)}>
-              Готово
+              {t.done}
             </Button>
           </div>
           <p className="settings__hint">
-            {copy === 'select' && 'Токен выделен, скопируйте его сочетанием клавиш. '}
-            Токен показывается один раз. Если потеряете, отзовите его и создайте новый. Сервис
-            передаёт токен в заголовке Authorization: Bearer, а запросы шлёт на /api/export/v1/.
+            {copy === 'select' && t.selected}
+            {t.tokenHint}
           </p>
         </div>
       )}
 
-      <form className="consumers__add" onSubmit={submit} aria-label="Добавить сервис">
+      <form className="consumers__add" onSubmit={submit} aria-label={t.addForm}>
         <TextField
           className="consumers__name-field"
-          label="Название сервиса"
-          placeholder="Например, разбор вакансий"
+          label={t.nameLabel}
+          placeholder={t.namePlaceholder}
           maxLength={60}
           value={name}
           disabled={create.isPending}
@@ -306,7 +295,7 @@ export function ConsumersPanel({ subscription }: { subscription: Subscription })
           disabled={!name.trim() || create.isPending}
           aria-busy={create.isPending || undefined}
         >
-          Создать токен
+          {t.create}
         </Button>
       </form>
 
@@ -319,30 +308,23 @@ export function ConsumersPanel({ subscription }: { subscription: Subscription })
       <ConfirmDialog
         open={revoking !== null}
         tone="danger"
-        title="Отозвать токен?"
-        confirmLabel="Отозвать"
+        title={t.revokeTitle}
+        confirmLabel={t.revoke}
         busy={revoke.isPending}
         onConfirm={() => revoking && revoke.mutate(revoking.id)}
         onCancel={() => setRevoking(null)}
       >
-        Сервис «{revoking?.name}» перестанет получать посты: токен сразу перестанет работать. Что он
-        уже забрал, останется у него. Вернуть доступ нельзя, понадобится новый токен.
+        {t.revokeBody(revoking?.name ?? '')}
       </ConfirmDialog>
     </section>
   );
 }
 
-/** Что с сервисом: сколько постов ждёт и когда заходил. Забытый токен называется прямо. */
+/** A service’s state: how many posts wait and when it last connected. A stale token is named. */
 function describe(consumer: Consumer): string {
-  if (consumer.revoked_at !== null)
-    return `Отозван ${DATE.format(new Date(consumer.revoked_at * 1000))}`;
+  const t = consumersText[getLocale()];
+  if (consumer.revoked_at !== null) return t.revokedOn(new Date(consumer.revoked_at * 1000));
 
-  const waiting =
-    consumer.lag === 0
-      ? 'Всё забрано'
-      : `Ждёт ${consumer.lag} ${pluralRu(consumer.lag, POST_FORMS)}`;
-  const seen =
-    consumer.last_seen_at === null ? 'ещё не заходил' : `заходил ${timeAgo(consumer.last_seen_at)}`;
-  const stale = consumer.active ? '' : '. Не заходит больше месяца, поэтому архив его не ждёт';
-  return `${waiting}, ${seen}${stale}`;
+  const seen = consumer.last_seen_at === null ? null : timeAgo(consumer.last_seen_at);
+  return t.status(consumer.lag, seen, !consumer.active);
 }

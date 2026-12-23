@@ -18,6 +18,7 @@ import {
   setUserLocale,
 } from '../auth/users.js';
 import { localeFromTag } from '../i18n/locale.js';
+import { ApiError } from '../i18n/api.js';
 
 const localeBody = z.object({ locale: z.enum(['en', 'ru']) });
 
@@ -35,19 +36,18 @@ export const POLL_LIMIT = { max: 150, timeWindow: 60_000 };
 
 export async function authRoutes(app: FastifyInstance): Promise<void> {
   /**
-   * Проверка живости для Docker. Намеренно отдельный открытый маршрут:
-   * раньше проверка стучалась в /api/stats, и после появления входа контейнер
-   * стал считаться нездоровым, потому что получал в ответ 401.
+   * Health check for Docker. A separate open route on purpose: a check against a
+   * protected one gets 401 and marks a healthy container as unhealthy.
    */
   app.get('/api/health', async () => ({ ok: true }));
 
-  /** Браузер запрашивает код, который пользователь подтвердит в боте. */
+  /** The browser asks for a code, which the user confirms in the bot. */
   app.post('/api/auth/login-code', { config: { rateLimit: LOGIN_CODE_LIMIT } }, async () => {
     const { code, expiresAt, secret } = createLoginCode();
     return { code, expiresAt, secret, botUsername: getConfig().TG_BOT_USERNAME || null };
   });
 
-  /** Браузер ждёт подтверждения и обменивает код на сессию. */
+  /** The browser waits for the confirmation and exchanges the code for a session. */
   app.get('/api/auth/poll', { config: { rateLimit: POLL_LIMIT } }, async (request, reply) => {
     const { code } = pollQuery.parse(request.query);
     // A header rather than the query string, which proxies write to their logs.
@@ -60,16 +60,16 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       sameSite: 'lax',
       path: '/',
       maxAge: SESSION_TTL_SEC,
-      // На HTTPS кука помечается Secure; локально по HTTP это сделало бы вход
-      // невозможным, поэтому флаг зависит от адреса приложения.
+      // The cookie is Secure over HTTPS only: over local HTTP a Secure cookie
+      // would make signing in impossible.
       secure: isHttps(),
     });
 
     return { status: 'ok' as const, user: publicUser(result.user) };
   });
 
-  app.get('/api/auth/me', async (request, reply) => {
-    if (!request.user) return reply.code(401).send({ error: 'Требуется вход' });
+  app.get('/api/auth/me', async (request) => {
+    if (!request.user) throw new ApiError(401, (t) => t.signInRequired);
     return publicUser(request.user);
   });
 
@@ -79,7 +79,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     reply.code(204);
   });
 
-  /** Приглашения — только для администратора: лимиты парсера общие на всех. */
+  /** Invites are for the administrator only: everyone shares the reader’s limits. */
   app.get('/api/invites', async (request) => {
     requireAdmin(request);
     return { invites: listInvites().map(withLink), users: listUsers().map(publicUser) };
@@ -107,11 +107,10 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
 }
 
 /**
- * Ссылка-приглашение: Telegram передаёт код боту как `/start <код>`.
+ * The invite link: Telegram passes the code to the bot as `/start <code>`.
  *
- * Собирается и в списке, и в ответе на создание. Раньше её добавлял только
- * POST, а страница сразу перезапрашивала список — и ссылка пропадала, сколько
- * бы раз ни перезапускали приложение.
+ * Built both in the list and in the response to creating an invite: the page
+ * reloads the list right after creating, so the link must be in both.
  */
 function withLink<T extends { code: string }>(invite: T): T & { link: string | null } {
   const bot = getConfig().TG_BOT_USERNAME;
@@ -130,7 +129,7 @@ function publicUser(user: {
     name: user.display_name,
     locale: localeFromTag(user.locale),
     isAdmin: user.is_admin === 1,
-    // Есть ли куда слать уведомления — интерфейсу этого достаточно.
+    // Whether there is a chat to notify, which is all the web app needs to know.
     telegramLinked: Boolean(user.telegram_chat_id),
   };
 }

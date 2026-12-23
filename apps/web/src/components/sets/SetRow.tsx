@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type SourceSet } from '../../api';
-import { pluralRu } from '../../i18n/plural';
+import { useText } from '../../i18n/locale';
+import { pluralEn, pluralRu } from '../../i18n/plural';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
@@ -11,16 +12,74 @@ import { Pill } from '../ui/Pill';
 import { Switch } from '../ui/Switch';
 import './set-row.css';
 
-const SOURCE_FORMS: [string, string, string] = ['источник', 'источника', 'источников'];
-const SUBSCRIPTION_FORMS: [string, string, string] = ['подписке', 'подписках', 'подписках'];
+const en = {
+  sources: (count: number) => `${count} ${pluralEn(count, 'source', 'sources')}`,
+  sourcesInSubscriptions: (sources: number, subscriptions: number) =>
+    `${sources} ${pluralEn(sources, 'source', 'sources')}, in ${subscriptions} ${pluralEn(subscriptions, 'subscription', 'subscriptions')}`,
+  by: (owner: string | null) => `by ${owner ?? 'another member'}`,
+  shared: 'shared',
+  sharedName: (name: string) => `Set “${name}”: shared`,
+  sharedNote:
+    'Every member can see this set. They can attach it to their subscriptions, but only you can change what is in it, and your changes reach them automatically.',
+  usedByNow: (count: number) => `Currently attached by others: ${count}.`,
+  contents: 'Sources in this set',
+  loading: 'Loading sources…',
+  empty: 'This set is empty.',
+  remove: 'Remove',
+  removeName: (name: string) => `Remove “${name}” from the set`,
+  addTitle: 'Add to the set',
+  add: 'Add',
+  addName: (name: string) => `Add “${name}” to the set`,
+  deleteSet: 'Delete set',
+  unpublishTitle: 'Stop sharing this set?',
+  unpublishConfirm: 'Stop sharing',
+  unpublishText: (name: string, count: number) =>
+    `Other members have attached the set “${name}” (${count}). If you stop sharing it, the link breaks: they won’t get new sources, but the ones already added stay in their subscriptions.`,
+  deleteTitle: 'Delete the set?',
+  willDelete: (name: string) => `The set “${name}” will be deleted.`,
+  attachedTo: (count: number) => `Subscriptions it is attached to: ${count}.`,
+  attachedByOthers: (count: number) => `Other members have attached it too (${count}).`,
+  sourcesStay: 'The sources themselves stay.',
+};
+const ru: typeof en = {
+  sources: (count) => `${count} ${pluralRu(count, ['источник', 'источника', 'источников'])}`,
+  sourcesInSubscriptions: (sources, subscriptions) =>
+    `${sources} ${pluralRu(sources, ['источник', 'источника', 'источников'])}, в ${subscriptions} ${pluralRu(subscriptions, ['подписке', 'подписках', 'подписках'])}`,
+  by: (owner) => `от ${owner ?? 'другого участника'}`,
+  shared: 'общий',
+  sharedName: (name) => `Набор «${name}»: общий`,
+  sharedNote:
+    'Набор виден всем участникам. Они могут подключить его к своим подпискам, но менять состав можете только вы — ваши изменения доезжают до них сами.',
+  usedByNow: (count) => `Сейчас подключён у других: ${count}.`,
+  contents: 'Состав',
+  loading: 'Загружаю состав…',
+  empty: 'Набор пуст.',
+  remove: 'Убрать',
+  removeName: (name) => `Убрать «${name}» из набора`,
+  addTitle: 'Добавить в набор',
+  add: 'Добавить',
+  addName: (name) => `Добавить «${name}» в набор`,
+  deleteSet: 'Удалить набор',
+  unpublishTitle: 'Снять публикацию с набора?',
+  unpublishConfirm: 'Снять публикацию',
+  unpublishText: (name, count) =>
+    `Набор «${name}» подключён у других участников (${count}). Снятие публикации разорвёт связь: новые источники им больше не прилетят, но уже добавленные останутся в их подписках.`,
+  deleteTitle: 'Удалить набор?',
+  willDelete: (name) => `Набор «${name}» удалится.`,
+  attachedTo: (count) => `Он подключён к подпискам: ${count}.`,
+  attachedByOthers: (count) => `Его также подключили другие участники (${count}).`,
+  sourcesStay: 'Сами источники останутся.',
+};
+const setRowText = { en, ru };
 
 type Dialog = 'unpublish' | 'delete';
 
-/** Ряд набора: счётчики и публикация на виду, состав и удаление внутри. */
+/** Set row: counts and sharing in sight, contents and deletion inside. */
 export function SetRow({ set, onChange }: { set: SourceSet; onChange: () => void }): JSX.Element {
   const [open, setOpen] = useState(false);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const queryClient = useQueryClient();
+  const t = useText(setRowText);
   const mine = set.is_own === 1;
 
   const { data: inSet, isLoading } = useQuery({
@@ -35,7 +94,7 @@ export function SetRow({ set, onChange }: { set: SourceSet; onChange: () => void
     enabled: open && mine,
   });
 
-  // Все действия устроены одинаково: выполнить запрос, обновить списки, показать сбой плашкой.
+  // Every action works alike: run the request, refresh the lists, show a failure in a note.
   const act = useMutation({
     mutationFn: (run: () => Promise<unknown>) => run(),
     onSuccess: () => {
@@ -54,10 +113,10 @@ export function SetRow({ set, onChange }: { set: SourceSet; onChange: () => void
     act.mutate(() => api.updateSourceSet(set.id, { is_shared: next }));
 
   const deleteText = [
-    `Набор «${set.name}» удалится.`,
-    set.subscription_count > 0 ? `Он подключён к подпискам: ${set.subscription_count}.` : '',
-    set.used_by_others > 0 ? `Его также подключили другие участники (${set.used_by_others}).` : '',
-    'Сами источники останутся.',
+    t.willDelete(set.name),
+    set.subscription_count > 0 ? t.attachedTo(set.subscription_count) : '',
+    set.used_by_others > 0 ? t.attachedByOthers(set.used_by_others) : '',
+    t.sourcesStay,
   ]
     .filter(Boolean)
     .join(' ');
@@ -74,12 +133,12 @@ export function SetRow({ set, onChange }: { set: SourceSet; onChange: () => void
             <b className="set-row__name">{set.name}</b>
             <span className="set-row__meta">
               <span>
-                {set.source_count} {pluralRu(set.source_count, SOURCE_FORMS)}
-                {set.subscription_count > 0 &&
-                  `, в ${set.subscription_count} ${pluralRu(set.subscription_count, SUBSCRIPTION_FORMS)}`}
+                {set.subscription_count > 0
+                  ? t.sourcesInSubscriptions(set.source_count, set.subscription_count)
+                  : t.sources(set.source_count)}
               </span>
-              {!mine && <Pill>от {set.owner_name ?? 'другого участника'}</Pill>}
-              {mine && set.is_shared === 1 && <Pill variant="soft">общий</Pill>}
+              {!mine && <Pill>{t.by(set.owner_name)}</Pill>}
+              {mine && set.is_shared === 1 && <Pill variant="soft">{t.shared}</Pill>}
             </span>
           </span>
         </span>
@@ -90,8 +149,8 @@ export function SetRow({ set, onChange }: { set: SourceSet; onChange: () => void
             checked={set.is_shared === 1}
             busy={act.isPending}
             disabled={act.isPending}
-            label="общий"
-            accessibleName={`Набор «${set.name}»: общий`}
+            label={t.shared}
+            accessibleName={t.sharedName(set.name)}
             onChange={(next) =>
               !next && set.used_by_others > 0 ? setDialog('unpublish') : publish(next)
             }
@@ -101,9 +160,8 @@ export function SetRow({ set, onChange }: { set: SourceSet; onChange: () => void
     >
       {mine && set.is_shared === 1 && (
         <p className="set-row__line">
-          Набор виден всем участникам. Они могут подключить его к своим подпискам, но менять состав
-          можете только вы — ваши изменения доезжают до них сами.
-          {set.used_by_others > 0 && ` Сейчас подключён у других: ${set.used_by_others}.`}
+          {t.sharedNote}
+          {set.used_by_others > 0 && ` ${t.usedByNow(set.used_by_others)}`}
         </p>
       )}
 
@@ -113,11 +171,9 @@ export function SetRow({ set, onChange }: { set: SourceSet; onChange: () => void
         </Note>
       )}
 
-      <h3 className="set-row__title">Состав</h3>
-      <div aria-live="polite">
-        {isLoading && <p className="set-row__status">Загружаю состав…</p>}
-      </div>
-      {inSet && members.length === 0 && <p className="set-row__status">Набор пуст.</p>}
+      <h3 className="set-row__title">{t.contents}</h3>
+      <div aria-live="polite">{isLoading && <p className="set-row__status">{t.loading}</p>}</div>
+      {inSet && members.length === 0 && <p className="set-row__status">{t.empty}</p>}
       {members.length > 0 && (
         <ul className="set-row__list">
           {members.map((source) => {
@@ -130,10 +186,10 @@ export function SetRow({ set, onChange }: { set: SourceSet; onChange: () => void
                     variant="text"
                     size="sm"
                     disabled={act.isPending}
-                    aria-label={`Убрать «${name}» из набора`}
+                    aria-label={t.removeName(name)}
                     onClick={() => act.mutate(() => api.removeFromSet(set.id, source.id))}
                   >
-                    Убрать
+                    {t.remove}
                   </Button>
                 )}
               </li>
@@ -144,7 +200,7 @@ export function SetRow({ set, onChange }: { set: SourceSet; onChange: () => void
 
       {available.length > 0 && (
         <>
-          <h3 className="set-row__title set-row__title--next">Добавить в набор</h3>
+          <h3 className="set-row__title set-row__title--next">{t.addTitle}</h3>
           <ul className="set-row__list">
             {available.map((source) => {
               const name = source.title ?? source.input;
@@ -154,10 +210,10 @@ export function SetRow({ set, onChange }: { set: SourceSet; onChange: () => void
                   <Button
                     size="sm"
                     disabled={act.isPending}
-                    aria-label={`Добавить «${name}» в набор`}
+                    aria-label={t.addName(name)}
                     onClick={() => act.mutate(() => api.addToSet(set.id, source.id))}
                   >
-                    Добавить
+                    {t.add}
                   </Button>
                 </li>
               );
@@ -173,28 +229,26 @@ export function SetRow({ set, onChange }: { set: SourceSet; onChange: () => void
           disabled={act.isPending}
           onClick={() => setDialog('delete')}
         >
-          Удалить набор
+          {t.deleteSet}
         </button>
       )}
 
       <ConfirmDialog
         open={dialog === 'unpublish'}
-        title="Снять публикацию с набора?"
-        confirmLabel="Снять публикацию"
+        title={t.unpublishTitle}
+        confirmLabel={t.unpublishConfirm}
         busy={act.isPending}
         onConfirm={() => publish(false)}
         onCancel={() => setDialog(null)}
       >
-        Набор «{set.name}» подключён у других участников ({set.used_by_others}). Снятие публикации
-        разорвёт связь: новые источники им больше не прилетят, но уже добавленные останутся в их
-        подписках.
+        {t.unpublishText(set.name, set.used_by_others)}
       </ConfirmDialog>
 
       <ConfirmDialog
         open={dialog === 'delete'}
         tone="danger"
-        title="Удалить набор?"
-        confirmLabel="Удалить набор"
+        title={t.deleteTitle}
+        confirmLabel={t.deleteSet}
         busy={act.isPending}
         onConfirm={() => act.mutate(() => api.deleteSourceSet(set.id))}
         onCancel={() => setDialog(null)}

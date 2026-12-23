@@ -1,23 +1,23 @@
 /**
- * Простые последовательные миграции: каждая применяется один раз,
- * номер версии хранится в `user_version`.
+ * Plain sequential migrations: each runs once, and the version number is kept in
+ * `user_version`.
  */
 export interface Migration {
   sql: string;
   /**
-   * Старое поведение ALTER TABLE ... RENAME: не переписывать ссылки в других
-   * таблицах. Нужно там, где таблица пересобирается через «создать новую →
-   * скопировать → переименовать»: в момент переименования дочерние таблицы
-   * ссылаются на уже удалённое имя, и современный режим на этом падает.
+   * The old behaviour of ALTER TABLE ... RENAME: do not rewrite references held by
+   * other tables. Needed where a table is rebuilt by “create new → copy → rename”:
+   * during the rename, child tables refer to a name that is already dropped, and
+   * the modern mode fails on that.
    *
-   * Для настоящего переименования, наоборот, нужен современный режим — иначе
-   * внешние ключи детей останутся висеть на исчезнувшем имени.
+   * A real rename needs the modern mode: otherwise the foreign keys of child
+   * tables keep pointing at a name that is gone.
    */
   legacyRename: boolean;
 }
 
 export const migrations: Migration[] = [
-  // 001 — базовые таблицы
+  // 001: base tables
   {
     legacyRename: true,
     sql: `
@@ -95,7 +95,7 @@ export const migrations: Migration[] = [
   `,
   },
 
-  // 002 — полнотекстовый поиск по накопленному архиву
+  // 002: full-text search over the collected archive
   {
     legacyRename: true,
     sql: `
@@ -122,15 +122,15 @@ export const migrations: Migration[] = [
   END;
   `,
   },
-  // 003 — источник становится общим для всех групп поиска
+  // 003: a source becomes shared by all search groups (later called subscriptions)
   //
-  // Раньше источник принадлежал одной группе, и один и тот же канал в трёх группах
-  // означал бы три записи и три опроса Telegram. Теперь запись одна, а связь с
-  // группами поиска живёт в отдельной таблице: канал читается один раз за тик,
-  // а найденные сообщения прогоняются через правила каждой группы отдельно.
+  // A source used to belong to one group, so the same channel in three groups would
+  // mean three records and three polls of Telegram. Now there is one record and
+  // the link to groups is a separate table: a channel is read once per tick, and
+  // what it yields is run through the rules of each group separately.
   //
-  // Ссылки на `sources` и `matches` в новых таблицах указывают на итоговые имена,
-  // которые появятся после переименования, — SQLite разрешает внешние ключи лениво.
+  // References to `sources` and `matches` in the new tables name the final tables,
+  // which appear after the rename: SQLite resolves foreign keys lazily.
   {
     legacyRename: true,
     sql: `
@@ -179,8 +179,8 @@ export const migrations: Migration[] = [
   CREATE INDEX idx_group_sources_group ON group_sources(search_group_id);
   CREATE INDEX idx_group_sources_source ON group_sources(source_id);
 
-  -- Одно и то же сообщение теперь может совпасть в нескольких группах поиска,
-  -- и каждая должна получить свою карточку — ключ уникальности расширяется.
+  -- One message can now match in several search groups, and each of them gets
+  -- its own card, so the unique key is widened.
   DROP TRIGGER matches_fts_insert;
   DROP TRIGGER matches_fts_delete;
   DROP TRIGGER matches_fts_update;
@@ -236,16 +236,16 @@ export const migrations: Migration[] = [
   `,
   },
 
-  // 004 — многопользовательский режим
+  // 004: multiple users
   //
-  // Данные привязываются к владельцу через группу поиска: она принадлежит
-  // пользователю, а всё остальное (источники в ней, слова, совпадения) — уже
-  // через неё. Сама запись источника остаётся общей: её читает один аккаунт
-  // Telegram, и канал, интересный пятерым, опрашивается один раз.
+  // Data belongs to a user through the search group: the group is owned by a user,
+  // and everything else (its sources, keywords, matches) follows from it. The
+  // source record stays shared: one Telegram account reads it, so a channel that
+  // five people care about is polled once.
   //
-  // Существующие группы отдаются пользователю-заглушке без телеграм-аккаунта.
-  // Первый, кто войдёт через бота, займёт эту запись и станет администратором,
-  // так что уже настроенные группы поиска не потеряются.
+  // Existing groups go to a placeholder user with no Telegram account. The first
+  // person to sign in through the bot claims that record and becomes
+  // administrator, so what is already set up is not lost.
   {
     legacyRename: true,
     sql: `
@@ -266,7 +266,7 @@ export const migrations: Migration[] = [
 
   DELETE FROM app_state WHERE key = 'bot_chat_id';
 
-  -- Приглашение одноразовое: код обменивается на аккаунт при первом /start.
+  -- An invite is single-use: the code is exchanged for an account on the first /start.
   CREATE TABLE invites (
     code       TEXT PRIMARY KEY,
     created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
@@ -276,7 +276,7 @@ export const migrations: Migration[] = [
     created_at INTEGER NOT NULL
   );
 
-  -- В базе лежит только хэш токена: утечка таблицы не даёт войти под чужим именем.
+  -- Only the hash of a token is stored: a leaked table does not let anyone sign in.
   CREATE TABLE sessions (
     token_hash TEXT PRIMARY KEY,
     user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -285,7 +285,7 @@ export const migrations: Migration[] = [
   );
   CREATE INDEX idx_sessions_user ON sessions(user_id);
 
-  -- Одноразовый код, который браузер показывает, а бот подтверждает.
+  -- A one-time code that the browser shows and the bot confirms.
   CREATE TABLE login_codes (
     code       TEXT PRIMARY KEY,
     user_id    INTEGER REFERENCES users(id) ON DELETE CASCADE,
@@ -321,14 +321,14 @@ export const migrations: Migration[] = [
   `,
   },
 
-  // 005 — подписки и наборы источников
+  // 005: subscriptions and source sets
   //
-  // «Группа поиска» переименована в подписку: рядом появились наборы
-  // источников, и два разных понятия со словом «группа» путались бы.
+  // A “search group” is renamed to a subscription: source sets arrive alongside,
+  // and two different things both called a group would be confused.
   //
-  // Набор — именованный список каналов, который подключается к подписке живой
-  // связью: источник, добавленный в набор позже, сам появляется во всех
-  // подписках, где этот набор используется. Ради этого наборы и нужны.
+  // A set is a named list of channels attached to a subscription by a live link:
+  // a source added to the set later appears by itself in every subscription that
+  // uses the set. That is the point of sets.
   {
     legacyRename: false,
     sql: `
@@ -363,21 +363,21 @@ export const migrations: Migration[] = [
   );
   CREATE INDEX idx_subscription_sets_sub ON subscription_source_sets(subscription_id);
 
-  -- Признак того, что связь источника с подпиской пришла из набора, а не
-  -- добавлена вручную: такие связи пересобираются вслед за набором.
+  -- Marks a link between a source and a subscription as coming from a set rather
+  -- than added by hand: such links are rebuilt when the set changes.
   ALTER TABLE group_sources ADD COLUMN from_source_set_id INTEGER
     REFERENCES source_sets(id) ON DELETE SET NULL;
   `,
   },
 
-  // 006. Пауза подписки без потери настроек.
+  // 006. Pausing a subscription without losing its settings.
   //
-  // Пока подписка выключена, её источники не опрашиваются, и общий курсор
-  // `last_seen_msg_id` остаётся на месте. Без отсечки при включении хлынул бы
-  // весь backlog — причём непоследовательно: источник, общий с другой активной
-  // подпиской, продолжает читаться и накопленного не даёт, а собственный
-  // вываливает месяцы разом. `resumed_at` выравнивает поведение: считаем только
-  // то, что опубликовано после возобновления.
+  // While a subscription is off its sources are not polled, and the shared cursor
+  // `last_seen_msg_id` stays put. Without a cutoff, turning it on would dump the
+  // whole backlog, and unevenly at that: a source shared with another active
+  // subscription keeps being read and has nothing piled up, while an exclusive one
+  // pours out months at once. `resumed_at` evens this out: only what was
+  // published after resuming counts.
   {
     legacyRename: false,
     sql: `
@@ -385,12 +385,12 @@ export const migrations: Migration[] = [
   `,
   },
 
-  // 007. Публикация набора источников.
+  // 007. Publishing a source set.
   //
-  // Сами источники и так общие — таблица sources одна на приложение, и группа
-  // читается из Telegram один раз независимо от числа подписчиков. Приватна
-  // только видимость, поэтому для обмена достаточно флага: опубликованный
-  // набор видят все, подключают по желанию, а состав правит только автор.
+  // Sources are shared already: there is one sources table for the app, and a
+  // group is read from Telegram once however many people follow it. Only the
+  // visibility is private, so a flag is enough for sharing: everyone sees a
+  // published set and may attach it, and only its author changes what is in it.
   {
     legacyRename: false,
     sql: `
@@ -399,19 +399,19 @@ export const migrations: Migration[] = [
   `,
   },
 
-  // 008. Участники подписки.
+  // 008. Subscription members.
   //
-  // Подписку ведёт владелец, а участник получает её как свою, но только на
-  // чтение: видит ленту, источники и слова, править не может. Совпадения при
-  // этом остаются одной общей записью — копий на каждого нет, поэтому всё
-  // личное (прочитано, отправлено ли в Telegram) живёт в `member_matches`.
+  // The owner runs a subscription and a member gets it as theirs but read-only:
+  // they see the feed, sources and keywords and cannot change them. A match stays
+  // one shared record, with no copy per member, so everything personal (read,
+  // sent to Telegram) lives in `member_matches`.
   //
-  // Отсутствие строки там означает «прочитано и не требует уведомления»:
-  // так всё накопленное до подключения для участника не считается новым, и
-  // при вступлении не нужно ничего копировать.
+  // A missing row there means “read, no notification needed”: what piled up
+  // before joining is therefore not new to the member, and nothing has to be
+  // copied when they join.
   //
-  // Настройки доставки (режим, тихие часы, сводка, пауза) у участника свои:
-  // у него другой чат и, возможно, другой часовой пояс.
+  // Delivery settings (mode, quiet hours, digest, pause) are per member: they
+  // have another chat and perhaps another time zone.
   {
     legacyRename: false,
     sql: `
@@ -440,24 +440,24 @@ export const migrations: Migration[] = [
   `,
   },
 
-  // 009. Выдача данных внешним потребителям.
+  // 009. Delivering data to external consumers.
   //
-  // Потребитель — отдельный сервис, который забирает посты подписки по HTTP.
-  // Журнал уже есть: у каждой записи `matches` растущий id, поэтому отдельной
-  // очереди нет. Потребитель хранит в match-feed курсор — id последнего
-  // подтверждённого поста: от него зависит чистка архива. Токен лежит только
-  // в виде SHA-256 и привязан к одной подписке.
+  // A consumer is a separate service that fetches a subscription’s posts over
+  // HTTP. The journal already exists: every `matches` record has a growing id, so
+  // there is no separate queue. match-feed keeps the consumer’s cursor, the id of
+  // the last acknowledged post, and retention depends on it. A token is stored
+  // only as SHA-256 and is bound to one subscription.
   //
-  // `origin` отличает стартовую выгрузку от живого опроса: старые посты
-  // получают новые id, и потребителю полезно знать, что это не свежие новости.
+  // `origin` tells the history backfill from live polling: old posts get new ids,
+  // and a consumer benefits from knowing that they are not fresh news.
   //
-  // Глубина выгрузки (`backfill_days`) — свойство подписки, а её ход —
-  // свойство связи с источником: выгрузка идёт постранично, и после перезапуска
-  // должна продолжиться с места остановки. `backfill_upper_id` — курсор
-  // источника на старте, до него читает выгрузка, а дальше — обычный опрос.
+  // The depth of the backfill (`backfill_days`) belongs to the subscription, its
+  // progress to the link with a source: the backfill goes page by page and must
+  // continue where it stopped after a restart. `backfill_upper_id` is the source’s
+  // cursor at the start: the backfill reads up to it, regular polling beyond.
   //
-  // `purged_through_id` — наибольший id, удалённый чисткой. По нему вернувшийся
-  // потребитель узнаёт, что часть постов потеряна.
+  // `purged_through_id` is the highest id removed by retention. A returning
+  // consumer learns from it that some posts are lost.
   {
     legacyRename: false,
     sql: `

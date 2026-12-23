@@ -27,7 +27,7 @@ vi.mock('../telegram/fetch.js', () => ({
   fetchNewPosts: async () => ({ posts: [], hasMore: false }),
   fetchRecentPosts: async () => [],
   latestMessageId: async () => tg.history[tg.history.length - 1]?.messageId ?? 0,
-  // Самое новое сообщение старше границы окна — как у настоящего offsetDate.
+  // The newest message older than the window, as the real offsetDate gives.
   findHistoryStart: async (_source: unknown, since: number) =>
     [...tg.history].reverse().find((post) => post.date < since)?.messageId ?? 0,
   fetchHistoryPage: async (_source: unknown, afterId: number) => {
@@ -61,7 +61,7 @@ const { configureBackfillPace, holdAfterFlood, resetBackfillPace } =
   await import('../telegram/backfillPace.js');
 
 const now = nowSec();
-/** Сообщение, опубликованное `daysAgo` суток назад (плюс смещение в секундах). */
+/** A message published `daysAgo` days ago (plus an offset in seconds). */
 const post = (
   messageId: number,
   daysAgo: number,
@@ -92,7 +92,7 @@ beforeEach(() => {
   tg.pageCalls = 0;
   tg.pageTimes = [];
   dispatched.calls = 0;
-  // Темп по умолчанию — десятки секунд между шагами, тестам он не нужен.
+  // The default pace is tens of seconds between steps, which tests do not need.
   resetBackfillPace();
   configureBackfillPace({ gapMs: 0, jitterMs: 0 });
 });
@@ -120,7 +120,7 @@ function seed(
       db
         .prepare(
           `INSERT INTO subscriptions (user_id, name, backfill_days, dedup_window_hours, created_at)
-           VALUES (1, 'Вакансии', ?, ?, 0)`,
+           VALUES (1, 'Jobs', ?, ?, 0)`,
         )
         .run(options.days ?? 30, options.dedupHours ?? 72).lastInsertRowid,
     );
@@ -128,7 +128,7 @@ function seed(
     db
       .prepare(
         `INSERT INTO sources (input, username, tg_peer_id, access_hash, title, status, last_seen_msg_id, created_at)
-         VALUES (?, ?, '1', '1', 'Канал', ?, ?, 0)`,
+         VALUES (?, ?, '1', '1', 'Channel', ?, ?, 0)`,
       )
       .run(
         `t.me/${options.username ?? 'jobs'}`,
@@ -165,10 +165,10 @@ const binding = (bindingId: number) =>
     backfill_error: string | null;
   };
 
-describe('стартовая выгрузка', () => {
-  it('читает окно постранично от старых к новым и завершает выгрузку', async () => {
+describe('history backfill', () => {
+  it('reads the window page by page from old to new and finishes', async () => {
     const { subscriptionId, bindingId } = seed({ lastSeen: 9 });
-    // Три поста старше 30 суток, шесть — внутри окна.
+    // Three posts older than 30 days, six inside the window.
     tg.history = [
       post(1, 60),
       post(2, 50),
@@ -191,11 +191,11 @@ describe('стартовая выгрузка', () => {
     expect(state.backfill_state).toBe('done');
     expect(state.backfill_loaded).toBe(6);
     expect(state.backfill_reached).toBe(tg.history[8]?.date);
-    // Шесть постов по три в странице — две страницы; на курсоре источника чтение останавливается.
+    // Six posts, three per page: two pages; reading stops at the source’s cursor.
     expect(tg.pageCalls).toBe(2);
   });
 
-  it('id записей растут вместе с датой публикации', async () => {
+  it('grows record ids together with publication dates', async () => {
     const { subscriptionId } = seed({ lastSeen: 6 });
     tg.history = [post(1, 5), post(2, 4), post(3, 3), post(4, 2), post(5, 1), post(6, 0.5)];
 
@@ -207,7 +207,7 @@ describe('стартовая выгрузка', () => {
     expect(dates.map((row) => row.d)).toEqual([...dates.map((row) => row.d)].sort((a, b) => a - b));
   });
 
-  it('не уведомляет о постах выгрузки', async () => {
+  it('does not notify about backfilled posts', async () => {
     seed({ lastSeen: 3 });
     tg.history = [post(1, 3), post(2, 2), post(3, 1)];
 
@@ -216,7 +216,7 @@ describe('стартовая выгрузка', () => {
     expect(dispatched.calls).toBe(0);
   });
 
-  it('выше курсора источника не читает: там работает обычный опрос', async () => {
+  it('does not read above the source’s cursor, where regular polling works', async () => {
     const { subscriptionId } = seed({ lastSeen: 5 });
     tg.history = [
       post(1, 9),
@@ -233,7 +233,7 @@ describe('стартовая выгрузка', () => {
     expect(stored(subscriptionId).map((row) => row.id)).toEqual([1, 2, 3, 4, 5]);
   });
 
-  it('источник без курсора берёт границу по самому новому сообщению', async () => {
+  it('takes the newest message as the border for a source without a cursor', async () => {
     const { subscriptionId, bindingId } = seed({ lastSeen: 0 });
     tg.history = [post(1, 5), post(2, 4), post(3, 3), post(4, 2)];
 
@@ -243,7 +243,7 @@ describe('стартовая выгрузка', () => {
     expect(binding(bindingId).backfill_upper_id).toBe(4);
   });
 
-  it('история короче окна читается с самого начала', async () => {
+  it('reads a history shorter than the window from the very beginning', async () => {
     const { subscriptionId } = seed({ lastSeen: 2, days: 90 });
     tg.history = [post(1, 3), post(2, 2)];
 
@@ -252,7 +252,7 @@ describe('стартовая выгрузка', () => {
     expect(stored(subscriptionId).map((row) => row.id)).toEqual([1, 2]);
   });
 
-  it('пустой источник завершается сразу', async () => {
+  it('finishes an empty source at once', async () => {
     const { bindingId } = seed({ lastSeen: 0 });
 
     await runBackfill(5000);
@@ -262,9 +262,9 @@ describe('стартовая выгрузка', () => {
     expect(tg.pageCalls).toBe(0);
   });
 
-  it('если в окне ничего нет, завершается без чтения страниц', async () => {
+  it('finishes without reading pages when the window holds nothing', async () => {
     const { bindingId } = seed({ lastSeen: 3, days: 7 });
-    // Всё старше недели: граница окна совпадает с курсором источника.
+    // Everything is older than a week: the window starts at the source’s cursor.
     tg.history = [post(1, 40), post(2, 30), post(3, 20)];
 
     await runBackfill(5000);
@@ -273,7 +273,7 @@ describe('стартовая выгрузка', () => {
     expect(tg.pageCalls).toBe(0);
   });
 
-  it('применяет ключевые слова подписки', async () => {
+  it('applies the keywords of the subscription', async () => {
     const { subscriptionId } = seed({ lastSeen: 3 });
     getDb()
       .prepare(
@@ -291,7 +291,7 @@ describe('стартовая выгрузка', () => {
     expect(stored(subscriptionId).map((row) => row.id)).toEqual([1, 3]);
   });
 
-  it('паузу подписки в прошлом не применяет: архив — не новости', async () => {
+  it('ignores a past pause of the subscription: the archive is not news', async () => {
     const { subscriptionId } = seed({ lastSeen: 2 });
     getDb()
       .prepare('UPDATE subscriptions SET resumed_at = ? WHERE id = ?')
@@ -304,8 +304,8 @@ describe('стартовая выгрузка', () => {
   });
 });
 
-describe('дубли в выгрузке считаются по дате публикации', () => {
-  it('повтор через неделю — не дубль, повтор через час — дубль', async () => {
+describe('duplicates in a backfill are counted by publication date', () => {
+  it('treats a repeat a week later as new and an hour later as a duplicate', async () => {
     const { subscriptionId } = seed({ lastSeen: 4, dedupHours: 72 });
     tg.history = [
       post(1, 20, 'одна и та же вакансия'),
@@ -326,8 +326,8 @@ describe('дубли в выгрузке считаются по дате пуб
   });
 });
 
-describe('устойчивость', () => {
-  it('после перезапуска продолжает с последнего прочитанного id', async () => {
+describe('resilience', () => {
+  it('resumes from the last read id after a restart', async () => {
     const { subscriptionId, bindingId } = seed({ lastSeen: 8 });
     tg.history = [
       post(1, 8),
@@ -340,7 +340,7 @@ describe('устойчивость', () => {
       post(8, 1),
     ];
 
-    // Подготовка окна и первая страница, затем «процесс упал».
+    // The window is prepared and the first page read, then the “process died”.
     await backfillStep(getBoundSource(bindingId) as never);
     await backfillStep(getBoundSource(bindingId) as never);
     expect(binding(bindingId).backfill_state).toBe('running');
@@ -354,10 +354,10 @@ describe('устойчивость', () => {
     expect(binding(bindingId).backfill_state).toBe('done');
   });
 
-  it('перекрытие с обычным опросом не создаёт повторов', async () => {
+  it('makes no repeats where it overlaps regular polling', async () => {
     const { subscriptionId, sourceId } = seed({ lastSeen: 3 });
     tg.history = [post(1, 3), post(2, 2), post(3, 1)];
-    // Пост 3 обычный опрос уже успел записать.
+    // Regular polling has already recorded post 3.
     getDb()
       .prepare(
         `INSERT INTO matches (subscription_id, source_id, tg_message_id, text, text_hash, message_date, link, created_at)
@@ -371,7 +371,7 @@ describe('устойчивость', () => {
     expect([...ids].sort()).toEqual([1, 2, 3]);
   });
 
-  it('ошибка чтения помечает связь failed, остальные продолжают', async () => {
+  it('marks a link failed on a read error while the others continue', async () => {
     const broken = seed({ lastSeen: 3, username: 'broken' });
     const healthy = seed({
       lastSeen: 3,
@@ -389,7 +389,7 @@ describe('устойчивость', () => {
     expect(binding(broken.bindingId).backfill_error).toBe('["channel_private",""]');
     expect(binding(healthy.bindingId).backfill_state).toBe('failed');
 
-    // Ошибка исправлена — повтор ставит их в очередь и выгрузка завершается.
+    // The error is fixed: a retry queues them and the backfill finishes.
     tg.failWith = null;
     expect(queueBackfill(broken.subscriptionId)).toBe(2);
     await runBackfill(5000);
@@ -397,7 +397,7 @@ describe('устойчивость', () => {
     expect(binding(broken.bindingId).backfill_error).toBeNull();
   });
 
-  it('пауза Telegram пробрасывается и не делает связь сбойной', async () => {
+  it('passes a Telegram pause on and does not fail the link', async () => {
     const { bindingId } = seed({ lastSeen: 3 });
     tg.history = [post(1, 3), post(2, 2), post(3, 1)];
     tg.failWith = new FloodWaitPause(120);
@@ -412,12 +412,12 @@ describe('устойчивость', () => {
     expect(binding(bindingId).backfill_state).toBe('done');
   });
 
-  it('начатый источник дочитывается раньше, чем начинается следующий', async () => {
+  it('finishes a started source before starting the next', async () => {
     const first = seed({ lastSeen: 6, username: 'first' });
     const second = seed({ lastSeen: 6, username: 'second', subscriptionId: first.subscriptionId });
     tg.history = [post(1, 6), post(2, 5), post(3, 4), post(4, 3), post(5, 2), post(6, 1)];
 
-    // Второй источник уже начат, хотя связь у него новее.
+    // The second source is already started, though its link is newer.
     getDb()
       .prepare(
         "UPDATE subscription_sources SET backfill_state = 'running', backfill_min_id = 3, backfill_upper_id = 6 WHERE id = ?",
@@ -427,7 +427,7 @@ describe('устойчивость', () => {
     expect(nextBackfillBindingId()).toBe(second.bindingId);
   });
 
-  it('не берёт связи, которые читать нечем или не нужно', async () => {
+  it('skips links that cannot or need not be read', async () => {
     const closed = seed({ lastSeen: 3, username: 'closed', sourceStatus: 'needs_join' });
     const unresolved = seed({
       lastSeen: 3,
@@ -450,17 +450,17 @@ describe('устойчивость', () => {
     getDb().prepare("UPDATE sources SET status = 'ok'").run();
     getDb().prepare('UPDATE sources SET tg_peer_id = 1').run();
     getDb().prepare('UPDATE subscription_sources SET enabled = 1').run();
-    // Подписка на паузе — выгрузка ждёт.
+    // The subscription is paused, so the backfill waits.
     expect(nextBackfillBindingId()).toBeUndefined();
   });
 });
 
-describe('темп выгрузки', () => {
-  /** Шесть страниц по три сообщения: хватает на несколько шагов подряд. */
+describe('backfill pace', () => {
+  /** Six pages of three messages: enough for several steps in a row. */
   const longHistory = (): TestPost[] =>
     Array.from({ length: 18 }, (_, index) => post(index + 1, 18 - index));
 
-  it('между шагами выдерживает паузу', async () => {
+  it('waits between steps', async () => {
     seed({ lastSeen: 18 });
     tg.history = longHistory();
     configureBackfillPace({ gapMs: 120, jitterMs: 0 });
@@ -473,21 +473,21 @@ describe('темп выгрузки', () => {
     }
   });
 
-  it('если пауза не влезает в бюджет тика, не ждёт и не берёт лишнего', async () => {
+  it('neither waits nor overreads when the pause does not fit the tick budget', async () => {
     const { bindingId } = seed({ lastSeen: 18 });
     tg.history = longHistory();
     configureBackfillPace({ gapMs: 10_000, jitterMs: 0 });
 
     const startedAt = Date.now();
-    await runBackfill(500); // подготовка окна
-    await runBackfill(500); // страницу ещё рано: пауза после подготовки
+    await runBackfill(500); // prepares the window
+    await runBackfill(500); // too early for a page: the pause after preparing
 
     expect(Date.now() - startedAt).toBeLessThan(400);
     expect(tg.pageCalls).toBe(0);
     expect(binding(bindingId).backfill_state).toBe('running');
   });
 
-  it('после срыва Telegram выгрузка молчит, пока не кончится пауза', async () => {
+  it('stays silent after a Telegram failure until the pause ends', async () => {
     const { bindingId } = seed({ lastSeen: 18 });
     tg.history = longHistory();
     holdAfterFlood(600);
@@ -497,17 +497,17 @@ describe('темп выгрузки', () => {
     expect(tg.pageCalls).toBe(0);
     expect(binding(bindingId).backfill_state).toBe('pending');
 
-    // Пауза прошла: тот же вызов уже работает.
+    // The pause is over: the same call works now.
     resetBackfillPace();
     configureBackfillPace({ gapMs: 0, jitterMs: 0 });
     await runBackfill(5000);
     expect(binding(bindingId).backfill_state).toBe('done');
   });
 
-  it('срыв, пришедший из другого места, тоже останавливает выгрузку на полтора часа', async () => {
+  it('also stops for an hour and a half on a failure that came from elsewhere', async () => {
     seed({ lastSeen: 18 });
     tg.history = longHistory();
-    // Срыв в живом опросе или при добавлении источника: через общую очередь он попадает сюда же.
+    // A failure in polling or on adding a source gets here through the shared queue.
     const until = holdAfterFlood(5400, nowSec());
 
     await runBackfill(5000);
@@ -516,14 +516,14 @@ describe('темп выгрузки', () => {
     expect(until - nowSec()).toBeGreaterThanOrEqual(5400 + 15 * 60 - 2);
   });
 
-  it('упирается в лимит запросов за час и не делает лишних', async () => {
+  it('stops at the hourly request limit without overshooting', async () => {
     const { bindingId } = seed({ lastSeen: 18 });
     tg.history = longHistory();
     configureBackfillPace({ hourlyLimit: 3 });
 
     await runBackfill(5000);
 
-    // Подготовка окна и две страницы; на четвёртом запросе выгрузка встала.
+    // The window and two pages; the backfill stopped at the fourth request.
     expect(tg.pageCalls).toBe(2);
     expect(binding(bindingId).backfill_state).toBe('running');
 
@@ -531,18 +531,18 @@ describe('темп выгрузки', () => {
     expect(tg.pageCalls).toBe(2);
   });
 
-  it('источник без курсора стоит два запроса: окно и последнее сообщение', async () => {
+  it('costs two requests for a source without a cursor: window and last message', async () => {
     seed({ lastSeen: 0 });
     tg.history = longHistory();
     configureBackfillPace({ hourlyLimit: 2 });
 
     await runBackfill(5000);
 
-    // Два запроса ушли на подготовку окна, лимит выбран, страниц нет.
+    // Both went into preparing the window: the limit is used up, no pages read.
     expect(tg.pageCalls).toBe(0);
   });
 
-  it('связь не помечается сбойной, когда выгрузка ждёт паузу', async () => {
+  it('does not fail a link while the backfill waits out a pause', async () => {
     const { bindingId } = seed({ lastSeen: 18 });
     tg.history = longHistory();
     holdAfterFlood(60);

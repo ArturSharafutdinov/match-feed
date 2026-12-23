@@ -51,7 +51,7 @@ beforeEach(() => {
   }
 });
 
-async function createSubscription(name = 'Вакансии'): Promise<number> {
+async function createSubscription(name = 'Jobs'): Promise<number> {
   return (await as(OWNER)({ method: 'POST', url: '/api/subscriptions', payload: { name } })).json()
     .id as number;
 }
@@ -64,7 +64,7 @@ function seedSource(subscriptionId: number, username = 'jobs', status = 'ok'): n
         `INSERT INTO sources (input, username, tg_peer_id, access_hash, title, kind, status, created_at)
          VALUES (?, ?, '1', '1', ?, 'channel', ?, 0)`,
       )
-      .run(`t.me/${username}`, username, `Канал ${username}`, status).lastInsertRowid,
+      .run(`t.me/${username}`, username, `Channel ${username}`, status).lastInsertRowid,
   );
   db.prepare(
     'INSERT INTO subscription_sources (subscription_id, source_id, created_at) VALUES (?, ?, 0)',
@@ -79,7 +79,7 @@ function addMatch(
   extra: { dupOf?: number | null; text?: string; origin?: 'live' | 'backfill' } = {},
 ): number {
   counter++;
-  const text = extra.text ?? `вакансия ${counter}`;
+  const text = extra.text ?? `vacancy ${counter}`;
   const id = insertMatch({
     subscriptionId,
     sourceId,
@@ -94,7 +94,7 @@ function addMatch(
     dupOfMatchId: extra.dupOf ?? null,
     origin: extra.origin,
   });
-  if (id === null) throw new Error('совпадение не вставилось');
+  if (id === null) throw new Error('match not inserted');
   return id;
 }
 
@@ -108,8 +108,8 @@ async function createConsumer(subscriptionId: number, name = 'jobs-parser') {
   return response.json() as { token: string; consumer: { id: number } };
 }
 
-describe('токены потребителей', () => {
-  it('токен показывается один раз, в базе лежит только его хэш', async () => {
+describe('consumer tokens', () => {
+  it('shows a token once and keeps only its hash in the database', async () => {
     const id = await createSubscription();
     const { token, consumer } = await createConsumer(id);
 
@@ -131,7 +131,7 @@ describe('токены потребителей', () => {
     expect(listed.consumers).toHaveLength(1);
   });
 
-  it('управлять потребителями может только владелец подписки', async () => {
+  it('lets only the owner of the subscription manage consumers', async () => {
     const id = await createSubscription();
     const { consumer } = await createConsumer(id);
 
@@ -152,7 +152,7 @@ describe('токены потребителей', () => {
     expect(count.c).toBe(1);
   });
 
-  it('отзыв закрывает токен кодом revoked, удаление — как неизвестный', async () => {
+  it('answers “revoked” for a revoked token and treats a deleted one as unknown', async () => {
     const id = await createSubscription();
     const { token, consumer } = await createConsumer(id);
     const call = withToken(token);
@@ -173,7 +173,7 @@ describe('токены потребителей', () => {
     expect(gone.statusCode).toBe(401);
   });
 
-  it('удаление подписки закрывает токен', async () => {
+  it('closes the token when the subscription is deleted', async () => {
     const id = await createSubscription();
     const { token } = await createConsumer(id);
     await as(OWNER)({ method: 'DELETE', url: `/api/subscriptions/${id}` });
@@ -183,8 +183,8 @@ describe('токены потребителей', () => {
   });
 });
 
-describe('авторизация выдачи', () => {
-  it('без токена, с чужим токеном и с cookie входа — 401', async () => {
+describe('export authorisation', () => {
+  it('answers 401 without a token, with a wrong one and with a session cookie', async () => {
     const id = await createSubscription();
     await createConsumer(id);
 
@@ -192,14 +192,14 @@ describe('авторизация выдачи', () => {
     expect(none.statusCode).toBe(401);
     expect(none.json().code).toBe('unauthorized');
 
-    const wrong = await withToken('mf_неверный')({ method: 'GET', url: '/api/export/v1/posts' });
+    const wrong = await withToken('mf_wrong')({ method: 'GET', url: '/api/export/v1/posts' });
     expect(wrong.statusCode).toBe(401);
 
     const session = await as(OWNER)({ method: 'GET', url: '/api/export/v1/posts' });
     expect(session.statusCode).toBe(401);
   });
 
-  it('токен не открывает остальной API', async () => {
+  it('does not open the rest of the API with a token', async () => {
     const id = await createSubscription();
     const { token } = await createConsumer(id);
 
@@ -207,7 +207,7 @@ describe('авторизация выдачи', () => {
     expect(response.statusCode).toBe(401);
   });
 
-  it('обращение отмечается в last_seen_at', async () => {
+  it('records the call in last_seen_at', async () => {
     const id = await createSubscription();
     const { token, consumer } = await createConsumer(id);
     await withToken(token)({ method: 'GET', url: '/api/export/v1/posts' });
@@ -220,7 +220,7 @@ describe('авторизация выдачи', () => {
     expect(row.last_seen_at).not.toBeNull();
   });
 
-  it('при превышении лимита отвечает 429 с Retry-After', async () => {
+  it('answers 429 with Retry-After past the limit', async () => {
     const id = await createSubscription();
     const { token } = await createConsumer(id);
     const call = withToken(token);
@@ -235,7 +235,7 @@ describe('авторизация выдачи', () => {
   });
 });
 
-/** Запрос «как есть»: `fetch` и `inject` сами сворачивают `..`, а нужно проверить сырой путь. */
+/** A request sent as is: `fetch` and `inject` collapse `..`, and the raw path is what is tested. */
 function rawGet(port: number, path: string): Promise<number> {
   return new Promise((resolve, reject) => {
     const request = http.request({ host: '127.0.0.1', port, path, method: 'GET' }, (response) => {
@@ -247,8 +247,8 @@ function rawGet(port: number, path: string): Promise<number> {
   });
 }
 
-describe('префикс выдачи не открывает остальной API', () => {
-  it('адреса с .. и %2e%2e не обходят вход', async () => {
+describe('the export prefix does not open the rest of the API', () => {
+  it('does not skip the session check through .. or %2e%2e', async () => {
     await app.listen({ port: 0, host: '127.0.0.1' });
     const port = (app.server.address() as { port: number }).port;
 
@@ -259,19 +259,19 @@ describe('префикс выдачи не открывает остальной
       '/api/export/v1/status/../../subscriptions',
       '/api/export/v1/./../subscriptions',
     ]) {
-      // Не 200 и не 500: до защищённого обработчика без сессии дойти нельзя.
+      // Neither 200 nor 500: a protected handler must be unreachable without a session.
       expect([401, 404], path).toContain(await rawGet(port, path));
     }
   });
 });
 
 describe('GET /posts', () => {
-  it('отдаёт посты своей подписки по возрастанию id в описанном формате', async () => {
+  it('returns the posts of its subscription by ascending id in the documented shape', async () => {
     const id = await createSubscription();
-    const other = await createSubscription('Другая');
+    const other = await createSubscription('Other');
     const sourceId = seedSource(id);
     const otherSource = seedSource(other, 'other');
-    const first = addMatch(id, sourceId, { text: 'Ищем backend' });
+    const first = addMatch(id, sourceId, { text: 'Hiring backend' });
     addMatch(other, otherSource);
     const second = addMatch(id, sourceId, { origin: 'backfill' });
 
@@ -288,8 +288,8 @@ describe('GET /posts', () => {
     expect(body.items[0]).toMatchObject({
       id: first,
       origin: 'live',
-      source: { id: sourceId, username: 'jobs', title: 'Канал jobs', kind: 'channel' },
-      text: 'Ищем backend',
+      source: { id: sourceId, username: 'jobs', title: 'Channel jobs', kind: 'channel' },
+      text: 'Hiring backend',
       sender_title: null,
       has_media: false,
       matched_terms: [],
@@ -299,7 +299,7 @@ describe('GET /posts', () => {
     expect(body.items[1].origin).toBe('backfill');
   });
 
-  it('не отдаёт дубли', async () => {
+  it('does not return duplicates', async () => {
     const id = await createSubscription();
     const sourceId = seedSource(id);
     const original = addMatch(id, sourceId);
@@ -311,7 +311,7 @@ describe('GET /posts', () => {
     expect(body.items.map((item: { id: number }) => item.id)).toEqual([original]);
   });
 
-  it('листается порциями: has_more и next_cursor', async () => {
+  it('pages through with has_more and next_cursor', async () => {
     const id = await createSubscription();
     const sourceId = seedSource(id);
     const ids = [1, 2, 3, 4, 5].map(() => addMatch(id, sourceId));
@@ -337,7 +337,7 @@ describe('GET /posts', () => {
     expect(page3.has_more).toBe(false);
   });
 
-  it('пустая порция возвращает тот же курсор', async () => {
+  it('returns the same cursor for an empty page', async () => {
     const id = await createSubscription();
     const { token } = await createConsumer(id);
 
@@ -348,7 +348,7 @@ describe('GET /posts', () => {
     expect(body).toEqual({ items: [], next_cursor: 42, has_more: false, gap: false });
   });
 
-  it('без after читает с подтверждённого курсора, after=0 — заново', async () => {
+  it('reads from the acknowledged cursor without after, and from the start with after=0', async () => {
     const id = await createSubscription();
     const sourceId = seedSource(id);
     const [a, b, c] = [addMatch(id, sourceId), addMatch(id, sourceId), addMatch(id, sourceId)];
@@ -364,7 +364,7 @@ describe('GET /posts', () => {
     expect(replay.items.map((item: { id: number }) => item.id)).toEqual([a, b, c]);
   });
 
-  it('чтение курсор не двигает', async () => {
+  it('does not move the cursor on reading', async () => {
     const id = await createSubscription();
     addMatch(id, seedSource(id));
     const { token, consumer } = await createConsumer(id);
@@ -377,7 +377,7 @@ describe('GET /posts', () => {
     expect(row.cursor).toBe(0);
   });
 
-  it('неверные параметры — 400 bad_request', async () => {
+  it('answers 400 bad_request to invalid parameters', async () => {
     const id = await createSubscription();
     const { token } = await createConsumer(id);
     const call = withToken(token);
@@ -399,7 +399,7 @@ describe('GET /posts', () => {
     );
   });
 
-  it('помечает gap, если запрошенное место ниже удалённого чисткой', async () => {
+  it('reports a gap when the requested place is below what was purged', async () => {
     const id = await createSubscription();
     getDb().prepare('UPDATE subscriptions SET purged_through_id = 10 WHERE id = ?').run(id);
     const { token } = await createConsumer(id);
@@ -418,7 +418,7 @@ describe('GET /posts', () => {
 });
 
 describe('POST /ack', () => {
-  it('двигает курсор вперёд и не откатывает назад', async () => {
+  it('moves the cursor forward and never back', async () => {
     const id = await createSubscription();
     const sourceId = seedSource(id);
     const [a, b] = [addMatch(id, sourceId), addMatch(id, sourceId)];
@@ -430,13 +430,13 @@ describe('POST /ack', () => {
     ).toEqual({
       cursor: b,
     });
-    // Запоздавшее подтверждение раннего поста — не ошибка и ничего не откатывает.
+    // A late acknowledgement of an earlier post is not an error and rolls nothing back.
     const late = await call({ method: 'POST', url: '/api/export/v1/ack', payload: { cursor: a } });
     expect(late.statusCode).toBe(200);
     expect(late.json()).toEqual({ cursor: b });
   });
 
-  it('курсор больше последнего id — 400 cursor_ahead', async () => {
+  it('answers 400 cursor_ahead to a cursor past the last id', async () => {
     const id = await createSubscription();
     const last = addMatch(id, seedSource(id));
     const { token, consumer } = await createConsumer(id);
@@ -455,7 +455,7 @@ describe('POST /ack', () => {
     expect(row.cursor).toBe(0);
   });
 
-  it('плохое тело — 400 bad_request', async () => {
+  it('answers 400 bad_request to a bad body', async () => {
     const id = await createSubscription();
     const { token } = await createConsumer(id);
     const call = withToken(token);
@@ -467,11 +467,11 @@ describe('POST /ack', () => {
     }
   });
 
-  it('у каждого потребителя курсор свой', async () => {
+  it('keeps a separate cursor for every consumer', async () => {
     const id = await createSubscription();
     const last = addMatch(id, seedSource(id));
-    const first = await createConsumer(id, 'первый');
-    const second = await createConsumer(id, 'второй');
+    const first = await createConsumer(id, 'first');
+    const second = await createConsumer(id, 'second');
 
     await withToken(first.token)({
       method: 'POST',
@@ -488,7 +488,7 @@ describe('POST /ack', () => {
 });
 
 describe('GET /status', () => {
-  it('показывает курсор, отставание и источники', async () => {
+  it('shows the cursor, the lag and the sources', async () => {
     const id = await createSubscription();
     const sourceId = seedSource(id);
     const [a] = [addMatch(id, sourceId), addMatch(id, sourceId)];
@@ -500,9 +500,9 @@ describe('GET /status', () => {
     const status = (await call({ method: 'GET', url: '/api/export/v1/status' })).json();
 
     expect(status.consumer.name).toBe('jobs-parser');
-    expect(status.subscription).toEqual({ id, name: 'Вакансии', enabled: true });
+    expect(status.subscription).toEqual({ id, name: 'Jobs', enabled: true });
     expect(status.cursor).toBe(a);
-    // Дубль не считается: потребителю его не отдают.
+    // A duplicate is not counted: it is not delivered.
     expect(status.lag).toBe(1);
     expect(status.latest_id).toBeGreaterThan(a);
     expect(status.purged_through_id).toBe(0);
@@ -516,7 +516,7 @@ describe('GET /status', () => {
     expect(status.backfill_complete).toBe(true);
   });
 
-  it('выгрузка не завершена, пока есть источник в pending или running', async () => {
+  it('is not complete while a source is pending or running', async () => {
     const id = await createSubscription();
     const sourceId = seedSource(id);
     getDb().prepare('UPDATE subscriptions SET backfill_days = 30 WHERE id = ?').run(id);
@@ -531,7 +531,7 @@ describe('GET /status', () => {
     expect(status.sources[0].backfill.days).toBe(30);
   });
 
-  it('закрытый или сбойный источник не задерживает завершение', async () => {
+  it('does not wait for a closed or failing source', async () => {
     const id = await createSubscription();
     getDb().prepare('UPDATE subscriptions SET backfill_days = 30 WHERE id = ?').run(id);
     const closed = seedSource(id, 'closed', 'needs_join');
@@ -547,22 +547,22 @@ describe('GET /status', () => {
     expect(status.backfill_complete).toBe(true);
   });
 
-  it('сбой выгрузки виден с текстом ошибки', async () => {
+  it('reports a failed backfill with its error text', async () => {
     const id = await createSubscription();
     const sourceId = seedSource(id);
     getDb()
       .prepare(
-        "UPDATE subscription_sources SET backfill_state = 'failed', backfill_error = 'нет доступа' WHERE source_id = ?",
+        "UPDATE subscription_sources SET backfill_state = 'failed', backfill_error = 'no access' WHERE source_id = ?",
       )
       .run(sourceId);
     const { token } = await createConsumer(id);
 
     const status = (await withToken(token)({ method: 'GET', url: '/api/export/v1/status' })).json();
-    expect(status.sources[0].backfill).toMatchObject({ state: 'failed', error: 'нет доступа' });
+    expect(status.sources[0].backfill).toMatchObject({ state: 'failed', error: 'no access' });
   });
 });
 
-describe('стартовая выгрузка: постановка в очередь', () => {
+describe('history backfill: queueing', () => {
   const states = (subscriptionId: number) =>
     (
       getDb()
@@ -572,7 +572,7 @@ describe('стартовая выгрузка: постановка в очер�
         .all(subscriptionId) as { s: string; p: number }[]
     ).map((row) => `${row.s}/${row.p}`);
 
-  it('создание первого потребителя ставит выгрузку, если глубина задана', async () => {
+  it('queues a backfill when the first consumer is created and a depth is set', async () => {
     const id = await createSubscription();
     seedSource(id);
     getDb().prepare('UPDATE subscriptions SET backfill_days = 30 WHERE id = ?').run(id);
@@ -583,7 +583,7 @@ describe('стартовая выгрузка: постановка в очер�
     expect(states(id)).toEqual(['pending/0']);
   });
 
-  it('без глубины создание потребителя выгрузку не ставит', async () => {
+  it('queues nothing when the depth is not set', async () => {
     const id = await createSubscription();
     seedSource(id);
 
@@ -592,7 +592,7 @@ describe('стартовая выгрузка: постановка в очер�
     expect(states(id)).toEqual(['none/0']);
   });
 
-  it('уже выгруженные источники повторно не ставятся, упавшие — ставятся', async () => {
+  it('queues failed sources again but not loaded ones', async () => {
     const id = await createSubscription();
     const done = seedSource(id, 'done');
     const failed = seedSource(id, 'failed');
@@ -609,11 +609,11 @@ describe('стартовая выгрузка: постановка в очер�
     expect(states(id).sort()).toEqual(['done/0', 'pending/0']);
   });
 
-  it('глубина, выставленная после потребителя, ставит выгрузку; без потребителя — нет', async () => {
-    const withConsumer = await createSubscription('С потребителем');
+  it('queues when the depth is set after a consumer, not without one', async () => {
+    const withConsumer = await createSubscription('With consumer');
     seedSource(withConsumer, 'a');
     await createConsumer(withConsumer);
-    const without = await createSubscription('Без');
+    const without = await createSubscription('Without');
     seedSource(without, 'b');
 
     await as(OWNER)({
@@ -631,7 +631,7 @@ describe('стартовая выгрузка: постановка в очер�
     expect(states(without)).toEqual(['none/0']);
   });
 
-  it('глубина проверяется: от 0 до 90', async () => {
+  it('accepts a depth from 0 to 90 only', async () => {
     const id = await createSubscription();
 
     for (const value of [-1, 91, 1.5]) {
@@ -650,17 +650,17 @@ describe('стартовая выгрузка: постановка в очер�
     expect(ok.json().backfill_days).toBe(90);
   });
 
-  /** Источник, уже заведённый в другой подписке владельца, — его можно подключить по id. */
+  /** A source already in another subscription of the owner, which can be added by id. */
   function knownSource(): number {
     const other = Number(
       getDb()
-        .prepare("INSERT INTO subscriptions (user_id, name, created_at) VALUES (?, 'Другая', 0)")
+        .prepare("INSERT INTO subscriptions (user_id, name, created_at) VALUES (?, 'Other', 0)")
         .run(OWNER).lastInsertRowid,
     );
     return seedSource(other, 'known');
   }
 
-  it('источник, добавленный позже, получает выгрузку вместо разовой догонки', async () => {
+  it('gives a source added later a backfill instead of a one-off catch-up', async () => {
     const id = await createSubscription();
     getDb().prepare('UPDATE subscriptions SET backfill_days = 30 WHERE id = ?').run(id);
     const known = knownSource();
@@ -674,7 +674,7 @@ describe('стартовая выгрузка: постановка в очер�
     expect(states(id)).toEqual(['pending/0']);
   });
 
-  it('без глубины источник по-прежнему получает разовую догонку', async () => {
+  it('still gives a one-off catch-up when the depth is not set', async () => {
     const id = await createSubscription();
     const known = knownSource();
 
@@ -687,7 +687,7 @@ describe('стартовая выгрузка: постановка в очер�
     expect(states(id)).toEqual(['none/1']);
   });
 
-  it('повтор выгрузки ставит только не начатые и упавшие', async () => {
+  it('queues only the ones not started or failed on a retry', async () => {
     const id = await createSubscription();
     const a = seedSource(id, 'a');
     seedSource(id, 'b');
@@ -710,8 +710,8 @@ describe('стартовая выгрузка: постановка в очер�
   });
 });
 
-describe('список потребителей', () => {
-  it('показывает отставание, активность и сводку выгрузки', async () => {
+describe('list of consumers', () => {
+  it('shows the lag, the activity and the backfill summary', async () => {
     const id = await createSubscription();
     const sourceId = seedSource(id);
     addMatch(id, sourceId);

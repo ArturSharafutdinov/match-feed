@@ -180,7 +180,7 @@
   font-weight: 600;
 }
 
-/* На телефоне лист — отдельный экран поверх списка (стек). */
+/* On phones the sheet is a separate screen stacked over the list. */
 @media (max-width: 1023px) {
   .reading-sheet {
     position: fixed;

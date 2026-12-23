@@ -4,23 +4,23 @@ import { migrations } from './migrations.js';
 import { runMigrations } from './index.js';
 
 /**
- * Схема собирается последовательным применением миграций, а номер версии — это
- * их количество. Пустая позиция в массиве сдвигает нумерацию, и следующая
- * добавленная миграция тихо не применяется. Один раз это уже случилось.
+ * The schema is built by applying migrations in order, and the version number is
+ * their count. A hole in the array shifts the numbering, and the next migration
+ * added silently does not run. This has happened once.
  */
-describe('список миграций', () => {
-  it('не содержит пустых позиций', () => {
+describe('list of migrations', () => {
+  it('has no holes', () => {
     expect(migrations.filter((m) => typeof m?.sql === 'string' && m.sql.trim())).toHaveLength(
       migrations.length,
     );
   });
 
   /**
-   * При legacy_alter_table переименование таблицы не переписывает ссылки в
-   * дочерних таблицах, и внешние ключи остаются висеть на исчезнувшем имени.
-   * Данные при этом выглядят целыми, поэтому проверять нужно именно схему.
+   * With legacy_alter_table, renaming a table does not rewrite references in
+   * child tables, and their foreign keys point at a name that is gone. The data
+   * still looks intact, so it is the schema that has to be checked.
    */
-  it('не оставляет висячих внешних ключей', () => {
+  it('leaves no dangling foreign keys', () => {
     const db = applyAll();
     expect(db.pragma('foreign_key_check')).toEqual([]);
 
@@ -33,12 +33,12 @@ describe('список миграций', () => {
     }
   });
 
-  it('переживает переименование группы поиска в подписку с данными', () => {
+  it('survives renaming search groups to subscriptions with data in place', () => {
     const db = new Database(':memory:');
     db.pragma('foreign_keys = ON');
     runMigrations(db, 4);
 
-    // До пятой миграции таблица и колонки называются по-старому.
+    // Before migration 005 the table and columns have their old names.
     db.exec(`
       INSERT INTO search_groups (id, user_id, name, created_at) VALUES (7, 1, 'MacBook', 0);
       INSERT INTO sources (id, input, username, created_at) VALUES (3, 't.me/a', 'a', 0);
@@ -63,7 +63,7 @@ describe('список миграций', () => {
     expect(db.pragma('foreign_key_check')).toEqual([]);
   });
 
-  it('применяется на пустой базе целиком', () => {
+  it('applies to an empty database as a whole', () => {
     const db = applyAll();
     expect(db.pragma('user_version', { simple: true })).toBe(migrations.length);
 
@@ -84,22 +84,22 @@ describe('список миграций', () => {
     );
   });
 
-  it('привязывает группу поиска к владельцу', () => {
+  it('binds a search group to the owner', () => {
     const db = applyAll();
     const columns = (
       db.prepare('PRAGMA table_info(subscriptions)').all() as { name: string }[]
     ).map((c) => c.name);
     expect(columns).toContain('user_id');
 
-    // Миграция создаёт запись-заглушку, чтобы уже настроенные группы поиска
-    // не осиротели: первый вошедший через бота займёт её.
+    // The migration creates a placeholder record so that groups already set up are
+    // not orphaned: the first person to sign in through the bot claims it.
     expect(db.prepare('SELECT COUNT(*) AS n FROM users').get()).toEqual({ n: 1 });
     expect(db.prepare('SELECT telegram_user_id AS t FROM users WHERE id = 1').get()).toEqual({
       t: null,
     });
   });
 
-  it('оставляет источник без привязки к группе, а связь — в отдельной таблице', () => {
+  it('leaves a source not bound to a group, with the link in its own table', () => {
     const db = applyAll();
     const columns = (name: string) =>
       (db.prepare(`PRAGMA table_info(${name})`).all() as { name: string }[]).map((c) => c.name);
@@ -110,7 +110,7 @@ describe('список миграций', () => {
     );
   });
 
-  it('разрешает одно сообщение в нескольких группах поиска, но не дважды в одной', () => {
+  it('allows one message in several groups, but not twice in one', () => {
     const db = applyAll();
     db.exec(`
       INSERT INTO subscriptions (id, user_id, name, created_at) VALUES (1, 1, 'A', 0), (2, 1, 'B', 0);
@@ -131,9 +131,9 @@ describe('список миграций', () => {
     expect(() => insert(1)).toThrow(/UNIQUE/);
   });
 
-  it('не теряет данные при переезде на общие источники', () => {
-    // Доводим базу до состояния «до переезда», наполняем старыми данными и
-    // догоняем последней миграцией — настоящим механизмом, а не его копией.
+  it('loses no data when moving to shared sources', () => {
+    // Bring the database to the “before” state, fill it with old data and finish
+    // with the latest migration, using the real mechanism rather than a copy.
     const db = new Database(':memory:');
     db.pragma('foreign_keys = ON');
     runMigrations(db, 2);
@@ -159,7 +159,7 @@ describe('список миграций', () => {
     expect(db.prepare('SELECT subscription_id, source_id FROM subscription_sources').all()).toEqual(
       [{ subscription_id: 1, source_id: 1 }],
     );
-    // Полнотекстовый индекс пересобран и продолжает искать.
+    // The full-text index is rebuilt and still finds things.
     expect(
       db.prepare("SELECT COUNT(*) AS n FROM matches_fts WHERE matches_fts MATCH 'ps5'").get(),
     ).toEqual({ n: 1 });

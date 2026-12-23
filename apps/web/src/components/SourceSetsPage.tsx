@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
+import { useText } from '../i18n/locale';
 import { SetRow } from './sets/SetRow';
 import { Page } from './shell/Page';
 import { Button } from './ui/Button';
@@ -12,13 +13,51 @@ import { SkeletonRows } from './ui/Skeleton';
 import { TextField } from './ui/TextField';
 import './sets/source-sets-page.css';
 
+const en = {
+  title: 'Source sets',
+  lead: 'A set is a list of channels that you attach to a subscription as a whole.',
+  hint: 'The link stays live: a channel you add to a set later shows up in every subscription that uses the set. You can share your own set so that other members see it.',
+  newSet: 'New set',
+  nameLabel: 'Set name',
+  namePlaceholder: 'Set name, e.g. “second-hand deals”',
+  create: 'Create set',
+  loading: 'Loading sets…',
+  errorTitle: 'Couldn’t load the sets.',
+  errorText: 'The server didn’t respond. Check your connection and try again.',
+  ownTitle: 'My sets',
+  emptyTitle: 'No sets of your own yet',
+  emptyText: 'Create a set to attach many channels to your subscriptions at once.',
+  sharedTitle: 'Sets shared by members',
+  sharedHint:
+    'Their authors manage what is in them. Attach them to subscriptions like your own, on the “Sources” tab.',
+};
+const ru: typeof en = {
+  title: 'Наборы источников',
+  lead: 'Набор — список каналов, который подключается к подписке целиком.',
+  hint: 'Связь живая: канал, добавленный в набор позже, сам появится во всех подписках, где этот набор используется. Свой набор можно сделать общим — тогда его увидят остальные участники.',
+  newSet: 'Новый набор',
+  nameLabel: 'Название набора',
+  namePlaceholder: 'Название набора, например «б/у товары»',
+  create: 'Создать набор',
+  loading: 'Загружаю наборы…',
+  errorTitle: 'Не удалось загрузить наборы.',
+  errorText: 'Сервер не ответил. Проверьте соединение и повторите попытку.',
+  ownTitle: 'Мои наборы',
+  emptyTitle: 'Своих наборов пока нет',
+  emptyText: 'Создайте набор, чтобы подключать сразу много каналов к подпискам.',
+  sharedTitle: 'Общие наборы участников',
+  sharedHint:
+    'Их состав правит автор. Подключаются к подпискам так же, как свои — на вкладке «Источники».',
+};
+const sourceSetsText = { en, ru };
+
 /**
- * Наборы источников: именованные списки каналов, которые подключаются к
- * подпискам живой связью. Источник, добавленный в набор, сам появляется во
- * всех подписках, где набор используется.
+ * Source sets: named lists of channels attached to subscriptions by a live link.
+ * A source added to a set appears in every subscription that uses the set.
  */
 export function SourceSetsPage(): JSX.Element {
   const [name, setName] = useState('');
+  const t = useText(sourceSetsText);
   const queryClient = useQueryClient();
 
   const {
@@ -46,18 +85,12 @@ export function SourceSetsPage(): JSX.Element {
   });
 
   return (
-    <Page
-      title="Наборы источников"
-      lead="Набор — список каналов, который подключается к подписке целиком."
-    >
-      <p className="sets__hint">
-        Связь живая: канал, добавленный в набор позже, сам появится во всех подписках, где этот
-        набор используется. Свой набор можно сделать общим — тогда его увидят остальные участники.
-      </p>
+    <Page title={t.title} lead={t.lead}>
+      <p className="sets__hint">{t.hint}</p>
 
       <form
         className="sets__create"
-        aria-label="Новый набор"
+        aria-label={t.newSet}
         onSubmit={(event) => {
           event.preventDefault();
           if (name.trim()) create.mutate(name.trim());
@@ -65,10 +98,10 @@ export function SourceSetsPage(): JSX.Element {
       >
         <TextField
           className="sets__input"
-          label="Название набора"
+          label={t.nameLabel}
           hideLabel
           size="lg"
-          placeholder="Название набора, например «б/у товары»"
+          placeholder={t.namePlaceholder}
           value={name}
           onChange={(event) => setName(event.target.value)}
         />
@@ -79,7 +112,7 @@ export function SourceSetsPage(): JSX.Element {
           disabled={create.isPending || !name.trim()}
           aria-busy={create.isPending || undefined}
         >
-          Создать набор
+          {t.create}
         </Button>
       </form>
 
@@ -89,27 +122,23 @@ export function SourceSetsPage(): JSX.Element {
         </Note>
       )}
 
-      {isLoading && <SkeletonRows className="sets__skeleton" label="Загружаю наборы…" count={3} />}
+      {isLoading && <SkeletonRows className="sets__skeleton" label={t.loading} count={3} />}
 
       {isError && (
-        <ErrorState
-          title="Не удалось загрузить наборы."
-          onRetry={() => void refetch()}
-          retrying={isFetching}
-        >
-          Сервер не ответил. Проверьте соединение и повторите попытку.
+        <ErrorState title={t.errorTitle} onRetry={() => void refetch()} retrying={isFetching}>
+          {t.errorText}
         </ErrorState>
       )}
 
       {sets && (
         <section className="sets__section" aria-labelledby="sets-own">
           <h2 className="sets__heading" id="sets-own">
-            Мои наборы
+            {t.ownTitle}
             <Count value={own.length} variant="soft" />
           </h2>
           {own.length === 0 ? (
-            <EmptyState size="sm" headingLevel={3} title="Своих наборов пока нет">
-              Создайте набор, чтобы подключать сразу много каналов к подпискам.
+            <EmptyState size="sm" headingLevel={3} title={t.emptyTitle}>
+              {t.emptyText}
             </EmptyState>
           ) : (
             <ul className="ui-disclosure-list">
@@ -126,13 +155,10 @@ export function SourceSetsPage(): JSX.Element {
       {shared.length > 0 && (
         <section className="sets__section" aria-labelledby="sets-shared">
           <h2 className="sets__heading" id="sets-shared">
-            Общие наборы участников
+            {t.sharedTitle}
             <Count value={shared.length} variant="soft" />
           </h2>
-          <p className="sets__hint sets__hint--section">
-            Их состав правит автор. Подключаются к подпискам так же, как свои — на вкладке
-            «Источники».
-          </p>
+          <p className="sets__hint sets__hint--section">{t.sharedHint}</p>
           <ul className="ui-disclosure-list">
             {shared.map((set) => (
               <li key={set.id}>

@@ -29,7 +29,7 @@
   color: var(--ink);
 }
 
-/* Активная вкладка отличается плашкой и весом, а не только цветом. */
+/* The active tab differs by a pill and font weight, not only by color. */
 .ui-tabs__item[aria-current='page'] {
   background: var(--accent-tint);
   color: var(--accent-text);
@@ -40,7 +40,7 @@
   .ui-tabs {
     gap: var(--s-1);
     padding: var(--s-1) var(--s-4) var(--s-3);
-    /* Размытый правый край: видно, что вкладки продолжаются за экраном. */
+    /* Faded right edge: shows that the tabs continue off screen. */
     -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
     mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
   }

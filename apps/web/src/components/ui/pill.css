@@ -1,6 +1,6 @@
-/*
- * Цвета метки идут через переменные: контекст (например, выбранная строка списка)
- * переопределяет --pill-bg и не нуждается в знании о внутренностях компонента.
+/**
+ * Pill colors go through variables, so that a context (such as a selected list row)
+ * can override --pill-bg without knowing the component’s internals.
  */
 .ui-pill {
   display: inline-flex;

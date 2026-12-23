@@ -10,12 +10,12 @@ export interface SegmentedProps<T extends string> {
   options: SegmentedOption<T>[];
   value: T;
   onChange: (value: T) => void;
-  /** Имя группы для скринридера, например «Показывать». */
+  /** Accessible name of the group, e.g. “Show”. */
   label: string;
   className?: string;
 }
 
-/** Выбор одного из нескольких вариантов, например «Новые | Все». */
+/** Picks one of a few options, e.g. “New | All”. */
 export function Segmented<T extends string>({
   options,
   value,

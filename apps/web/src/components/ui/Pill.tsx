@@ -3,15 +3,15 @@ import { cx } from '../../lib/cx';
 import './pill.css';
 
 export interface PillProps {
-  /** neutral — тихая метка, outline — с контуром (читается и на тонированных фонах), soft — мятная. */
+  /** neutral: quiet label; outline: bordered (readable on tinted backgrounds); soft: mint. */
   variant?: 'neutral' | 'outline' | 'soft';
-  /** Иконка слева (12px). */
+  /** Icon on the left (12px). */
   icon?: ReactNode;
   children: ReactNode;
   className?: string;
 }
 
-/** Небольшая неинтерактивная метка: название подписки, «пауза», «в наборе «…»». */
+/** Small non-interactive label: a subscription name, “paused”, “in set …”. */
 export function Pill({ variant = 'neutral', icon, children, className }: PillProps): JSX.Element {
   return (
     <span className={cx('ui-pill', `ui-pill--${variant}`, className)}>

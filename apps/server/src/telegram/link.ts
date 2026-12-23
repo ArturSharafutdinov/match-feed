@@ -10,11 +10,11 @@ const PRIVATE_INVITE = /(?:^|\/)(?:joinchat\/|\+)/i;
 const USERNAME = /^[a-zA-Z][a-zA-Z0-9_]{3,31}$/;
 
 /**
- * Достаёт публичный username из того, что ввёл пользователь.
- * Принимает `https://t.me/name`, `t.me/name`, `@name`, `name`.
+ * Extracts the public username from what the user typed.
+ * Accepts `https://t.me/name`, `t.me/name`, `@name` and `name`.
  *
- * Приватные ссылки-приглашения отвергаем сразу: читать такие чаты без вступления
- * нельзя, и лучше сказать об этом при добавлении, чем показывать вечный `pending`.
+ * Private invite links are refused at once: such chats cannot be read without
+ * joining, and saying so on adding beats a source that stays `pending` forever.
  */
 export function parseSourceInput(raw: string): ParsedSource {
   const input = raw.trim();
@@ -39,7 +39,7 @@ export function parseSourceInput(raw: string): ParsedSource {
       throw new UnsupportedSourceError('private_channel_link');
     }
     if (first === 's') {
-      // t.me/s/name — веб-превью публичного канала, имя лежит следующим сегментом.
+      // t.me/s/name is the web preview of a public channel; the name comes next.
       candidate = segments[1] ?? '';
     } else {
       candidate = first;
@@ -56,11 +56,11 @@ export function parseSourceInput(raw: string): ParsedSource {
 }
 
 /**
- * Ссылка на сообщение.
+ * The link to a message.
  *
- * В группах с темами («одежда», «мебель», «техника» — это форум внутри одной
- * супергруппы) канонический адрес включает id темы: без него Telegram открывает
- * сообщение вне контекста ветки, а в клиентах это иногда просто не срабатывает.
+ * In groups with topics (a forum inside one supergroup) the canonical address
+ * includes the topic id: without it Telegram opens the message out of its
+ * thread, and some clients fail to open it at all.
  */
 export function messageLink(username: string, messageId: number, topicId?: number): string {
   return topicId !== undefined

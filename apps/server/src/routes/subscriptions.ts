@@ -1,4 +1,4 @@
-import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { getDb } from '../db/index.js';
 import { getSubscription, listSubscriptions } from '../db/subscriptions.js';
@@ -13,7 +13,7 @@ import {
   type Membership,
 } from '../db/members.js';
 import { currentUser } from '../auth/plugin.js';
-import { READ_ONLY_MESSAGE } from '../auth/access.js';
+import { ApiError } from '../i18n/api.js';
 import { nowSec, type SubscriptionRow } from '../db/types.js';
 import { unreadStats } from '../db/matchesQuery.js';
 import { skipPending, skipPendingForMember } from '../notify/dispatch.js';
@@ -37,20 +37,20 @@ const updateBody = z.object({
   quiet_hours: quietHours.nullable().optional(),
   dedup_window_hours: z.number().int().min(0).max(168).optional(),
   retention_days: z.number().int().min(0).max(3650).optional(),
-  /** Глубина стартовой выгрузки истории для потребителей данных; 0 — без выгрузки. */
+  /** How far back to load history for data consumers, in days; 0 turns it off. */
   backfill_days: z.number().int().min(0).max(90).optional(),
 });
 
 /**
- * Что участник вправе менять сам. Всё остальное — название, опрос, схлопывание
- * дублей, срок хранения — общее для подписки и принадлежит владельцу.
+ * What a member may change. Everything else (name, polling, merging of
+ * duplicates, retention) is shared and belongs to the owner.
  */
 const MEMBER_FIELDS = new Set(['enabled', 'delivery_mode', 'digest_interval_min', 'quiet_hours']);
 
 /**
- * Подписка глазами участника: настройки доставки и пауза подставлены его
- * личные, поэтому интерфейс работает с ней так же, как со своей.
- * `paused_by_owner` отдельно говорит, что остановил её не он.
+ * A subscription as a member sees it: delivery settings and pause are their own,
+ * so the web app treats it like any other. `paused_by_owner` says separately
+ * that it was not the member who stopped it.
  */
 function sharedView(subscription: SubscriptionRow, member: MemberRow, ownerName: string | null) {
   return {
@@ -104,26 +104,26 @@ export async function subscriptionRoutes(app: FastifyInstance): Promise<void> {
     return getSubscription(Number(info.lastInsertRowid));
   });
 
-  app.patch<{ Params: { id: string } }>('/api/subscriptions/:id', async (request, reply) => {
+  app.patch<{ Params: { id: string } }>('/api/subscriptions/:id', async (request) => {
     const id = Number(request.params.id);
     const user = currentUser(request);
     const access = getAccess(id, user.id);
     if (!access) {
-      return reply.code(404).send({ error: 'Подписка не найдена' });
+      throw new ApiError(404, (t) => t.subscriptionNotFound);
     }
 
     const body = updateBody.parse(request.body);
 
     if (access.role === 'member') {
-      return patchAsMember(reply, access.subscription, access.member, body);
+      return patchAsMember(access.subscription, access.member, body);
     }
 
     const existing = access.subscription;
     const fields: string[] = [];
     const values: unknown[] = [];
 
-    // Включение после паузы — это «ловим новое», а не «разгребаем накопленное»:
-    // ставим отсечку, старше которой сообщения не считаются совпадениями.
+    // Turning on after a pause means “catch what is new”, not “work through the
+    // backlog”: messages older than this cutoff are not matches.
     const resumedAt = resumedAtOnEnable(existing.enabled, body.enabled === true);
     if (resumedAt !== null) {
       fields.push('resumed_at = ?');
@@ -144,14 +144,14 @@ export async function subscriptionRoutes(app: FastifyInstance): Promise<void> {
         .run(...values, id);
     }
 
-    // Глубину выгрузки выставили уже после подключения источников: тем из них,
-    // что ещё не выгружались, ставим выгрузку — но только если есть кому её забирать.
+    // Backfill depth set after the sources were added: queue the ones not loaded
+    // yet, but only if there is a consumer to take the posts.
     if (body.backfill_days !== undefined && body.backfill_days > 0 && hasLiveConsumer(id)) {
       queueBackfill(id);
     }
 
-    // Выход из «тихо» — тот же принцип, что и после паузы: ловим новое, а не разгребаем накопленное.
-    // Находки, которые копились до тишины (сводка, тихие часы), в Telegram не уходят; в ленте они остаются.
+    // Leaving silent mode follows the same principle: matches held back before it
+    // (digest, quiet hours) are not sent to Telegram; they stay in the feed.
     if (
       existing.delivery_mode === 'silent' &&
       body.delivery_mode !== undefined &&
@@ -167,14 +167,14 @@ export async function subscriptionRoutes(app: FastifyInstance): Promise<void> {
     const user = currentUser(request);
     const access = getAccess(id, user.id);
 
-    // Участник подписку не удаляет — она не его. Отключиться он может отдельным
-    // запросом, а удаление на чужое отвечает отказом с пояснением.
+    // A member does not own the subscription and cannot delete it. Leaving is a
+    // separate request; deleting is refused with an explanation.
     if (access?.role === 'member') {
-      return reply.code(403).send({ error: READ_ONLY_MESSAGE });
+      throw new ApiError(403, (t) => t.readOnly);
     }
 
-    // Посторонний, как и раньше, получает «успех» без последствий: по ответу
-    // нельзя понять, существует ли такая подписка.
+    // Anyone else gets a “success” that does nothing: the response does not tell
+    // whether the subscription exists.
     if (access) {
       getDb().prepare('DELETE FROM subscriptions WHERE id = ? AND user_id = ?').run(id, user.id);
     }
@@ -191,11 +191,10 @@ function hasLiveConsumer(subscriptionId: number): boolean {
 }
 
 /**
- * Участник меняет только своё: заглушить подписку для себя и настроить, как и
- * когда ему приходят уведомления. Правка чего-либо общего — отказ.
+ * A member changes only what is theirs: muting the subscription for themselves
+ * and how and when they are notified. Changing anything shared is refused.
  */
 function patchAsMember(
-  reply: FastifyReply,
   subscription: SubscriptionRow,
   member: MemberRow,
   body: z.infer<typeof updateBody>,
@@ -204,7 +203,7 @@ function patchAsMember(
     ([key, value]) => value !== undefined && !MEMBER_FIELDS.has(key),
   );
   if (foreign.length > 0) {
-    return reply.code(403).send({ error: READ_ONLY_MESSAGE });
+    throw new ApiError(403, (t) => t.readOnly);
   }
 
   updateMember(member.id, {
@@ -214,8 +213,8 @@ function patchAsMember(
     quiet_hours: body.quiet_hours,
   });
 
-  // Накопленное к моменту, когда участник заглушил подписку или вышел из «тихо»,
-  // в Telegram не уходит — по тому же принципу, что и у владельца.
+  // What piled up before the member muted the subscription or left silent mode is
+  // not sent to Telegram, the same as for the owner.
   const leavesSilent =
     member.delivery_mode === 'silent' &&
     body.delivery_mode !== undefined &&

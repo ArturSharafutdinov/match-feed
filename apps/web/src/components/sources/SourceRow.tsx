@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { api, type Source, type TestHit } from '../../api';
 import { highlight, timeAgo } from '../../format';
+import { useText } from '../../i18n/locale';
 import { cx } from '../../lib/cx';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
@@ -10,14 +11,15 @@ import { Disclosure } from '../ui/Disclosure';
 import { Pill } from '../ui/Pill';
 import { StatusPill } from '../ui/StatusPill';
 import { Switch } from '../ui/Switch';
+import { sourceRowText } from './SourceRow.text';
 import './source-row.css';
 
 export interface SourceRowProps {
   source: Source;
-  /** Название подключённого набора, из которого пришёл источник. */
+  /** Name of the attached set the source came from. */
   setName?: string;
   onChange: () => void;
-  /** Чужая подписка: состояние видно, управлять источником нельзя. */
+  /** Someone else’s subscription: the state is visible, the source can’t be managed. */
   readOnly?: boolean;
 }
 
@@ -27,18 +29,19 @@ const SNIPPET = 120;
 const snippet = (text: string): string =>
   text.length > SNIPPET ? `${text.slice(0, SNIPPET)}…` : text;
 
-/** Ряд источника: статус и переключатель на виду, действия и результат теста внутри. */
+/** A source row: status and switch are always visible, actions and test results are inside. */
 export function SourceRow({
   source,
   setName,
   onChange,
   readOnly = false,
 }: SourceRowProps): JSX.Element {
+  const t = useText(sourceRowText);
   const name = source.title ?? source.input;
   const enabled = source.enabled === 1;
   const broken = source.status !== 'ok';
 
-  // Источник с проблемой раскрыт сразу: причина и кнопка «Повторить» нужны первыми.
+  // A source with a problem starts expanded: the reason and the retry button are needed first.
   const [open, setOpen] = useState(broken);
   const [hits, setHits] = useState<TestHit[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -55,7 +58,7 @@ export function SourceRow({
     },
   });
 
-  // Остальные действия устроены одинаково: выполнить запрос, обновить список, показать сбой строкой.
+  // The other actions work alike: run the request, refresh the list, show a failure as a line.
   const act = useMutation({
     mutationFn: (run: () => Promise<unknown>) => run(),
     onSuccess: () => {
@@ -81,11 +84,11 @@ export function SourceRow({
             <span className="source-row__meta">
               <span>
                 {source.last_checked_at
-                  ? `проверен ${timeAgo(source.last_checked_at)}`
-                  : 'ещё не проверялся'}
+                  ? t.checked(timeAgo(source.last_checked_at))
+                  : t.neverChecked}
               </span>
-              {setName && <Pill>из набора «{setName}»</Pill>}
-              {readOnly && !enabled && <Pill variant="outline">выключен</Pill>}
+              {setName && <Pill>{t.fromSetPill(setName)}</Pill>}
+              {readOnly && !enabled && <Pill variant="outline">{t.offPill}</Pill>}
             </span>
           </span>
           <StatusPill status={source.status} className="source-row__status" />
@@ -97,8 +100,8 @@ export function SourceRow({
             checked={enabled}
             busy={act.isPending}
             disabled={act.isPending}
-            label={enabled ? 'включён' : 'выключен'}
-            accessibleName={`Источник «${name}»: ${enabled ? 'включён' : 'выключен'}`}
+            label={t.switchLabel(enabled)}
+            accessibleName={t.switchName(name, enabled)}
             onChange={(next) =>
               act.mutate(() => api.updateBinding(source.binding_id, { enabled: next }))
             }
@@ -110,22 +113,16 @@ export function SourceRow({
         <p className="source-row__line source-row__line--error">{source.last_error}</p>
       )}
       {source.backfill_pending === 1 && (
-        <p className="source-row__line source-row__line--quiet">
-          Свежая история будет просмотрена при ближайшей проверке.
-        </p>
+        <p className="source-row__line source-row__line--quiet">{t.backfillPending}</p>
       )}
 
       {readOnly ? (
         <>
           <p className="source-row__line source-row__line--quiet">
-            {source.use_own_keywords_only === 1
-              ? 'Для этого источника действуют только его собственные слова.'
-              : 'Для этого источника действуют общие слова подписки и его собственные.'}
+            {source.use_own_keywords_only === 1 ? t.ownKeywordsOnlyFact : t.commonKeywordsFact}
           </p>
           {setName && (
-            <p className="source-row__line source-row__line--quiet">
-              Источник пришёл из набора «{setName}».
-            </p>
+            <p className="source-row__line source-row__line--quiet">{t.fromSet(setName)}</p>
           )}
         </>
       ) : (
@@ -137,14 +134,14 @@ export function SourceRow({
               aria-busy={test.isPending || undefined}
               onClick={() => test.mutate()}
             >
-              {test.isPending ? 'Проверяю…' : 'Тест по последним 50'}
+              {test.isPending ? t.checking : t.test}
             </Button>
             <Button
               size="sm"
               disabled={busy || broken}
               onClick={() => act.mutate(() => api.checkNow(source.source_id))}
             >
-              Проверить сейчас
+              {t.checkNow}
             </Button>
             {broken && (
               <Button
@@ -153,13 +150,13 @@ export function SourceRow({
                 disabled={busy}
                 onClick={() => act.mutate(() => api.resolveSource(source.source_id))}
               >
-                Повторить
+                {t.retry}
               </Button>
             )}
           </div>
 
           <Checkbox
-            label="Только свои слова"
+            label={t.ownWordsOnly}
             checked={source.use_own_keywords_only === 1}
             disabled={act.isPending}
             onChange={(event) => {
@@ -172,7 +169,7 @@ export function SourceRow({
 
           {setName ? (
             <p className="source-row__line source-row__line--quiet">
-              Источник пришёл из набора «{setName}». Чтобы убрать его, отключите набор.
+              {t.fromSetRemoveHint(setName)}
             </p>
           ) : (
             <button
@@ -181,7 +178,7 @@ export function SourceRow({
               disabled={act.isPending}
               onClick={() => act.mutate(() => api.unlinkSource(source.binding_id))}
             >
-              Убрать из подписки
+              {t.remove}
             </button>
           )}
         </>
@@ -195,14 +192,10 @@ export function SourceRow({
             {hits && (
               <>
                 <p className="source-row__result-title">
-                  {hits.length === 0
-                    ? 'В последних 50 сообщениях ничего не нашлось.'
-                    : `Нашлось бы ${hits.length}:`}
+                  {hits.length === 0 ? t.noHits : t.wouldMatch(hits.length)}
                 </p>
                 {hits.length === 0 && (
-                  <p className="source-row__line source-row__line--quiet">
-                    Попробуйте другие ключевые слова.
-                  </p>
+                  <p className="source-row__line source-row__line--quiet">{t.tryOtherWords}</p>
                 )}
                 {hits.length > 0 && (
                   <ul className="source-row__hits">
@@ -224,9 +217,9 @@ export function SourceRow({
                             )}
                           </span>
                           <span className="source-row__hit-terms">
-                            найдено: {hit.terms.join(', ')}
+                            {t.foundTerms(hit.terms.join(', '))}
                           </span>
-                          <span className="sr-only">Откроется в новой вкладке</span>
+                          <span className="sr-only">{t.opensInNewTab}</span>
                         </a>
                       </li>
                     ))}
@@ -234,7 +227,7 @@ export function SourceRow({
                 )}
                 {hits.length > HITS_SHOWN && (
                   <p className="source-row__line source-row__line--quiet">
-                    Показаны первые {HITS_SHOWN} из {hits.length}.
+                    {t.shownFirst(HITS_SHOWN, hits.length)}
                   </p>
                 )}
               </>

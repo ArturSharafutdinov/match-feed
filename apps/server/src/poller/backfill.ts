@@ -27,17 +27,18 @@ import { applyToSubscription } from './processSource.js';
 import { storedError } from '../telegram/errors.js';
 
 /**
- * Стартовая выгрузка истории за N дней.
+ * The history backfill for the last N days.
  *
- * Идёт в тех же тиках планировщика, но только после обычного опроса и в рамках
- * бюджета времени: живые новости не должны ждать, пока догрузится архив.
- * Темп намеренно неспешный (backfillPace.ts): пауза между шагами, лимит запросов
- * в час и остывание после FLOOD_WAIT. Выгрузка не горит, а аккаунт у парсера один.
+ * It runs within the scheduler’s ticks, but only after regular polling and within
+ * a time budget: live news must not wait for the archive. The pace is
+ * deliberately slow (backfillPace.ts): a pause between steps, a limit of requests
+ * per hour and a cool-down after FLOOD_WAIT. The backfill is not urgent, and
+ * there is only one reader account.
  *
- * Читаем от начала окна к новым сообщениям, поэтому id постов растут вместе с
- * датой, а граница с обычным опросом проходит по курсору источника на старте:
- * выше него читает опрос, ниже — выгрузка. Возможное перекрытие безвредно, пост
- * уникален по подписке, источнику и номеру сообщения.
+ * Reading goes from the start of the window towards new messages, so post ids
+ * grow with the date. The border with regular polling is the source’s cursor at
+ * the start: polling reads above it, the backfill below. An overlap is harmless,
+ * as a post is unique by subscription, source and message number.
  */
 
 const DAY_SEC = 24 * 60 * 60;
@@ -56,9 +57,9 @@ export async function runBackfill(budgetMs: number = BUDGET_MS): Promise<void> {
       return;
     }
 
-    // Пауза между шагами. Не влезает в бюджет тика — не ждём, следующий тик придёт
-    // уже после неё; влезает — ждём здесь, а потом всё проверяем заново: пока мы
-    // спали, могла прийти пауза от Telegram или смениться набор связей.
+    // The pause between steps. If it does not fit the tick budget, leave it to the
+    // next tick; otherwise wait here and check everything again, because a
+    // Telegram pause may have arrived or the set of links changed meanwhile.
     const wait = msUntilNextStep();
     if (wait > 0) {
       if (Date.now() + wait >= deadline) return;
@@ -73,8 +74,8 @@ export async function runBackfill(budgetMs: number = BUDGET_MS): Promise<void> {
     try {
       await backfillStep(binding);
     } catch (error) {
-      // Пауза у Telegram общая для всей очереди — выгрузка не виновата, и
-      // помечать связь сбойной нельзя: после паузы она продолжится сама.
+      // A Telegram pause hits the whole queue: the backfill is not at fault and the
+      // link must not be marked failed. It continues by itself after the pause.
       if (error instanceof FloodWaitPause) throw error;
       failBackfill(binding.binding_id, storedError(error));
       console.error(
@@ -88,8 +89,8 @@ export async function runBackfill(budgetMs: number = BUDGET_MS): Promise<void> {
 }
 
 /**
- * Сколько запросов к Telegram сделает шаг. Подготовка окна — один (ещё один, если
- * у источника нет курсора и надо узнать его последнее сообщение), страница — один.
+ * How many Telegram requests a step makes. Preparing the window takes one (one
+ * more if the source has no cursor and its last message must be found), a page one.
  */
 function stepCost(binding: BoundSource): number {
   if (binding.backfill_state !== 'pending') return 1;
@@ -98,20 +99,20 @@ function stepCost(binding: BoundSource): number {
 
 let announced = '';
 
-/** Одна строка в лог на каждую паузу: тик идёт каждые полминуты, повторять незачем. */
+/** One log line per pause: ticks come every half minute, no need to repeat. */
 function announcePause(pause: Pause): void {
   const key = `${pause.reason}:${pause.until}`;
   if (key === announced) return;
   announced = key;
 
-  const at = new Date(pause.until * 1000).toLocaleTimeString('ru-RU', {
+  const at = new Date(pause.until * 1000).toLocaleTimeString('en-GB', {
     hour: '2-digit',
     minute: '2-digit',
   });
   console.log(
     pause.reason === 'flood'
-      ? `[backfill] выгрузка ждёт до ${at}: Telegram просил подождать, после срока ещё остываем`
-      : `[backfill] исчерпан лимит выгрузки (${getPaceSettings().hourlyLimit} запросов в час), продолжим в ${at}`,
+      ? `[backfill] paused until ${at}: Telegram asked to wait, then an extra cool-down`
+      : `[backfill] hourly limit of ${getPaceSettings().hourlyLimit} requests reached, resuming at ${at}`,
   );
 }
 
@@ -119,7 +120,7 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** Один шаг выгрузки: подготовка окна или одна страница истории. */
+/** One step of the backfill: preparing the window or one page of history. */
 export async function backfillStep(binding: BoundSource): Promise<void> {
   const source = getSource(binding.source_id);
   const subscription = getSubscription(binding.subscription_id);
@@ -128,8 +129,8 @@ export async function backfillStep(binding: BoundSource): Promise<void> {
   if (binding.backfill_state === 'pending') {
     const since = nowSec() - subscription.backfill_days * DAY_SEC;
     const minId = await findHistoryStart(source, since);
-    // Курсор источника — граница с обычным опросом. У источника, который ещё
-    // не опрашивался, его нет: берём самое новое сообщение.
+    // The source’s cursor is the border with regular polling. A source never
+    // polled has none, so take its newest message.
     const upper =
       source.last_seen_msg_id > 0 ? source.last_seen_msg_id : await latestMessageId(source);
 

@@ -1,8 +1,8 @@
 /*
- * Плашка над выделенным словом. Плоская и инвертированная (тёмная на светлом листе, светлая в тёмной теме):
- * без тени она отделяется от белого листа и серого пузыря контрастом, а не обводкой.
- * «Хвостик» повторяет хвост пузыря сообщения и указывает на выделение.
- * Радиус ряда снаружи, радиус поля у кнопок внутри: 16 − 4 отступа = 12.
+ * The popup over a selected word. Flat and inverted (dark on a light sheet, light in the dark
+ * theme): with no shadow, contrast rather than an outline separates it from the white sheet and
+ * the grey bubble. Its tail echoes the message bubble's tail and points at the selection.
+ * Row radius outside, field radius for the buttons inside: 16 − 4 padding = 12.
  */
 .keyword-popup {
   --pop-bg: var(--ink);
@@ -99,7 +99,7 @@
   font-weight: 700;
 }
 
-/* Итог: что добавлено (до двух строк, это главное) и куда (одна строка, название обрезается), справа кнопка. */
+/* Outcome: what was added (up to two lines, it matters most) and where (one line, truncated), button on the right. */
 .keyword-popup--outcome {
   flex-wrap: nowrap;
   gap: var(--s-2);
@@ -160,7 +160,7 @@
   }
 }
 
-/* Узкий экран: слово отдельной строкой, три кнопки делят остальную ширину. */
+/* Narrow screen: the word on its own line, three buttons share the width below. */
 @media (max-width: 560px) {
   .keyword-popup:not(.keyword-popup--outcome) {
     width: calc(100vw - 16px);

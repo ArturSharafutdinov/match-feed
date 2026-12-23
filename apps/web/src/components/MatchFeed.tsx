@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
 import { useHotkeys } from '../hooks/useHotkeys';
+import { useText } from '../i18n/locale';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { groupByDay } from '../lib/days';
 import { FeedEmpty } from './feed/FeedEmpty';
@@ -14,13 +15,25 @@ import { ErrorState } from './ui/ErrorState';
 import { SkeletonRows } from './ui/Skeleton';
 import './feed/feed.css';
 
+const en = {
+  loadFailed: 'Couldn’t load the feed.',
+  loadFailedHint: 'The server didn’t respond. Check your connection and try again.',
+  truncated: 'Showing the latest matches. Narrow your search to see older ones.',
+};
+const ru: typeof en = {
+  loadFailed: 'Не удалось загрузить ленту.',
+  loadFailedHint: 'Сервер не ответил. Проверьте соединение и повторите попытку.',
+  truncated: 'Показаны последние совпадения. Уточните поиск, чтобы увидеть более старые.',
+};
+const feedText = { en, ru };
+
 interface Props {
   subscriptionId?: number;
-  /** Заголовок экрана. Без него лента встроена в страницу подписки, где заголовок уже есть. */
+  /** Screen title. Omitted when the feed sits inside the subscription page, which has its own. */
   title?: string;
 }
 
-/** Лента: колонка списка и лист чтения. На телефоне — стек из двух экранов. */
+/** The feed: a list column and a reading sheet. On a phone they are a stack of two screens. */
 export function MatchFeed({ subscriptionId, title }: Props): JSX.Element {
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
@@ -32,18 +45,18 @@ export function MatchFeed({ subscriptionId, title }: Props): JSX.Element {
   const queryClient = useQueryClient();
   const mobile = useMediaQuery('(max-width: 1023px)');
   const searchRef = useRef<HTMLInputElement>(null);
+  const t = useText(feedText);
 
-  // Лента по умолчанию показывает только новое: смысл приложения в том, что
-  // появилось с прошлого раза, а не в перечитывании архива. Состояние живёт в
-  // адресе, поэтому переживает перезагрузку и переносится ссылкой, а переход по
-  // меню без параметра снова включает фильтр.
+  // The feed shows only unread matches by default: the point of the app is what appeared since
+  // the last visit, not rereading the archive. The filter lives in the URL, so it survives a
+  // reload and travels with a link, and a menu link without the parameter turns it back on.
   const unreadOnly = searchParams.get('unread') !== '0';
 
   const setUnreadOnly = (next: boolean) => {
     const params = new URLSearchParams(searchParams);
     if (next) params.delete('unread');
     else params.set('unread', '0');
-    // Переключение фильтра не должно засорять историю браузера.
+    // Toggling the filter must not add entries to the browser history.
     setSearchParams(params, { replace: true });
   };
 
@@ -79,13 +92,13 @@ export function MatchFeed({ subscriptionId, title }: Props): JSX.Element {
 
   const items = data?.items ?? [];
 
-  // Чужую подписку можно читать, но не править: слова из текста сообщения и пустая лента с
-  // призывом добавить источники имеют смысл только у владельца.
+  // A shared subscription is read-only: adding keywords from a message and the empty-feed
+  // call to add sources make sense for its owner alone.
   const canEdit = (subscriptionId: number): boolean =>
     subscriptions?.find((subscription) => subscription.id === subscriptionId)?.is_own === 1;
 
-  // Выбранное сообщение живёт в адресе (?m=ID). На широком экране без выбора берётся первое,
-  // на телефоне лист открывается только по явному выбору.
+  // The selected message lives in the URL (?m=ID). A wide screen falls back to the first one;
+  // on a phone the sheet opens only on an explicit selection.
   const requestedId = Number(searchParams.get('m')) || undefined;
   const requested = items.find((match) => match.id === requestedId);
   const selected = requested ?? (mobile ? undefined : items[0]);
@@ -109,7 +122,7 @@ export function MatchFeed({ subscriptionId, title }: Props): JSX.Element {
   };
 
   const closeSheet = () => {
-    // Если лист открыт переходом из списка, возвращаемся назад по истории; иначе убираем параметр.
+    // Go back in history if the sheet was opened from the list, otherwise just drop the parameter.
     const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
     if (idx > 0) {
       navigate(-1);
@@ -127,7 +140,7 @@ export function MatchFeed({ subscriptionId, title }: Props): JSX.Element {
 
   const readSelected = () => {
     if (!selected || selected.is_read === 1) return;
-    // Пока фильтр «Новые», прочитанное исчезнет из списка: выбор переезжает на соседнее сообщение.
+    // Under the unread filter a read message leaves the list, so move the selection to a neighbour.
     const neighbour = items[index + 1] ?? items[index - 1];
     read.mutate(selected.id);
     if (unreadOnly && neighbour && !mobile) select(neighbour.id, true);
@@ -153,7 +166,7 @@ export function MatchFeed({ subscriptionId, title }: Props): JSX.Element {
     },
   });
 
-  // Выбранная строка остаётся в поле зрения при переходе клавишами.
+  // Keeps the selected row in view during keyboard navigation.
   useEffect(() => {
     if (selected)
       document.getElementById(`match-${selected.id}`)?.scrollIntoView({ block: 'nearest' });
@@ -199,12 +212,8 @@ export function MatchFeed({ subscriptionId, title }: Props): JSX.Element {
           {isLoading && <SkeletonRows />}
 
           {isError && (
-            <ErrorState
-              title="Не удалось загрузить ленту."
-              onRetry={() => void refetch()}
-              retrying={isFetching}
-            >
-              Сервер не ответил. Проверьте соединение и повторите попытку.
+            <ErrorState title={t.loadFailed} onRetry={() => void refetch()} retrying={isFetching}>
+              {t.loadFailedHint}
             </ErrorState>
           )}
 
@@ -238,11 +247,7 @@ export function MatchFeed({ subscriptionId, title }: Props): JSX.Element {
             </section>
           ))}
 
-          {data?.nextCursor && (
-            <p className="feed__end">
-              Показаны последние совпадения. Уточните поиск, чтобы увидеть более старые.
-            </p>
-          )}
+          {data?.nextCursor && <p className="feed__end">{t.truncated}</p>}
         </div>
       </div>
 

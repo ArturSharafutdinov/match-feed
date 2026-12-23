@@ -25,7 +25,7 @@ function makeSubscription(overrides: Partial<SubscriptionRow> = {}): Subscriptio
        VALUES (1, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
-      overrides.name ?? 'Тест',
+      overrides.name ?? 'Test',
       overrides.delivery_mode ?? 'instant',
       overrides.digest_interval_min ?? 60,
       overrides.quiet_hours ?? null,
@@ -85,22 +85,22 @@ function capture(): { events: FeedEvent[]; stop: () => void } {
 
 beforeEach(reset);
 
-describe('тихие часы', () => {
-  it('разбирает корректное окно и отбрасывает мусор', () => {
+describe('quiet hours', () => {
+  it('parses a valid window and rejects garbage', () => {
     expect(parseQuietHours('{"from":23,"to":8}')).toEqual({ from: 23, to: 8 });
     expect(parseQuietHours('{"from":5,"to":5}')).toBeNull();
-    expect(parseQuietHours('не json')).toBeNull();
+    expect(parseQuietHours('not json')).toBeNull();
     expect(parseQuietHours(null)).toBeNull();
   });
 
-  it('работает для окна внутри суток', () => {
+  it('handles a window within one day', () => {
     const window = { from: 9, to: 18 };
     expect(isQuietNow(window, at(12))).toBe(true);
     expect(isQuietNow(window, at(8))).toBe(false);
     expect(isQuietNow(window, at(18))).toBe(false);
   });
 
-  it('работает для окна через полночь', () => {
+  it('handles a window across midnight', () => {
     const window = { from: 23, to: 8 };
     expect(isQuietNow(window, at(23))).toBe(true);
     expect(isQuietNow(window, at(3))).toBe(true);
@@ -110,8 +110,8 @@ describe('тихие часы', () => {
   const at = (hour: number) => new Date(2026, 0, 1, hour, 30);
 });
 
-describe('дедупликация кросс-постинга', () => {
-  it('второй канал с тем же постом даёт дубль, а не новую карточку', () => {
+describe('cross-post deduplication', () => {
+  it('treats the same post in a second channel as a duplicate, not a new match', () => {
     const subscription = makeSubscription();
     const first = makeSource(subscription.id, 'alpha');
     const second = makeSource(subscription.id, 'beta');
@@ -123,7 +123,7 @@ describe('дедупликация кросс-постинга', () => {
     expect(getMatch(dupId)?.dup_of_match_id).toBe(originalId);
   });
 
-  it('повторное чтение того же сообщения ничего не вставляет', () => {
+  it('inserts nothing when the same message is read again', () => {
     const subscription = makeSubscription();
     const source = makeSource(subscription.id, 'alpha');
 
@@ -131,7 +131,7 @@ describe('дедупликация кросс-постинга', () => {
     expect(addMatch(subscription.id, source, 1, 'продам PS5')).toBe(-1);
   });
 
-  it('за пределами окна схлопывания пост считается новым', () => {
+  it('treats a post outside the dedup window as new', () => {
     const subscription = makeSubscription({ dedup_window_hours: 24 });
     const source = makeSource(subscription.id, 'alpha');
     const id = addMatch(subscription.id, source, 1, 'одна и та же новость');
@@ -145,7 +145,7 @@ describe('дедупликация кросс-постинга', () => {
     ).toBeUndefined();
   });
 
-  it('нулевое окно отключает схлопывание', () => {
+  it('turns deduplication off with a zero window', () => {
     const subscription = makeSubscription({ dedup_window_hours: 0 });
     const source = makeSource(subscription.id, 'alpha');
     addMatch(subscription.id, source, 1, 'повтор');
@@ -153,8 +153,8 @@ describe('дедупликация кросс-постинга', () => {
   });
 });
 
-describe('режимы доставки', () => {
-  it('instant уведомляет сразу', () => {
+describe('delivery modes', () => {
+  it('notifies at once in instant mode', () => {
     const subscription = makeSubscription({ delivery_mode: 'instant' });
     const source = makeSource(subscription.id, 'alpha');
     const match = getMatch(addMatch(subscription.id, source, 1, 'продам PS5'))!;
@@ -172,7 +172,7 @@ describe('режимы доставки', () => {
     expect(getMatch(match.id)?.notified_at).not.toBeNull();
   });
 
-  it('digest копит до сводки и отдаёт одним событием', () => {
+  it('holds matches until the digest and sends them as one event', () => {
     const subscription = makeSubscription({ delivery_mode: 'digest', digest_interval_min: 0 });
     const source = makeSource(subscription.id, 'alpha');
 
@@ -194,7 +194,7 @@ describe('режимы доставки', () => {
     expect(pendingMatches(subscription.id)).toHaveLength(0);
   });
 
-  it('silent не уведомляет вовсе', () => {
+  it('never notifies in silent mode', () => {
     const subscription = makeSubscription({ delivery_mode: 'silent' });
     const source = makeSource(subscription.id, 'alpha');
     const match = getMatch(addMatch(subscription.id, source, 1, 'тихий пост'))!;
@@ -208,7 +208,7 @@ describe('режимы доставки', () => {
     expect(pendingMatches(subscription.id)).toHaveLength(0);
   });
 
-  it('накопленное за тихие часы уходит первой же сводкой', () => {
+  it('sends what piled up in quiet hours with the first digest', () => {
     const hour = new Date().getHours();
     const subscription = makeSubscription({
       delivery_mode: 'instant',
@@ -219,7 +219,7 @@ describe('режимы доставки', () => {
     dispatchMatch(subscription, getMatch(addMatch(subscription.id, source, 1, 'ночная новость'))!);
     expect(pendingMatches(subscription.id)).toHaveLength(1);
 
-    // Окно тишины закончилось — сводка забирает накопленное.
+    // The quiet window is over: the digest picks up the backlog.
     getDb()
       .prepare('UPDATE subscriptions SET quiet_hours = NULL WHERE id = ?')
       .run(subscription.id);
@@ -227,7 +227,7 @@ describe('режимы доставки', () => {
     expect(pendingMatches(subscription.id)).toHaveLength(0);
   });
 
-  it('слишком широкие слова переводят группу на дайджест', () => {
+  it('switches a subscription with overly broad keywords to digest', () => {
     const subscription = makeSubscription({ delivery_mode: 'instant' });
     const source = makeSource(subscription.id, 'alpha');
 
@@ -253,8 +253,8 @@ describe('режимы доставки', () => {
   });
 });
 
-describe('поиск по архиву', () => {
-  it('находит старые совпадения по слову, а не только непрочитанные', async () => {
+describe('archive search', () => {
+  it('finds old matches by word, not only unread ones', async () => {
     const { queryMatches } = await import('../db/matchesQuery.js');
     const subscription = makeSubscription();
     const source = makeSource(subscription.id, 'alpha');
@@ -272,7 +272,7 @@ describe('поиск по архиву', () => {
     expect(found.items[0]?.tg_message_id).toBe(1);
   });
 
-  it('не падает на кавычках и спецсимволах в запросе', async () => {
+  it('survives quotes and special characters in a query', async () => {
     const { queryMatches } = await import('../db/matchesQuery.js');
     const subscription = makeSubscription();
     const source = makeSource(subscription.id, 'alpha');
@@ -282,7 +282,7 @@ describe('поиск по архиву', () => {
     expect(queryMatches({ userId: 1, query: '"ставка* (ЦБ)' }).items).toHaveLength(1);
   });
 
-  it('дубли не засоряют ленту, но считаются в карточке оригинала', async () => {
+  it('keeps duplicates out of the feed but counts them on the original', async () => {
     const { queryMatches } = await import('../db/matchesQuery.js');
     const subscription = makeSubscription();
     const first = makeSource(subscription.id, 'alpha');

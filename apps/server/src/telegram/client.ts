@@ -9,7 +9,7 @@ export function createClient(session: string): TelegramClient {
   const config = getConfig();
   return new TelegramClient(new StringSession(session), config.TG_API_ID, config.TG_API_HASH, {
     connectionRetries: 5,
-    // Пауза между автоматическими повторами — не даём библиотеке долбить API.
+    // Delay between automatic retries, so the library does not hammer the API.
     retryDelay: 2000,
     autoReconnect: true,
   });

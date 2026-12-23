@@ -1,4 +1,4 @@
-/** Сервер не принимает слова длиннее (`routes/keywords.ts`). */
+/** The server rejects longer terms (`routes/keywords.ts`). */
 export const MAX_TERM_LENGTH = 100;
 
 const WORD_CHAR = /[\p{L}\p{N}]/u;
@@ -7,11 +7,12 @@ const isWordChar = (char: string | undefined): boolean =>
   char !== undefined && WORD_CHAR.test(char);
 
 /**
- * Слово или фраза из выделения `[start, end)` в тексте.
+ * The word or phrase in the selection `[start, end)` of the text.
  *
- * Сервер ищет слово целиком (по границам слов, без морфологии), поэтому выделенный обрывок
- * вроде «купл» из «куплю» ничего бы не нашёл. Края выделения растягиваются до границ слов,
- * а знаки препинания и пробелы по краям отбрасываются. Пустая строка — слов в выделении нет.
+ * The server matches whole words (by word boundaries, no stemming), so a selected
+ * fragment such as “playst” out of “playstation” would match nothing. The edges are
+ * stretched to word boundaries, and surrounding punctuation and spaces are dropped.
+ * An empty string means the selection has no words.
  */
 export function snapToWords(text: string, start: number, end: number): string {
   let from = Math.max(0, Math.min(start, end));

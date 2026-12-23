@@ -1,4 +1,4 @@
-/* Страница подписки: шапка-полоса на фоне, вкладки, а под ними лента или белый лист с настройками. */
+/* Subscription page: a header strip on the background, tabs, and below them the feed or a white settings sheet. */
 .subscription {
   flex: 1;
   min-height: 0;
@@ -13,7 +13,7 @@
   padding: var(--s-6) var(--gap-sheet) var(--s-2) var(--s-5);
 }
 
-/* Пока подписка грузится или не загрузилась, остаётся только кнопка меню. */
+/* While the subscription is loading or failed, only the menu button remains. */
 .subscription__bar {
   padding: var(--s-3) var(--s-4) 0;
 }
@@ -38,7 +38,7 @@
   color: var(--ink-2);
 }
 
-/* Вкладки лежат на фоне, а не на белом листе: линия под ними не нужна, границу даёт сам лист. */
+/* Tabs sit on the background, not the white sheet: no rule under them, the sheet marks the edge. */
 .subscription__tabs.ui-tabs {
   padding: var(--s-1) var(--gap-sheet) var(--s-3) var(--s-4);
   border-bottom: 0;
@@ -69,7 +69,7 @@
   border-radius: var(--r-sheet);
 }
 
-/* Строка не длиннее ~80 знаков: на широком экране содержимое остаётся колонкой. */
+/* Lines of at most ~80 characters: on wide screens the content stays a column. */
 .subscription__column {
   max-width: 880px;
 }
@@ -95,7 +95,7 @@
     font-size: var(--fs-18);
   }
 
-  /* Переключатель уходит на свою строку: рядом с длинным названием ему тесно. */
+  /* The switch wraps to its own line: it has no room next to a long name. */
   .subscription__switch {
     flex: 1 1 100%;
   }

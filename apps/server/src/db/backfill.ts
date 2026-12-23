@@ -2,15 +2,15 @@ import { getDb, type DB } from './index.js';
 import { getSubscription } from './subscriptions.js';
 
 /**
- * Ход стартовой выгрузки истории. Выгрузка идёт постранично и должна пережить
- * перезапуск, поэтому состояние живёт в связи подписки с источником, а не в
- * памяти: после рестарта чтение продолжается с последнего прочитанного id.
+ * Progress of the history backfill. It goes page by page and has to survive a
+ * restart, so its state lives in the link between a subscription and a source,
+ * not in memory: after a restart reading resumes from the last id.
  */
 
 /**
- * Ставит в очередь выгрузки связи, которые ещё не выгружались (или выгрузка
- * упала). Нужна, когда у подписки появился потребитель или выставили глубину
- * выгрузки уже после подключения источников. Уже выгруженные не трогает.
+ * Queues a backfill for the links that never had one or where it failed. Needed
+ * when a subscription gets a consumer, or the depth is set after its sources
+ * were added. Links already loaded are left alone.
  */
 export function queueBackfill(subscriptionId: number, db: DB = getDb()): number {
   const subscription = getSubscription(subscriptionId, db);
@@ -28,9 +28,9 @@ export function queueBackfill(subscriptionId: number, db: DB = getDb()): number 
 }
 
 /**
- * Связь, которой пора читать очередную страницу. Начатые идут первыми — так
- * источники догружаются по одному, а не все понемногу. Источник, который
- * ещё не резолвлен или закрыт, ждёт: читать его всё равно нечем.
+ * The link whose next page is due. Started ones come first, so sources are
+ * loaded one at a time rather than all bit by bit. A source that is not resolved
+ * yet or is closed waits: there is nothing to read it with.
  */
 export function nextBackfillBindingId(db: DB = getDb()): number | undefined {
   const row = db

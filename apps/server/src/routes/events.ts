@@ -3,15 +3,14 @@ import { subscribe } from '../notify/feed.js';
 import { currentUser } from '../auth/plugin.js';
 
 /**
- * Живая лента для фронта. Держим соединение открытым и шлём события;
- * данные фронт всё равно перезапрашивает через REST, событие — лишь сигнал.
+ * The live feed of the web app: an open connection that receives events. The web
+ * app reloads data over REST anyway, so an event is only a signal.
  */
 /**
- * Открытые SSE-соединения.
+ * Open SSE connections.
  *
- * Они держатся сколь угодно долго, поэтому при остановке приложения их нужно
- * закрыть явно: иначе `app.close()` ждёт их вечно, и Docker в итоге убивает
- * процесс принудительно.
+ * They last indefinitely, so shutdown has to close them explicitly: otherwise
+ * `app.close()` waits for them forever and Docker ends up killing the process.
  */
 const openStreams = new Set<() => void>();
 
@@ -28,19 +27,19 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-cache',
       Connection: 'keep-alive',
-      // Отключаем буферизацию прокси, иначе события копятся и приходят пачкой.
+      // Turns off proxy buffering, which would deliver events in bursts.
       'X-Accel-Buffering': 'no',
     });
     reply.raw.write(': connected\n\n');
 
     const unsubscribe = subscribe(({ userId, event }) => {
-      // Событие без адресата общесистемное (пауза после FLOOD_WAIT), остальные
-      // уходят только владельцу соответствующей группы поиска.
+      // An event without a user is system-wide (the FLOOD_WAIT pause); others go
+      // only to the user they concern.
       if (userId !== null && userId !== user.id) return;
       reply.raw.write(`data: ${JSON.stringify(event)}\n\n`);
     });
 
-    // Комментарий-пинг не даёт прокси и браузеру закрыть соединение по таймауту.
+    // A comment ping keeps the proxy and the browser from timing the connection out.
     const heartbeat = setInterval(() => reply.raw.write(': ping\n\n'), 25_000);
 
     const cleanup = () => {

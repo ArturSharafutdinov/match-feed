@@ -1,4 +1,4 @@
-/* Карточка-чат на странице входа. Единственное «громкое» место экрана — код в мятном пузыре. */
+/* Chat card of the sign-in page. The one loud spot on the screen is the code in a mint bubble. */
 .login-chat {
   --fs-code: clamp(2rem, 7vw, 3.5rem);
   display: flex;
@@ -33,7 +33,7 @@
   font-size: var(--fs-13);
 }
 
-/* Форма точки несёт смысл: заливка — ждёт, кольцо — не готов, треугольник — сбой. */
+/* The dot’s shape carries meaning: filled is waiting, ring is not ready, triangle is failure. */
 .login-chat__dot {
   flex: none;
   width: 8px;
@@ -69,7 +69,7 @@
   font-weight: 600;
 }
 
-/* Полоса остатка времени — обычный progress: значение задаётся атрибутом, а не стилем. */
+/* Time-left bar is a plain progress element: the value is an attribute, not a style. */
 .login-chat__bar {
   display: block;
   width: 100%;
@@ -114,7 +114,7 @@
   justify-content: flex-end;
 }
 
-/* Исходящее сообщение: мятный пузырь с хвостиком справа, как у пузырей ленты. */
+/* Outgoing message: a mint bubble with a tail on the right, like the feed bubbles. */
 .login-chat__bubble {
   position: relative;
   display: grid;
@@ -171,7 +171,7 @@
   color: var(--surface-2);
 }
 
-/* Устаревший код остаётся в чате, но выцветает и зачёркнут: ясно, что он не подойдёт. */
+/* An expired code stays in the chat, faded and struck through: clearly no longer valid. */
 .login-chat__bubble--faded {
   background: var(--surface-2);
   color: var(--ink-2);

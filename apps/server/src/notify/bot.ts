@@ -1,6 +1,8 @@
-import { Bot } from 'grammy';
+import { Bot, type Api } from 'grammy';
 import { getConfig } from '../config.js';
+import type { Locale } from '../i18n/locale.js';
 import { handleEvent } from './botDelivery.js';
+import { localeOf } from './botHelpers.js';
 import { registerLoginHandlers } from './botLoginHandlers.js';
 import { registerLanguageHandlers } from './botLanguage.js';
 import { handleMatchButton } from './botMatchHandlers.js';
@@ -9,13 +11,50 @@ import { SUBSCRIPTIONS_BUTTON } from './botSubscriptions.js';
 import { subscribe } from './feed.js';
 
 /**
- * Телеграм-бот: вход в приложение и доставка уведомлений.
+ * The Telegram bot: logging in to the app and delivering notifications.
  *
- * Читать группы бот не может и не должен — этим занимается MTProto-клиент.
- * Он делает три вещи: подтверждение входа, отправка найденного адресату (с
- * кнопкой «Просмотрено» под каждой находкой) и управление подписками кнопками.
- * Здесь запуск, остановка и регистрация обработчиков; сами они — в соседних файлах.
+ * It does not and cannot read the sources; that is the MTProto client's job. The
+ * bot does three things: confirms logins, sends each match to its recipient (with
+ * a “Mark as read” button under it) and manages subscriptions with buttons. This
+ * file starts, stops and wires it up; the handlers live in the files next to it.
  */
+
+const en = {
+  stop:
+    'To stop getting notifications, set your subscriptions to “silent” ' + 'in the app settings.',
+};
+
+const ru: typeof en = {
+  stop:
+    'Чтобы перестать получать уведомления, переведите подписки в режим ' +
+    '«тихо» в настройках приложения.',
+};
+
+const stopText = { en, ru };
+
+const commandsEn = {
+  subscriptions: 'My subscriptions: status, turn on and off',
+  login: 'Sign in to the app: /login and a code',
+  start: 'Get started',
+  // Bilingual in both menus: whoever cannot read the menu still finds the switch.
+  language: 'Language / Язык',
+};
+
+const commandsRu: typeof commandsEn = {
+  subscriptions: 'Мои подписки: статус и включение',
+  login: 'Войти в приложение: /login и код',
+  start: 'Начало работы',
+  language: 'Language / Язык',
+};
+
+const toMenu = (descriptions: typeof commandsEn) =>
+  Object.entries(descriptions).map(([command, description]) => ({ command, description }));
+
+/** The command menu. The subscription list goes first: it is used the most. */
+export const BOT_COMMANDS: Record<Locale, { command: string; description: string }[]> = {
+  en: toMenu(commandsEn),
+  ru: toMenu(commandsRu),
+};
 
 let bot: Bot | null = null;
 let unsubscribe: (() => void) | null = null;
@@ -30,66 +69,57 @@ export function startBot(): void {
   const { api } = bot;
   unsubscribe = subscribe((message) => void handleEvent(api, message));
 
-  // Поллер — основная работа приложения, и проблема с ботом не должна его
-  // останавливать. Без этого неверный токен или второй запущенный экземпляр
-  // (Telegram отвечает 409) уронили бы весь процесс.
+  // Reading sources is the app's main job, so a bot problem must not stop it:
+  // unhandled, a wrong token or a second running instance (Telegram answers 409)
+  // would take down the whole process.
   void bot
     .start({
       onStart: () => {
-        console.log('[bot] запущен');
-        void publishCommands(bot);
+        console.log('[bot] started');
+        void publishCommands(api);
       },
     })
     .catch((error: Error) => {
-      console.error(`[bot] не удалось запустить: ${error.message}`);
-      console.error('[bot] уведомления в телеграм отключены, поиск продолжает работать');
+      console.error(`[bot] could not start: ${error.message}`);
+      console.error('[bot] Telegram notifications are off, matching keeps running');
       unsubscribe?.();
       unsubscribe = null;
       bot = null;
     });
 }
 
-/** Меню команд бота. Список подписок идёт первым: им пользуются чаще остальных. */
-export const BOT_COMMANDS = [
-  { command: 'subscriptions', description: 'Мои подписки: статус и включение' },
-  { command: 'login', description: 'Войти в приложение: /login и код' },
-  { command: 'start', description: 'Начало работы' },
-  { command: 'language', description: 'Language / Язык' },
-];
-
-/** Команды попадают в меню бота. Сбой здесь не страшен: кнопка и ввод команды работают и без меню. */
-async function publishCommands(target: Bot | null): Promise<void> {
+/**
+ * Publishes the command menu: English by default, Russian for Russian Telegram
+ * clients. A failure is harmless: the keyboard button and typed commands work
+ * without the menu.
+ */
+export async function publishCommands(api: Api): Promise<void> {
   try {
-    await target?.api.setMyCommands(BOT_COMMANDS);
+    await api.setMyCommands(BOT_COMMANDS.en);
+    await api.setMyCommands(BOT_COMMANDS.ru, { language_code: 'ru' });
   } catch (error) {
-    console.error('[bot] не удалось обновить меню команд:', (error as Error).message);
+    console.error('[bot] could not update the command menu:', (error as Error).message);
   }
 }
 
-/** Все обработчики бота. Отдельной функцией, чтобы их можно было проверить на настоящем `Bot` без сети. */
+/** All bot handlers, separate so that tests can run them on a real `Bot` without a network. */
 export function registerHandlers(bot: Bot): void {
   registerLoginHandlers(bot);
   registerLanguageHandlers(bot);
 
   bot.command('stop', async (ctx) => {
-    await ctx.reply(
-      'Чтобы перестать получать уведомления, переведите группы поиска в режим ' +
-        '«тихо» в настройках приложения.',
-    );
+    await ctx.reply(stopText[localeOf(ctx)].stop);
   });
 
-  /** Список подписок: команда и постоянная кнопка внизу чата ведут в одно место. */
+  // The command and the button below the chat show the same list.
   bot.command('subscriptions', showSubscriptions);
-  bot.hears(SUBSCRIPTIONS_BUTTON, showSubscriptions);
+  bot.hears(Object.values(SUBSCRIPTIONS_BUTTON), showSubscriptions);
 
-  /** Нажатия на кнопки списка: включить, выключить, обновить. */
   bot.callbackQuery(/^sub:/, handleSubscriptionsButton);
-
-  /** Кнопки под находкой: просмотрено и вернуть. */
   bot.callbackQuery(/^match:/, handleMatchButton);
 
-  // Ошибка внутри обработчика не должна ронять опрос обновлений.
-  bot.catch((error) => console.error('[bot] ошибка обработчика:', error.message));
+  // An error in a handler must not stop polling for updates.
+  bot.catch((error) => console.error('[bot] handler error:', error.message));
 }
 
 export async function stopBot(): Promise<void> {

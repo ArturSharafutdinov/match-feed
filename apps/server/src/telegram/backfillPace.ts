@@ -2,33 +2,33 @@ import { deleteState, getState, setState } from '../db/index.js';
 import { nowSec } from '../db/types.js';
 
 /**
- * Темп стартовой выгрузки истории.
+ * The pace of the history backfill.
  *
- * Общая очередь (queue.ts) уже ставит паузу в 1,5–3 с между любыми запросами к
- * Telegram. Для выгрузки этого мало: она читает сотни страниц подряд и должна
- * быть заметно медленнее живого опроса. Здесь три независимых предохранителя:
+ * The shared queue (queue.ts) already waits 1.5–3 s between any two requests to
+ * Telegram. That is not enough for a backfill, which reads hundreds of pages in a
+ * row and has to be clearly slower than live polling. Three independent guards:
  *
- * 1. Пауза между шагами выгрузки поверх паузы очереди.
- * 2. Лимит запросов выгрузки в час.
- * 3. Остывание после FLOOD_WAIT: ждём назначенный Telegram срок целиком (общая
- *    очередь режет его часом) и ещё некоторое время, а при повторных срывах за
- *    сутки пауза растёт. Возвращаться на прежний темп сразу после срыва значит
- *    нарываться на следующий, уже более долгий.
+ * 1. A pause between backfill steps, on top of the queue’s.
+ * 2. A limit on backfill requests per hour.
+ * 3. A cool-down after FLOOD_WAIT: the whole term Telegram named is waited out
+ *    (the shared queue caps it at an hour) plus some more, and repeated failures
+ *    within a day make the pause grow. Returning to the old pace right away
+ *    means running into the next, longer one.
  *
- * Состояние хранится в базе: после перезапуска выгрузка не должна забыть, что
- * Telegram только что просил её не торопиться.
+ * The state is kept in the database: after a restart the backfill must not forget
+ * that Telegram has just asked it to slow down.
  */
 
 export interface PaceSettings {
-  /** Пауза между шагами выгрузки поверх паузы очереди, мс. */
+  /** Pause between backfill steps on top of the queue’s, ms. */
   gapMs: number;
-  /** Случайная добавка к паузе, мс. */
+  /** Random addition to the pause, ms. */
   jitterMs: number;
-  /** Сколько запросов выгрузка может сделать за час. */
+  /** How many requests the backfill may make per hour. */
   hourlyLimit: number;
-  /** Остывание после первого срыва за сутки, с. Каждый следующий удваивает его. */
+  /** Cool-down after the first failure of the day, s. Each further one doubles it. */
   cooldownSec: number;
-  /** Потолок остывания, с. */
+  /** Upper bound of the cool-down, s. */
   maxCooldownSec: number;
 }
 
@@ -45,20 +45,20 @@ const FLOODS_KEY = 'backfill_floods';
 const WINDOW_KEY = 'backfill_window';
 
 const HOUR_SEC = 60 * 60;
-/** Срывы старше суток не считаются повторными. */
+/** Failures older than a day do not count as repeated. */
 const FLOOD_MEMORY_SEC = 24 * 60 * 60;
-/** Хранить больше записей незачем: остывание давно упёрлось в потолок. */
+/** No point keeping more: the cool-down has long hit its ceiling. */
 const FLOOD_LOG_SIZE = 20;
 
 let settings: PaceSettings = { ...DEFAULTS };
-/** Когда можно делать следующий шаг; в памяти: после перезапуска ждать нечего. */
+/** When the next step is allowed; kept in memory: nothing to wait for after a restart. */
 let stepDueAt = 0;
 
 type PauseReason = 'flood' | 'limit';
 
 export interface Pause {
   reason: PauseReason;
-  /** Unix-время, когда выгрузка может продолжиться. */
+  /** Unix time when the backfill may continue. */
   until: number;
 }
 
@@ -66,12 +66,12 @@ export function getPaceSettings(): PaceSettings {
   return { ...settings };
 }
 
-/** Меняет параметры темпа. Нужна тестам; в работе значения берутся по умолчанию. */
+/** Changes the pace. For tests; in production the defaults apply. */
 export function configureBackfillPace(patch: Partial<PaceSettings>): void {
   settings = { ...settings, ...patch };
 }
 
-/** Возвращает настройки по умолчанию и стирает сохранённое состояние. */
+/** Restores the defaults and erases the stored state. */
 export function resetBackfillPace(): void {
   settings = { ...DEFAULTS };
   stepDueAt = 0;
@@ -81,9 +81,9 @@ export function resetBackfillPace(): void {
 }
 
 /**
- * Telegram потребовал паузу: выгрузка молчит `seconds` целиком плюс остывание.
- * Возвращает время, до которого выгрузка приостановлена. Более длинную паузу
- * короткий срыв не сокращает.
+ * Telegram demanded a pause: the backfill stays silent for all of `seconds` plus
+ * a cool-down. Returns the time it is paused until. A short failure does not
+ * shorten a longer pause already set.
  */
 export function holdAfterFlood(seconds: number, now: number = nowSec()): number {
   const floods = [...recentFloods(now), now].slice(-FLOOD_LOG_SIZE);
@@ -98,7 +98,7 @@ export function holdAfterFlood(seconds: number, now: number = nowSec()): number 
   return until;
 }
 
-/** Пауза, которая сейчас не даёт выгрузке идти; `null` — можно работать. */
+/** The pause holding the backfill back now; `null` if it may run. */
 export function currentPause(now: number = nowSec()): Pause | null {
   const hold = readHold(now);
   if (hold !== null) return { reason: 'flood', until: hold };
@@ -110,7 +110,7 @@ export function currentPause(now: number = nowSec()): Pause | null {
   return null;
 }
 
-/** Записывает запросы, которые выгрузка собирается сделать. */
+/** Records the requests the backfill is about to make. */
 export function spendRequests(count: number, now: number = nowSec()): void {
   const window = readWindow(now);
   const next = window
@@ -119,12 +119,12 @@ export function spendRequests(count: number, now: number = nowSec()): void {
   setState(WINDOW_KEY, JSON.stringify(next));
 }
 
-/** Сколько мс осталось до следующего шага; 0 — можно идти. */
+/** Milliseconds until the next step; 0 if it may go now. */
 export function msUntilNextStep(nowMs: number = Date.now()): number {
   return Math.max(0, stepDueAt - nowMs);
 }
 
-/** Шаг закончен: следующий не раньше, чем через паузу со случайной добавкой. */
+/** A step is done: the next one waits for the pause plus a random addition. */
 export function markStepDone(nowMs: number = Date.now()): void {
   stepDueAt = nowMs + settings.gapMs + Math.random() * settings.jitterMs;
 }
@@ -148,7 +148,7 @@ function readHold(now: number): number | null {
   return until;
 }
 
-/** Окно часа с запросами; истёкшее окно не существует. */
+/** The hourly request window; an expired window does not exist. */
 function readWindow(now: number): { start: number; used: number } | null {
   const parsed = parseJson(getState(WINDOW_KEY)) as { start?: unknown; used?: unknown } | null;
   if (!parsed || typeof parsed.start !== 'number' || typeof parsed.used !== 'number') return null;

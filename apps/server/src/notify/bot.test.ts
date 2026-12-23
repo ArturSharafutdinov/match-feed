@@ -6,7 +6,8 @@ import { addMember } from '../db/members.js';
 import { getSubscription } from '../db/subscriptions.js';
 import { nowSec } from '../db/types.js';
 import { createLoginCode, redeemLoginCode } from '../auth/session.js';
-import { BOT_COMMANDS, registerHandlers } from './bot.js';
+import { localeOfUser, setUserLocale } from '../auth/users.js';
+import { BOT_COMMANDS, publishCommands, registerHandlers } from './bot.js';
 import { handleEvent } from './botDelivery.js';
 import { MAX_BAD_CODES } from './botLoginHandlers.js';
 import { subscribe, type AddressedEvent } from './feed.js';
@@ -35,7 +36,7 @@ beforeEach(() => {
      DELETE FROM subscription_sources; DELETE FROM sources; DELETE FROM subscriptions;
      DELETE FROM login_codes; DELETE FROM app_state; DELETE FROM users;`,
   );
-  const names: Record<number, string> = { 1: 'Артур', 2: 'Мария', 3: 'Иван' };
+  const names: Record<number, string> = { 1: 'Alex', 2: 'Maria', 3: 'Ivan' };
   for (const id of [OWNER, MEMBER, STRANGER]) {
     db.prepare(
       `INSERT INTO users (id, telegram_user_id, telegram_chat_id, display_name, created_at)
@@ -46,7 +47,7 @@ beforeEach(() => {
   calls = [];
   editRefused = false;
 
-  // Настоящий Bot со своими обработчиками, но без сети: вызовы к Telegram перехватываются.
+  // A real Bot with its handlers but no network: calls to Telegram are intercepted.
   bot = new Bot('123:TEST', {
     botInfo: {
       id: 1,
@@ -74,19 +75,19 @@ beforeEach(() => {
 
 afterEach(() => vi.restoreAllMocks());
 
-/** Telegram-идентификатор пользователя: у владельца 101, у участника 102, у постороннего 103. */
+/** A user’s Telegram id: 101 for the owner, 102 for the member, 103 for the stranger. */
 const telegramId = (userId: number): number => 100 + userId;
 
 function sender(telegramUserId: number) {
-  return { id: telegramUserId, is_bot: false, first_name: 'Тест' };
+  return { id: telegramUserId, is_bot: false, first_name: 'Test' };
 }
 
 function privateChat(telegramUserId: number, type: 'private' | 'group' = 'private') {
   return {
     id: type === 'private' ? telegramUserId : -5000,
     type,
-    first_name: 'Тест',
-    title: 'Группа',
+    first_name: 'Test',
+    title: 'Group',
   };
 }
 
@@ -124,7 +125,7 @@ async function press(
       from: sender(from),
       chat_instance: 'x',
       data,
-      message: { message_id: 10, date: nowSec(), chat: privateChat(from, chat), text: 'список' },
+      message: { message_id: 10, date: nowSec(), chat: privateChat(from, chat), text: 'list' },
     },
   } as unknown as Update;
   await bot.handleUpdate(update);
@@ -146,39 +147,43 @@ const inlineData = (call: ApiCall | undefined): string[] => {
   return (markup?.inline_keyboard ?? []).flat().map((button) => button.callback_data ?? '');
 };
 
-describe('команда и кнопка «Подписки»', () => {
-  it('команда присылает список со статусом и кнопками', async () => {
-    const id = subscriptionOf(OWNER, 'Приставки');
-    subscriptionOf(OWNER, 'Ноутбуки', 0);
+describe('“Subscriptions” command and button', () => {
+  it('lists subscriptions with their status and buttons', async () => {
+    const id = subscriptionOf(OWNER, 'Consoles');
+    subscriptionOf(OWNER, 'Laptops', 0);
 
     await sendText('/subscriptions');
 
     const sent = callsTo('sendMessage');
     expect(sent).toHaveLength(1);
-    expect(sent[0]?.payload.text).toContain('🟢 Приставки — Активна');
-    expect(sent[0]?.payload.text).toContain('⚪️ Ноутбуки — Не активна');
+    expect(sent[0]?.payload.text).toContain('🟢 Consoles — Active');
+    expect(sent[0]?.payload.text).toContain('⚪️ Laptops — Inactive');
     expect(inlineData(sent[0])).toContain(`sub:set:${id}:0`);
   });
 
-  it('постоянная кнопка внизу чата ведёт в тот же список', async () => {
-    subscriptionOf(OWNER, 'Приставки');
+  it('opens the same list from the button below the chat, whatever its language', async () => {
+    subscriptionOf(OWNER, 'Consoles');
 
-    await sendText(SUBSCRIPTIONS_BUTTON);
+    await sendText(SUBSCRIPTIONS_BUTTON.en);
+    await sendText(SUBSCRIPTIONS_BUTTON.ru);
 
-    expect(callsTo('sendMessage')).toHaveLength(1);
-    expect(callsTo('sendMessage')[0]?.payload.text).toContain('Приставки');
+    expect(callsTo('sendMessage')).toHaveLength(2);
+    for (const call of callsTo('sendMessage')) {
+      expect(call.payload.text).toContain('Your subscriptions');
+      expect(call.payload.text).toContain('Consoles');
+    }
   });
 
-  it('человеку без аккаунта список не показывается', async () => {
+  it('shows no list to someone without an account', async () => {
     await sendText('/subscriptions', UNREGISTERED_TELEGRAM_ID);
 
     const sent = callsTo('sendMessage');
     expect(sent).toHaveLength(1);
-    expect(sent[0]?.payload.text).toContain('зарегистрироваться по ссылке-приглашению');
-    expect(sent[0]?.payload.text).not.toContain('Приставки');
+    expect(sent[0]?.payload.text).toContain('Register with an invite link');
+    expect(sent[0]?.payload.text).not.toContain('Consoles');
   });
 
-  it('незнакомый человек не занимает запись владельца, написав команду', async () => {
+  it('does not let a stranger claim the owner record with the command', async () => {
     getDb().prepare('INSERT INTO users (id, is_admin, created_at) VALUES (50, 1, 0)').run();
 
     await sendText('/subscriptions', UNREGISTERED_TELEGRAM_ID);
@@ -188,56 +193,69 @@ describe('команда и кнопка «Подписки»', () => {
     });
   });
 
-  it('в группе бот молчит: ответ увидят все, а кнопки нажмёт кто угодно', async () => {
-    subscriptionOf(OWNER, 'Приставки');
+  it('stays silent in a group, where anyone could press the buttons', async () => {
+    subscriptionOf(OWNER, 'Consoles');
 
     await sendText('/subscriptions', telegramId(OWNER), 'group');
-    await sendText(SUBSCRIPTIONS_BUTTON, telegramId(OWNER), 'group');
+    await sendText(SUBSCRIPTIONS_BUTTON.en, telegramId(OWNER), 'group');
 
     expect(calls).toHaveLength(0);
   });
 
-  it('команда есть в меню бота и стоит первой', () => {
-    expect(BOT_COMMANDS[0]?.command).toBe('subscriptions');
-    expect(BOT_COMMANDS.map((command) => command.command)).toEqual(
+  it('comes first in the command menu', () => {
+    expect(BOT_COMMANDS.en[0]?.command).toBe('subscriptions');
+    expect(BOT_COMMANDS.en.map((command) => command.command)).toEqual(
       expect.arrayContaining(['subscriptions', 'login', 'start']),
     );
   });
+
+  it('publishes the menu in English by default and in Russian for Russian clients', async () => {
+    await publishCommands(bot.api);
+
+    expect(callsTo('setMyCommands').map((call) => call.payload)).toEqual([
+      { commands: BOT_COMMANDS.en },
+      { commands: BOT_COMMANDS.ru, language_code: 'ru' },
+    ]);
+  });
 });
 
-describe('постоянная кнопка приходит вместе с приветствием', () => {
+describe('the keyboard button comes with the greeting', () => {
   const keyboardOf = (call: ApiCall | undefined) =>
     call?.payload.reply_markup as
       { keyboard?: { text: string }[][]; is_persistent?: boolean } | undefined;
 
-  it('на /start от зарегистрированного', async () => {
+  it('on /start from a registered user', async () => {
     await sendText('/start');
 
     const markup = keyboardOf(callsTo('sendMessage')[0]);
-    expect(markup?.keyboard?.flat().map((button) => button.text)).toEqual([SUBSCRIPTIONS_BUTTON]);
+    expect(markup?.keyboard?.flat().map((button) => button.text)).toEqual([
+      SUBSCRIPTIONS_BUTTON.en,
+    ]);
     expect(markup?.is_persistent).toBe(true);
   });
 
-  it('после подтверждённого входа', async () => {
+  it('after a confirmed login', async () => {
     const { code } = createLoginCode();
 
     await sendText(`/login ${code}`);
     await press(`login:yes:${code}`);
 
     const markup = keyboardOf(callsTo('sendMessage')[1]);
-    expect(markup?.keyboard?.flat().map((button) => button.text)).toEqual([SUBSCRIPTIONS_BUTTON]);
+    expect(markup?.keyboard?.flat().map((button) => button.text)).toEqual([
+      SUBSCRIPTIONS_BUTTON.en,
+    ]);
   });
 
-  it('но не после неудачного /login', async () => {
+  it('but not after a failed /login', async () => {
     await sendText('/login 000000');
 
     expect(keyboardOf(callsTo('sendMessage')[0])).toBeUndefined();
   });
 });
 
-describe('нажатия на кнопки списка', () => {
-  it('«Выключить» выключает подписку, перерисовывает сообщение на месте и подтверждает нажатие', async () => {
-    const id = subscriptionOf(OWNER, 'Приставки');
+describe('buttons of the subscription list', () => {
+  it('“Turn off” turns it off, redraws the message in place and answers the press', async () => {
+    const id = subscriptionOf(OWNER, 'Consoles');
 
     await press(`sub:set:${id}:0`);
 
@@ -245,65 +263,65 @@ describe('нажатия на кнопки списка', () => {
 
     const edited = callsTo('editMessageText');
     expect(edited).toHaveLength(1);
-    expect(edited[0]?.payload.text).toContain('⚪️ Приставки — Не активна');
+    expect(edited[0]?.payload.text).toContain('⚪️ Consoles — Inactive');
     expect(inlineData(edited[0])).toContain(`sub:set:${id}:1`);
     expect(callsTo('sendMessage')).toHaveLength(0);
 
     const answered = callsTo('answerCallbackQuery');
     expect(answered).toHaveLength(1);
-    expect(answered[0]?.payload.text).toBe('Подписка выключена');
+    expect(answered[0]?.payload.text).toBe('Subscription turned off');
   });
 
-  it('«Включить» включает и ставит отсечку, как в приложении', async () => {
-    const id = subscriptionOf(OWNER, 'Приставки', 0);
+  it('“Turn on” turns it on and sets the cut-off, as the app does', async () => {
+    const id = subscriptionOf(OWNER, 'Consoles', 0);
 
     await press(`sub:set:${id}:1`);
 
     expect(getSubscription(id)).toMatchObject({ enabled: 1 });
     expect(getSubscription(id)?.resumed_at).toBeGreaterThan(nowSec() - 5);
-    expect(callsTo('answerCallbackQuery')[0]?.payload.text).toBe('Подписка включена');
+    expect(callsTo('answerCallbackQuery')[0]?.payload.text).toBe('Subscription turned on');
   });
 
-  it('повторное нажатие устаревшей кнопки не переключает подписку обратно', async () => {
-    const id = subscriptionOf(OWNER, 'Приставки');
+  it('does not toggle back when a stale button is pressed again', async () => {
+    const id = subscriptionOf(OWNER, 'Consoles');
 
     await press(`sub:set:${id}:0`);
     await press(`sub:set:${id}:0`);
 
     expect(getSubscription(id)?.enabled).toBe(0);
-    expect(callsTo('answerCallbackQuery')[1]?.payload.text).toBe('Подписка уже выключена');
+    expect(callsTo('answerCallbackQuery')[1]?.payload.text).toBe('The subscription is already off');
   });
 
-  it('«Обновить» только перерисовывает список', async () => {
-    const id = subscriptionOf(OWNER, 'Приставки');
+  it('“Refresh” only redraws the list', async () => {
+    const id = subscriptionOf(OWNER, 'Consoles');
     getDb().prepare('UPDATE subscriptions SET enabled = 0 WHERE id = ?').run(id);
 
     await press('sub:refresh');
 
-    expect(callsTo('editMessageText')[0]?.payload.text).toContain('Не активна');
+    expect(callsTo('editMessageText')[0]?.payload.text).toContain('Inactive');
     expect(callsTo('answerCallbackQuery')).toHaveLength(1);
   });
 
-  it('чужую подписку нажатием не включить и не выключить', async () => {
-    const id = subscriptionOf(OWNER, 'Приставки');
+  it('cannot turn another user’s subscription on or off', async () => {
+    const id = subscriptionOf(OWNER, 'Consoles');
 
     await press(`sub:set:${id}:0`, telegramId(STRANGER));
 
     expect(getSubscription(id)?.enabled).toBe(1);
-    expect(callsTo('answerCallbackQuery')[0]?.payload.text).toContain('не найдена');
+    expect(callsTo('answerCallbackQuery')[0]?.payload.text).toContain('not found');
   });
 
-  it('кнопка от удалённой подписки сообщает об этом и показывает актуальный список', async () => {
-    subscriptionOf(OWNER, 'Другая');
+  it('reports a button of a deleted subscription and shows the current list', async () => {
+    subscriptionOf(OWNER, 'Other');
 
     await press('sub:set:99999:0');
 
-    expect(callsTo('answerCallbackQuery')[0]?.payload.text).toContain('не найдена');
-    expect(callsTo('editMessageText')[0]?.payload.text).toContain('Другая');
+    expect(callsTo('answerCallbackQuery')[0]?.payload.text).toContain('not found');
+    expect(callsTo('editMessageText')[0]?.payload.text).toContain('Other');
   });
 
-  it('мусор в данных кнопки ничего не меняет, но нажатие подтверждается', async () => {
-    const id = subscriptionOf(OWNER, 'Приставки');
+  it('changes nothing on garbage button data, but answers the press', async () => {
+    const id = subscriptionOf(OWNER, 'Consoles');
 
     await press('sub:set:abc:0');
     await press(`sub:set:${id}:9`);
@@ -313,17 +331,17 @@ describe('нажатия на кнопки списка', () => {
     expect(callsTo('answerCallbackQuery')).toHaveLength(2);
   });
 
-  it('нажатие незарегистрированного отклоняется предупреждением', async () => {
-    const id = subscriptionOf(OWNER, 'Приставки');
+  it('refuses a press by an unregistered user with a warning', async () => {
+    const id = subscriptionOf(OWNER, 'Consoles');
 
     await press(`sub:set:${id}:0`, UNREGISTERED_TELEGRAM_ID);
 
     expect(getSubscription(id)?.enabled).toBe(1);
-    expect(callsTo('answerCallbackQuery')[0]?.payload.text).toContain('зарегистрироваться');
+    expect(callsTo('answerCallbackQuery')[0]?.payload.text).toContain('Register');
   });
 
-  it('в группе нажатие подтверждается, но ничего не меняет', async () => {
-    const id = subscriptionOf(OWNER, 'Приставки');
+  it('answers a press in a group but changes nothing', async () => {
+    const id = subscriptionOf(OWNER, 'Consoles');
 
     await press(`sub:set:${id}:0`, telegramId(OWNER), 'group');
 
@@ -332,8 +350,8 @@ describe('нажатия на кнопки списка', () => {
     expect(callsTo('answerCallbackQuery')).toHaveLength(1);
   });
 
-  it('отказ Telegram «сообщение не изменилось» не считается ошибкой', async () => {
-    const id = subscriptionOf(OWNER, 'Приставки');
+  it('does not treat Telegram’s “message is not modified” as an error', async () => {
+    const id = subscriptionOf(OWNER, 'Consoles');
     editRefused = true;
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
@@ -344,11 +362,11 @@ describe('нажатия на кнопки списка', () => {
   });
 });
 
-describe('общие подписки в боте', () => {
-  it('участник заглушает общую подписку: меняется только его личное состояние', async () => {
-    const id = subscriptionOf(OWNER, 'Приставки');
+describe('shared subscriptions in the bot', () => {
+  it('a member mutes a shared subscription: only their own state changes', async () => {
+    const id = subscriptionOf(OWNER, 'Consoles');
     const subscription = getSubscription(id);
-    if (!subscription) throw new Error('нет подписки');
+    if (!subscription) throw new Error('no subscription');
     addMember(subscription, MEMBER);
 
     await press(`sub:set:${id}:0`, telegramId(MEMBER));
@@ -357,37 +375,43 @@ describe('общие подписки в боте', () => {
     expect(getDb().prepare('SELECT enabled FROM subscription_members').get()).toEqual({
       enabled: 0,
     });
-    expect(callsTo('editMessageText')[0]?.payload.text).toContain('Приставки (Артур) — Не активна');
+    expect(callsTo('editMessageText')[0]?.payload.text).toContain('Consoles (Alex) — Inactive');
   });
 
-  it('если подписку остановил владелец, участнику кнопки нет, а нажатие устаревшей отказывает', async () => {
-    const id = subscriptionOf(OWNER, 'Приставки', 0);
+  it('gives a member no button for a paused subscription and refuses a stale one', async () => {
+    const id = subscriptionOf(OWNER, 'Consoles', 0);
     const subscription = getSubscription(id);
-    if (!subscription) throw new Error('нет подписки');
+    if (!subscription) throw new Error('no subscription');
     addMember(subscription, MEMBER);
 
     await sendText('/subscriptions', telegramId(MEMBER));
     const listed = callsTo('sendMessage')[0];
-    expect(listed?.payload.text).toContain('приостановил владелец');
+    expect(listed?.payload.text).toContain('paused by the owner');
     expect(inlineData(listed)).toEqual(['sub:refresh']);
 
     await press(`sub:set:${id}:1`, telegramId(MEMBER));
-    expect(callsTo('answerCallbackQuery')[0]?.payload.text).toBe('Подписку приостановил владелец');
+    expect(callsTo('answerCallbackQuery')[0]?.payload.text).toBe(
+      'The owner has paused this subscription',
+    );
     expect(getDb().prepare('SELECT enabled FROM subscription_members').get()).toEqual({
       enabled: 1,
     });
   });
 });
 
-describe('кнопка «Просмотрено» под находкой', () => {
+describe('“Mark as read” button under a match', () => {
   beforeEach(() => setSendGap(0));
 
-  function matchIn(subscriptionId: number, messageId = 1, text = 'Ищем разработчика'): number {
+  function matchIn(
+    subscriptionId: number,
+    messageId = 1,
+    text = 'Looking for a developer',
+  ): number {
     const db = getDb();
     const sourceId = Number(
       db
         .prepare(
-          "INSERT INTO sources (input, username, title, created_at) VALUES (?, 'jobs', 'Канал', 0)",
+          "INSERT INTO sources (input, username, title, created_at) VALUES (?, 'jobs', 'Channel', 0)",
         )
         .run(`t.me/jobs${subscriptionId}_${messageId}`).lastInsertRowid,
     );
@@ -396,7 +420,7 @@ describe('кнопка «Просмотрено» под находкой', () =
         .prepare(
           `INSERT INTO matches (subscription_id, source_id, tg_message_id, text, text_hash, link,
              message_date, matched_terms, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, '["разработчик"]', ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, '["developer"]', ?)`,
         )
         .run(
           subscriptionId,
@@ -435,8 +459,8 @@ describe('кнопка «Просмотрено» под находкой', () =
       }
     ).is_read;
 
-  it('уведомление приходит с кнопкой', async () => {
-    const id = matchIn(subscriptionOf(OWNER, 'Вакансии'));
+  it('sends a notification with the button', async () => {
+    const id = matchIn(subscriptionOf(OWNER, 'Jobs'));
 
     await handleEvent(bot.api, {
       userId: OWNER,
@@ -445,16 +469,16 @@ describe('кнопка «Просмотрено» под находкой', () =
 
     const sent = callsTo('sendMessage');
     expect(sent).toHaveLength(1);
-    expect(sent[0]?.payload.text).toContain('Ищем разработчика');
+    expect(sent[0]?.payload.text).toContain('Looking for a developer');
     expect(inlineData(sent[0])).toEqual([`match:read:${id}`]);
   });
 
-  it('сводка — по сообщению на находку, по порядку, у каждого своя кнопка', async () => {
-    const subscription = subscriptionOf(OWNER, 'Вакансии');
+  it('sends a digest as one message per match, in order, each with its button', async () => {
+    const subscription = subscriptionOf(OWNER, 'Jobs');
     const ids = [
-      matchIn(subscription, 1, 'первое'),
-      matchIn(subscription, 2, 'второе'),
-      matchIn(subscription, 3, 'третье'),
+      matchIn(subscription, 1, 'first'),
+      matchIn(subscription, 2, 'second'),
+      matchIn(subscription, 3, 'third'),
     ];
 
     await handleEvent(bot.api, {
@@ -467,8 +491,8 @@ describe('кнопка «Просмотрено» под находкой', () =
     );
   });
 
-  it('отказ 429 не теряет сообщение: отправка повторяется', async () => {
-    const id = matchIn(subscriptionOf(OWNER, 'Вакансии'));
+  it('retries after a 429 instead of losing the message', async () => {
+    const id = matchIn(subscriptionOf(OWNER, 'Jobs'));
     let refused = false;
     bot.api.config.use(async (previous, method, payload, signal) => {
       if (method === 'sendMessage' && !refused) {
@@ -491,8 +515,8 @@ describe('кнопка «Просмотрено» под находкой', () =
     expect(callsTo('sendMessage')).toHaveLength(1);
   });
 
-  it('нажатие убирает из новых и сворачивает сообщение в строку', async () => {
-    const id = matchIn(subscriptionOf(OWNER, 'Вакансии'));
+  it('marks the match as read and collapses the message', async () => {
+    const id = matchIn(subscriptionOf(OWNER, 'Jobs'));
     const events: AddressedEvent[] = [];
     const stop = subscribe((message) => events.push(message));
 
@@ -501,7 +525,7 @@ describe('кнопка «Просмотрено» под находкой', () =
 
     expect(isRead(id)).toBe(1);
     const edited = callsTo('editMessageText')[0];
-    expect(edited?.payload.text).toBe('✓ Просмотрено · Вакансии\nhttps://t.me/jobs/1');
+    expect(edited?.payload.text).toBe('✓ Read · Jobs\nhttps://t.me/jobs/1');
     expect(inlineData(edited)).toEqual([`match:unread:${id}`]);
     expect(events.map((message) => [message.userId, message.event.type])).toEqual([
       [OWNER, 'read-changed'],
@@ -509,20 +533,20 @@ describe('кнопка «Просмотрено» под находкой', () =
     expect(callsTo('answerCallbackQuery')).toHaveLength(1);
   });
 
-  it('«Вернуть» делает находку снова новой и разворачивает сообщение', async () => {
-    const id = matchIn(subscriptionOf(OWNER, 'Вакансии'));
+  it('“Mark as unread” makes the match new again and expands the message', async () => {
+    const id = matchIn(subscriptionOf(OWNER, 'Jobs'));
 
     await press(`match:read:${id}`);
     await press(`match:unread:${id}`);
 
     expect(isRead(id)).toBe(0);
     const edited = callsTo('editMessageText')[1];
-    expect(edited?.payload.text).toContain('Ищем разработчика');
+    expect(edited?.payload.text).toContain('Looking for a developer');
     expect(inlineData(edited)).toEqual([`match:read:${id}`]);
   });
 
-  it('участник отмечает только у себя', async () => {
-    const subscription = subscriptionOf(OWNER, 'Вакансии');
+  it('a member marks only their own copy', async () => {
+    const subscription = subscriptionOf(OWNER, 'Jobs');
     const id = matchIn(subscription);
     shareWithMember(subscription, id);
 
@@ -532,8 +556,8 @@ describe('кнопка «Просмотрено» под находкой', () =
     expect(isRead(id)).toBe(0);
   });
 
-  it('отметка владельца не трогает участника', async () => {
-    const subscription = subscriptionOf(OWNER, 'Вакансии');
+  it('the owner’s mark does not affect a member', async () => {
+    const subscription = subscriptionOf(OWNER, 'Jobs');
     const id = matchIn(subscription);
     shareWithMember(subscription, id);
 
@@ -543,8 +567,8 @@ describe('кнопка «Просмотрено» под находкой', () =
     expect(memberRead(id)).toBe(0);
   });
 
-  it('чужую находку по номеру ни отметить, ни прочитать нельзя', async () => {
-    const id = matchIn(subscriptionOf(OWNER, 'Вакансии'));
+  it('neither marks nor shows another user’s match by id', async () => {
+    const id = matchIn(subscriptionOf(OWNER, 'Jobs'));
 
     await press(`match:unread:${id}`, telegramId(STRANGER));
     await press(`match:read:${id}`, telegramId(STRANGER));
@@ -553,15 +577,15 @@ describe('кнопка «Просмотрено» под находкой', () =
     expect(callsTo('editMessageText')).toHaveLength(0);
   });
 
-  it('удалённая из архива находка: только подсказка', async () => {
+  it('only shows a toast for a match removed from the archive', async () => {
     await press('match:read:999');
 
     expect(callsTo('editMessageText')).toHaveLength(0);
-    expect(callsTo('answerCallbackQuery')[0]?.payload.text).toContain('недоступно');
+    expect(callsTo('answerCallbackQuery')[0]?.payload.text).toContain('no longer available');
   });
 
-  it('в группе кнопка не действует', async () => {
-    const id = matchIn(subscriptionOf(OWNER, 'Вакансии'));
+  it('ignores the button in a group', async () => {
+    const id = matchIn(subscriptionOf(OWNER, 'Jobs'));
 
     await press(`match:read:${id}`, telegramId(OWNER), 'group');
 
@@ -581,7 +605,7 @@ describe('login confirmation', () => {
     const sent = callsTo('sendMessage');
     expect(sent).toHaveLength(1);
     expect(sent[0]?.payload.text).toContain(code);
-    expect(sent[0]?.payload.text).toContain('только если вы сами открыли страницу входа');
+    expect(sent[0]?.payload.text).toContain('only if you opened the sign-in page yourself');
     expect(inlineData(sent[0])).toEqual([`login:yes:${code}`, `login:no:${code}`]);
   });
 
@@ -606,7 +630,7 @@ describe('login confirmation', () => {
     await sendText(`/login ${code}`);
 
     expect(redeemLoginCode(code, secret)).toBeNull();
-    expect(lastText('sendMessage')).toContain('Код не подошёл');
+    expect(lastText('sendMessage')).toContain('did not work');
   });
 
   it('only the user who sent the command can confirm or reject', async () => {
@@ -658,7 +682,7 @@ describe('login confirmation', () => {
     await press(`login:yes:${code}`, UNREGISTERED_TELEGRAM_ID);
 
     expect(redeemLoginCode(code, secret)).toBeNull();
-    expect(lastText('sendMessage')).toContain('по ссылке-приглашению');
+    expect(lastText('sendMessage')).toContain('invite link');
   });
 
   it('an expired code cannot be confirmed', async () => {
@@ -671,7 +695,7 @@ describe('login confirmation', () => {
     await press(`login:yes:${code}`);
 
     expect(redeemLoginCode(code, secret)).toBeNull();
-    expect(lastText('editMessageText')).toContain('устарел');
+    expect(lastText('editMessageText')).toContain('expired');
   });
 
   it('a used code cannot be confirmed again', async () => {
@@ -683,8 +707,8 @@ describe('login confirmation', () => {
     await press(`login:yes:${code}`);
     await sendText(`/login ${code}`);
 
-    expect(lastText('editMessageText')).toContain('уже использован');
-    expect(lastText('sendMessage')).toContain('Код не подошёл');
+    expect(lastText('editMessageText')).toContain('already been used');
+    expect(lastText('sendMessage')).toContain('did not work');
   });
 
   it('stops listening after too many wrong codes, even to a right one', async () => {
@@ -696,7 +720,7 @@ describe('login confirmation', () => {
     await press(`login:yes:${code}`);
 
     expect(redeemLoginCode(code, secret)).toBeNull();
-    expect(callsTo('sendMessage').at(-1)?.payload.text).toContain('Слишком много неверных кодов');
+    expect(callsTo('sendMessage').at(-1)?.payload.text).toContain('Too many wrong codes');
   });
 });
 
@@ -720,5 +744,82 @@ describe('/start in a group chat', () => {
       telegram_chat_id: String(telegramId(OWNER)),
     });
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe('a Russian-speaking user', () => {
+  const lastMessage = (): ApiCall | undefined => callsTo('sendMessage').at(-1);
+  const keyboardLabels = (call: ApiCall | undefined): string[] => {
+    const markup = call?.payload.reply_markup as { keyboard?: { text: string }[][] } | undefined;
+    return (markup?.keyboard ?? []).flat().map((button) => button.text);
+  };
+
+  beforeEach(() => setSendGap(0));
+
+  it('gets a notification and its buttons in their language', async () => {
+    setUserLocale(OWNER, 'ru');
+    const db = getDb();
+    const subscriptionId = subscriptionOf(OWNER, 'Jobs');
+    const sourceId = db
+      .prepare("INSERT INTO sources (input, username, created_at) VALUES ('x', 'jobs', 0)")
+      .run().lastInsertRowid;
+    const matchId = Number(
+      db
+        .prepare(
+          `INSERT INTO matches (subscription_id, source_id, tg_message_id, text, text_hash, link,
+             message_date, matched_terms, created_at)
+           VALUES (?, ?, 1, 'Looking for a developer', 'h', 'https://t.me/jobs/1', 0,
+             '["developer"]', 0)`,
+        )
+        .run(subscriptionId, sourceId).lastInsertRowid,
+    );
+
+    await handleEvent(bot.api, {
+      userId: OWNER,
+      event: { type: 'new-match', subscriptionId, matchId, notify: true },
+    });
+
+    expect(lastMessage()?.payload.text).toContain('Сработало: developer');
+    expect(inlineData(lastMessage())).toEqual([`match:read:${matchId}`]);
+
+    await press(`match:read:${matchId}`);
+
+    expect(callsTo('editMessageText')[0]?.payload.text).toContain('✓ Просмотрено · Jobs');
+    expect(callsTo('answerCallbackQuery')[0]?.payload.text).toBe('Отмечено просмотренным');
+  });
+
+  it('gets the subscription list in their language', async () => {
+    setUserLocale(OWNER, 'ru');
+    subscriptionOf(OWNER, 'Consoles');
+
+    await sendText('/subscriptions');
+
+    expect(lastMessage()?.payload.text).toContain('🟢 Consoles — Активна');
+  });
+
+  it('switches with /language, along with the button below the chat', async () => {
+    await sendText('/language');
+    expect(inlineData(lastMessage())).toEqual(['lang:en', 'lang:ru']);
+
+    await press('lang:ru');
+
+    expect(localeOfUser(OWNER)).toBe('ru');
+    expect(callsTo('editMessageText')[0]?.payload.text).toContain('теперь на русском');
+    expect(keyboardLabels(lastMessage())).toEqual([SUBSCRIPTIONS_BUTTON.ru]);
+
+    await press('lang:en');
+
+    expect(localeOfUser(OWNER)).toBe('en');
+    expect(keyboardLabels(lastMessage())).toEqual([SUBSCRIPTIONS_BUTTON.en]);
+  });
+
+  it('is answered about /stop in their language', async () => {
+    await sendText('/stop');
+    setUserLocale(OWNER, 'ru');
+    await sendText('/stop');
+
+    const [english, russian] = callsTo('sendMessage').map((call) => call.payload.text);
+    expect(english).toContain('“silent”');
+    expect(russian).toContain('переведите подписки в режим «тихо»');
   });
 });

@@ -23,7 +23,7 @@
   height: 16px;
 }
 
-/* Мята появляется только при наведении: в покое кнопка тихая. */
+/* Mint appears on hover only: at rest the button is quiet. */
 .ui-icon-button:hover:not(:disabled) {
   background: var(--accent-tint);
   border-color: var(--accent);

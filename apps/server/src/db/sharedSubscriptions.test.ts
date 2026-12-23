@@ -45,7 +45,7 @@ beforeEach(() => {
      DELETE FROM sources; DELETE FROM subscriptions; DELETE FROM sessions;
      DELETE FROM app_state; DELETE FROM users;`,
   );
-  const names: Record<number, string> = { 1: 'Владелец', 2: 'Участник', 3: 'Посторонний' };
+  const names: Record<number, string> = { 1: 'Owner', 2: 'Member', 3: 'Stranger' };
   for (const id of [OWNER, MEMBER, STRANGER]) {
     db.prepare(
       `INSERT INTO users (id, telegram_user_id, telegram_chat_id, display_name, created_at)
@@ -55,7 +55,7 @@ beforeEach(() => {
   }
 });
 
-async function createSubscription(userId: number, name = 'Приставки'): Promise<number> {
+async function createSubscription(userId: number, name = 'Consoles'): Promise<number> {
   return (await as(userId)({ method: 'POST', url: '/api/subscriptions', payload: { name } })).json()
     .id as number;
 }
@@ -83,7 +83,7 @@ const share = (subscriptionId: number, userId = MEMBER) =>
     payload: { user_id: userId },
   });
 
-/** Совпадение проходит тот же путь, что и в поллере: вставка и затем рассылка. */
+/** A match takes the same path as in the poller: insert, then dispatch. */
 let messageCounter = 0;
 function addMatch(subscriptionId: number, sourceId: number, text = 'продам PS5'): number {
   messageCounter++;
@@ -100,10 +100,10 @@ function addMatch(subscriptionId: number, sourceId: number, text = 'продам
     hasMedia: false,
     dupOfMatchId: null,
   });
-  if (id === null) throw new Error('совпадение не вставилось');
+  if (id === null) throw new Error('match not inserted');
   const subscription = getSubscription(subscriptionId);
   const match = getMatch(id);
-  if (!subscription || !match) throw new Error('нет подписки или совпадения');
+  if (!subscription || !match) throw new Error('no subscription or match');
   dispatchMatch(subscription, match);
   return id;
 }
@@ -138,8 +138,8 @@ const listOf = async (userId: number) =>
     unread: number;
   }[];
 
-describe('подключение участника', () => {
-  it('владелец добавляет человека, и подписка появляется у того в списке как чужая', async () => {
+describe('adding a member', () => {
+  it('lets the owner add a person, who then sees the subscription as someone else’s', async () => {
     const id = await createSubscription(OWNER);
 
     const added = await share(id);
@@ -147,13 +147,13 @@ describe('подключение участника', () => {
 
     const mine = await listOf(MEMBER);
     expect(mine).toHaveLength(1);
-    expect(mine[0]).toMatchObject({ id, name: 'Приставки', is_own: 0, owner_name: 'Владелец' });
+    expect(mine[0]).toMatchObject({ id, name: 'Consoles', is_own: 0, owner_name: 'Owner' });
 
     const owners = await listOf(OWNER);
     expect(owners[0]).toMatchObject({ is_own: 1, owner_name: null, member_count: 1 });
   });
 
-  it('повторное добавление безвредно, а себя и несуществующего добавить нельзя', async () => {
+  it('ignores a repeated add and refuses oneself or a missing user', async () => {
     const id = await createSubscription(OWNER);
     expect((await share(id)).statusCode).toBe(201);
     expect((await share(id)).statusCode).toBe(200);
@@ -162,19 +162,19 @@ describe('подключение участника', () => {
     expect((await share(id, 999)).statusCode).toBe(404);
   });
 
-  it('звать можно только того, кто уже вошёл через бота', async () => {
+  it('adds only someone who has signed in through the bot', async () => {
     const id = await createSubscription(OWNER);
     getDb()
       .prepare('INSERT INTO users (id, display_name, created_at) VALUES (9, ?, 0)')
-      .run('Заглушка');
+      .run('Placeholder');
 
     expect((await share(id, 9)).statusCode).toBe(404);
   });
 
-  it('список для выбора не включает самого пользователя и записи без Telegram', async () => {
+  it('leaves oneself and records without Telegram out of the directory', async () => {
     getDb()
       .prepare('INSERT INTO users (id, display_name, created_at) VALUES (9, ?, 0)')
-      .run('Заглушка');
+      .run('Placeholder');
 
     const directory = (await as(OWNER)({ method: 'GET', url: '/api/users' })).json() as {
       id: number;
@@ -182,7 +182,7 @@ describe('подключение участника', () => {
     expect(directory.map((user) => user.id).sort()).toEqual([MEMBER, STRANGER]);
   });
 
-  it('участник начинает с режима доставки владельца', async () => {
+  it('starts a member with the owner’s delivery mode', async () => {
     const id = await createSubscription(OWNER);
     await as(OWNER)({
       method: 'PATCH',
@@ -196,8 +196,8 @@ describe('подключение участника', () => {
   });
 });
 
-describe('доступ на чтение', () => {
-  it('участник видит источники, слова и наборы подписки', async () => {
+describe('read access', () => {
+  it('lets a member see the sources, keywords and sets of the subscription', async () => {
     const id = await createSubscription(OWNER);
     seedSource(id);
     await as(OWNER)({
@@ -216,7 +216,7 @@ describe('доступ на чтение', () => {
     expect(sets.statusCode).toBe(200);
   });
 
-  it('посторонний не видит ничего: ни подписки, ни источников, ни слов', async () => {
+  it('shows a stranger nothing: no subscription, sources or keywords', async () => {
     const id = await createSubscription(OWNER);
     seedSource(id);
     await share(id);
@@ -232,11 +232,15 @@ describe('доступ на чтение', () => {
     }
   });
 
-  it('состав подключённого неопубликованного набора участнику виден', async () => {
+  it('shows a member the sources of an attached unpublished set', async () => {
     const id = await createSubscription(OWNER);
     const sourceId = seedSource(id);
     const set = (
-      await as(OWNER)({ method: 'POST', url: '/api/source-sets', payload: { name: 'Барахолки' } })
+      await as(OWNER)({
+        method: 'POST',
+        url: '/api/source-sets',
+        payload: { name: 'Flea markets' },
+      })
     ).json().id as number;
     await as(OWNER)({
       method: 'POST',
@@ -254,14 +258,14 @@ describe('доступ на чтение', () => {
     expect(composition.statusCode).toBe(200);
     expect(composition.json()).toHaveLength(1);
 
-    // А постороннему этот набор по-прежнему не показывается.
+    // A stranger still does not see the set.
     expect(
       (await as(STRANGER)({ method: 'GET', url: `/api/source-sets/${set}/sources` })).statusCode,
     ).toBe(404);
   });
 });
 
-describe('участник не может править', () => {
+describe('what a member cannot change', () => {
   async function shared() {
     const id = await createSubscription(OWNER);
     const sourceId = seedSource(id);
@@ -279,7 +283,7 @@ describe('участник не может править', () => {
     return { id, sourceId, keyword, binding: binding.id };
   }
 
-  it('источники: добавить, изменить, убрать, проверить', async () => {
+  it('sources: add, change, remove, test', async () => {
     const { id, binding } = await shared();
 
     const calls: Inject[] = [
@@ -298,7 +302,7 @@ describe('участник не может править', () => {
     ).toHaveLength(1);
   });
 
-  it('ключевые слова: добавить и удалить', async () => {
+  it('keywords: add and delete', async () => {
     const { id, keyword } = await shared();
 
     const add = await as(MEMBER)({
@@ -319,11 +323,11 @@ describe('участник не может править', () => {
     expect(getDb().prepare('SELECT COUNT(*) AS n FROM keywords').get()).toEqual({ n: 1 });
   });
 
-  it('общие настройки, удаление, наборы и состав участников', async () => {
+  it('shared settings, deletion, sets and the list of members', async () => {
     const { id } = await shared();
 
     const calls: Inject[] = [
-      { method: 'PATCH', url: `/api/subscriptions/${id}`, payload: { name: 'Моя' } },
+      { method: 'PATCH', url: `/api/subscriptions/${id}`, payload: { name: 'Mine' } },
       { method: 'PATCH', url: `/api/subscriptions/${id}`, payload: { poll_interval_sec: 600 } },
       { method: 'PATCH', url: `/api/subscriptions/${id}`, payload: { retention_days: 1 } },
       { method: 'PATCH', url: `/api/subscriptions/${id}`, payload: { dedup_window_hours: 0 } },
@@ -342,16 +346,16 @@ describe('участник не может править', () => {
     }
 
     const stored = getSubscription(id);
-    expect(stored).toMatchObject({ name: 'Приставки', poll_interval_sec: 120, retention_days: 90 });
+    expect(stored).toMatchObject({ name: 'Consoles', poll_interval_sec: 120, retention_days: 90 });
   });
 
-  it('смешанная правка отклоняется целиком: личное не проходит вместе с общим', async () => {
+  it('refuses a mixed change as a whole: own settings do not pass with shared ones', async () => {
     const { id } = await shared();
 
     const response = await as(MEMBER)({
       method: 'PATCH',
       url: `/api/subscriptions/${id}`,
-      payload: { delivery_mode: 'silent', name: 'Взлом' },
+      payload: { delivery_mode: 'silent', name: 'Hijack' },
     });
 
     expect(response.statusCode).toBe(403);
@@ -360,8 +364,8 @@ describe('участник не может править', () => {
   });
 });
 
-describe('личные настройки участника', () => {
-  it('режим, тихие часы и пауза меняются только у него', async () => {
+describe('a member’s own settings', () => {
+  it('changes mode, quiet hours and pause for the member only', async () => {
     const id = await createSubscription(OWNER);
     await share(id);
 
@@ -380,7 +384,7 @@ describe('личные настройки участника', () => {
     expect(theirs).toMatchObject({ delivery_mode: 'instant', enabled: 1 });
   });
 
-  it('пауза владельца отражается у участника отдельным признаком, не мешая его собственной', async () => {
+  it('flags the owner’s pause separately, apart from the member’s own', async () => {
     const id = await createSubscription(OWNER);
     await share(id);
     await as(OWNER)({
@@ -394,8 +398,8 @@ describe('личные настройки участника', () => {
   });
 });
 
-describe('«прочитано» у каждого своё', () => {
-  it('накопленное до подключения участнику не кажется новым', async () => {
+describe('everyone has their own “read”', () => {
+  it('does not show a member what piled up before joining as new', async () => {
     const id = await createSubscription(OWNER);
     const sourceId = seedSource(id);
     addMatch(id, sourceId);
@@ -408,11 +412,11 @@ describe('«прочитано» у каждого своё', () => {
     expect(items).toHaveLength(2);
     expect(items.every((item) => item.is_read === 1)).toBe(true);
 
-    // У владельца при этом оба остаются непрочитанными.
+    // For the owner both stay unread.
     expect((await stats(OWNER)).unreadTotal).toBe(2);
   });
 
-  it('новое после подключения непрочитано у обоих, а чтение одного не трогает другого', async () => {
+  it('leaves new items unread for both, and reading by one does not affect the other', async () => {
     const id = await createSubscription(OWNER);
     const sourceId = seedSource(id);
     await share(id);
@@ -435,7 +439,7 @@ describe('«прочитано» у каждого своё', () => {
     expect(membersItem?.is_read).toBe(1);
   });
 
-  it('фильтр «только непрочитанные» работает по личному состоянию', async () => {
+  it('applies the “unread only” filter to the personal state', async () => {
     const id = await createSubscription(OWNER);
     const sourceId = seedSource(id);
     await share(id);
@@ -448,7 +452,7 @@ describe('«прочитано» у каждого своё', () => {
     expect((await feed(OWNER, '?unread=1')).items).toHaveLength(2);
   });
 
-  it('«прочитать всё» участника не затрагивает владельца и наоборот', async () => {
+  it('“mark all as read” by a member leaves the owner alone, and the reverse', async () => {
     const id = await createSubscription(OWNER);
     const sourceId = seedSource(id);
     await share(id);
@@ -463,7 +467,7 @@ describe('«прочитано» у каждого своё', () => {
     expect((await stats(OWNER)).unreadTotal).toBe(0);
   });
 
-  it('посторонний чужих совпадений не видит и прочитанным их не делает', async () => {
+  it('does not let a stranger see or mark other people’s matches', async () => {
     const id = await createSubscription(OWNER);
     const sourceId = seedSource(id);
     await share(id);
@@ -478,11 +482,11 @@ describe('«прочитано» у каждого своё', () => {
   });
 });
 
-describe('уведомления участника', () => {
+describe('notifications of a member', () => {
   const configure = (id: number, patch: Record<string, unknown>) =>
     as(MEMBER)({ method: 'PATCH', url: `/api/subscriptions/${id}`, payload: patch });
 
-  it('мгновенное уходит каждому отдельно и адресовано ему самому', async () => {
+  it('sends an instant one to each person separately, addressed to them', async () => {
     const id = await createSubscription(OWNER);
     const sourceId = seedSource(id);
     await share(id);
@@ -497,7 +501,7 @@ describe('уведомления участника', () => {
     expect(notifications.map(({ userId }) => userId).sort()).toEqual([OWNER, MEMBER]);
   });
 
-  it('у участника «тихо»: владельцу уведомление приходит, участнику нет', async () => {
+  it('member on “silent”: the owner is notified, the member is not', async () => {
     const id = await createSubscription(OWNER);
     const sourceId = seedSource(id);
     await share(id);
@@ -510,11 +514,11 @@ describe('уведомления участника', () => {
     const loud = seen.events.filter(({ event }) => event.type === 'new-match' && event.notify);
     expect(loud.map(({ userId }) => userId)).toEqual([OWNER]);
 
-    // В ленте и в счётчике оно при этом есть.
+    // It is still in the feed and in the counter.
     expect((await stats(MEMBER)).unreadTotal).toBe(1);
   });
 
-  it('у участника «сводка»: копится и уходит ему одному, владельцу ничего лишнего', async () => {
+  it('member on “digest”: it piles up and goes to them alone, nothing extra to the owner', async () => {
     const id = await createSubscription(OWNER);
     const sourceId = seedSource(id);
     await share(id);
@@ -531,14 +535,14 @@ describe('уведомления участника', () => {
     expect(digests[0]?.userId).toBe(MEMBER);
     expect(digests[0]?.event).toMatchObject({ type: 'digest', count: 2 });
 
-    // Повторная сборка пустая: отправленное второй раз не уходит.
+    // A second build is empty: what was sent is not sent again.
     const again = capture();
     runDigestTick();
     again.stop();
     expect(again.events.filter(({ event }) => event.type === 'digest')).toHaveLength(0);
   });
 
-  it('заглушенная для себя подписка не копит ни уведомлений, ни непрочитанного', async () => {
+  it('piles up neither notifications nor unread for a subscription muted by the member', async () => {
     const id = await createSubscription(OWNER);
     const sourceId = seedSource(id);
     await share(id);
@@ -554,17 +558,17 @@ describe('уведомления участника', () => {
       ),
     ).toHaveLength(0);
     expect((await stats(MEMBER)).unreadTotal).toBe(0);
-    // У владельца всё как обычно.
+    // Nothing changes for the owner.
     expect((await stats(OWNER)).unreadTotal).toBe(1);
 
-    // После включения приходит только новое, а пропущенное не всплывает.
+    // Once turned on, only new items arrive; the missed ones do not resurface.
     await configure(id, { enabled: true });
     expect((await stats(MEMBER)).unreadTotal).toBe(0);
     addMatch(id, sourceId);
     expect((await stats(MEMBER)).unreadTotal).toBe(1);
   });
 
-  it('заглушить подписку со скопившейся сводкой: накопленное в Telegram уже не уйдёт', async () => {
+  it('muting with a digest piled up: it is never sent to Telegram', async () => {
     const id = await createSubscription(OWNER);
     const sourceId = seedSource(id);
     await share(id);
@@ -582,11 +586,11 @@ describe('уведомления участника', () => {
     ).toHaveLength(0);
   });
 
-  it('выход из «тихо» не присылает накопленное', async () => {
+  it('sends nothing piled up on leaving silent mode', async () => {
     const id = await createSubscription(OWNER);
     const sourceId = seedSource(id);
     await share(id);
-    // Копим сводку, затем уходим в «тихо» и возвращаемся в «сразу».
+    // Pile up a digest, then go silent and come back to instant.
     await configure(id, { delivery_mode: 'digest', digest_interval_min: 60 });
     addMatch(id, sourceId);
     await configure(id, { delivery_mode: 'silent' });
@@ -599,11 +603,11 @@ describe('уведомления участника', () => {
     expect(seen.events.filter(({ userId }) => userId === MEMBER)).toHaveLength(0);
   });
 
-  it('тихие часы участника копят уведомление и не мешают владельцу', async () => {
+  it('holds a notification through the member’s quiet hours without affecting the owner', async () => {
     const id = await createSubscription(OWNER);
     const sourceId = seedSource(id);
     await share(id);
-    // Окно из одного текущего часа: конец окна не входит, так что сейчас «тихо».
+    // A window of just the current hour: its end is excluded, so it is quiet now.
     const hour = new Date().getHours();
     await configure(id, { quiet_hours: { from: hour, to: (hour + 1) % 24 } });
 
@@ -615,11 +619,11 @@ describe('уведомления участника', () => {
     expect(loud.map(({ userId }) => userId)).toEqual([OWNER]);
   });
 
-  it('предохранитель срабатывает на настройках самого участника', async () => {
+  it('trips the flood guard on the member’s own settings', async () => {
     const id = await createSubscription(OWNER);
     const sourceId = seedSource(id);
     await share(id);
-    // Владельцу поток не мешает: у него «тихо», а участник остаётся в «сразу».
+    // The flood does not bother the owner, who is silent while the member stays instant.
     await as(OWNER)({
       method: 'PATCH',
       url: `/api/subscriptions/${id}`,
@@ -637,8 +641,8 @@ describe('уведомления участника', () => {
   });
 });
 
-describe('отключение и удаление', () => {
-  it('владелец снимает участника: доступ пропадает вместе с его личным состоянием', async () => {
+describe('leaving and deleting', () => {
+  it('removing a member takes away access together with their personal state', async () => {
     const id = await createSubscription(OWNER);
     const sourceId = seedSource(id);
     await share(id);
@@ -656,11 +660,11 @@ describe('отключение и удаление', () => {
     ).toBe(404);
     expect((await feed(MEMBER)).items).toHaveLength(0);
     expect(getDb().prepare('SELECT COUNT(*) AS n FROM member_matches').get()).toEqual({ n: 0 });
-    // Сама подписка у владельца цела.
+    // The owner’s subscription is intact.
     expect((await feed(OWNER)).items).toHaveLength(1);
   });
 
-  it('участник отключается сам, и подписка у владельца остаётся', async () => {
+  it('lets a member leave while the owner keeps the subscription', async () => {
     const id = await createSubscription(OWNER);
     await share(id);
 
@@ -671,7 +675,7 @@ describe('отключение и удаление', () => {
     expect((await listOf(OWNER))[0]).toMatchObject({ member_count: 0 });
   });
 
-  it('отключение постороннего ничего не ломает и ничего не раскрывает', async () => {
+  it('breaks and reveals nothing when a stranger “leaves”', async () => {
     const id = await createSubscription(OWNER);
     await share(id);
 
@@ -683,7 +687,7 @@ describe('отключение и удаление', () => {
     expect(await listOf(MEMBER)).toHaveLength(1);
   });
 
-  it('владелец удаляет подписку: участник её теряет', async () => {
+  it('takes the subscription away from a member when the owner deletes it', async () => {
     const id = await createSubscription(OWNER);
     await share(id);
 
@@ -697,7 +701,7 @@ describe('отключение и удаление', () => {
     });
   });
 
-  it('вернувшийся участник снова начинает с чистого листа', async () => {
+  it('starts a returning member from a clean slate', async () => {
     const id = await createSubscription(OWNER);
     const sourceId = seedSource(id);
     await share(id);
@@ -710,14 +714,14 @@ describe('отключение и удаление', () => {
   });
 });
 
-describe('чистка архива', () => {
+describe('archive cleanup', () => {
   function ageEverything(): void {
     getDb()
       .prepare('UPDATE matches SET created_at = ?, is_read = 1')
       .run(nowSec() - 200 * 24 * 3600);
   }
 
-  it('совпадение, которое участник не прочитал, не удаляется', async () => {
+  it('keeps a match the member has not read', async () => {
     const id = await createSubscription(OWNER);
     const sourceId = seedSource(id);
     await share(id);
@@ -732,7 +736,7 @@ describe('чистка архива', () => {
     expect(getMatch(match)).toBeUndefined();
   });
 
-  it('заглушенный участник чистке не мешает', async () => {
+  it('is not held back by a muted member', async () => {
     const id = await createSubscription(OWNER);
     const sourceId = seedSource(id);
     await share(id);

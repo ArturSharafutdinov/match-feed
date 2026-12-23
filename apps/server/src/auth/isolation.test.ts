@@ -14,7 +14,7 @@ import { createInvite, registerWithInvite, resolveUser } from './users.js';
 let app: FastifyInstance;
 const cookies: Record<number, string> = {};
 
-/** Только те поля запроса, которые используются в тестах. */
+/** Only the request fields the tests use. */
 interface Inject {
   method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   url: string;
@@ -48,7 +48,7 @@ beforeEach(() => {
     db.prepare(
       `INSERT INTO users (id, telegram_user_id, telegram_chat_id, display_name, is_admin, created_at)
        VALUES (?, ?, ?, ?, ?, 0)`,
-    ).run(id, `tg${id}`, `chat${id}`, `Пользователь ${id}`, id === 1 ? 1 : 0);
+    ).run(id, `tg${id}`, `chat${id}`, `User ${id}`, id === 1 ? 1 : 0);
     cookies[id] = createSession(id);
   }
 });
@@ -90,32 +90,32 @@ const poll = (code: string, secret: string) =>
     headers: { 'x-login-secret': secret },
   });
 
-describe('доступ без сессии', () => {
-  it('закрыт для рабочих запросов', async () => {
+describe('access without a session', () => {
+  it('is closed for working requests', async () => {
     for (const url of ['/api/subscriptions', '/api/matches', '/api/stats', '/api/sources']) {
       expect((await anonymous({ method: 'GET', url })).statusCode).toBe(401);
     }
   });
 
-  it('открыт для запроса кода входа', async () => {
+  it('is open for requesting a login code', async () => {
     const response = await anonymous({ method: 'POST', url: '/api/auth/login-code' });
     expect(response.statusCode).toBe(200);
     expect(response.json().code).toMatch(/^\d{6}$/);
   });
 });
 
-describe('изоляция групп поиска', () => {
-  it('в списке видны только свои', async () => {
-    await newSubscription(1, 'Моя');
-    await newSubscription(2, 'Чужая');
+describe('isolation of subscriptions', () => {
+  it('lists only one’s own', async () => {
+    await newSubscription(1, 'Mine');
+    await newSubscription(2, 'Theirs');
 
     const mine = await as(1)({ method: 'GET', url: '/api/subscriptions' });
     expect(mine.json()).toHaveLength(1);
-    expect(mine.json()[0].name).toBe('Моя');
+    expect(mine.json()[0].name).toBe('Mine');
   });
 
-  it('чужая группа недоступна по прямому id', async () => {
-    const foreign = await newSubscription(2, 'Чужая');
+  it('hides someone else’s subscription even by its id', async () => {
+    const foreign = await newSubscription(2, 'Theirs');
 
     for (const url of [
       `/api/subscriptions/${foreign}/sources`,
@@ -125,13 +125,13 @@ describe('изоляция групп поиска', () => {
     }
   });
 
-  it('чужую группу нельзя изменить или удалить', async () => {
-    const foreign = await newSubscription(2, 'Чужая');
+  it('does not let anyone change or delete someone else’s subscription', async () => {
+    const foreign = await newSubscription(2, 'Theirs');
 
     const patched = await as(1)({
       method: 'PATCH',
       url: `/api/subscriptions/${foreign}`,
-      payload: { name: 'Захвачено' },
+      payload: { name: 'Hijacked' },
     });
     expect(patched.statusCode).toBe(404);
 
@@ -139,11 +139,11 @@ describe('изоляция групп поиска', () => {
 
     const stillThere = await as(2)({ method: 'GET', url: '/api/subscriptions' });
     expect(stillThere.json()).toHaveLength(1);
-    expect(stillThere.json()[0].name).toBe('Чужая');
+    expect(stillThere.json()[0].name).toBe('Theirs');
   });
 
-  it('в чужую группу нельзя добавить ключевое слово', async () => {
-    const foreign = await newSubscription(2, 'Чужая');
+  it('does not let anyone add a keyword to someone else’s subscription', async () => {
+    const foreign = await newSubscription(2, 'Theirs');
     const response = await as(1)({
       method: 'POST',
       url: `/api/subscriptions/${foreign}/keywords`,
@@ -153,10 +153,10 @@ describe('изоляция групп поиска', () => {
   });
 });
 
-describe('изоляция источников', () => {
-  it('список показывает только свои источники', async () => {
-    const mine = await newSubscription(1, 'Моя');
-    const foreign = await newSubscription(2, 'Чужая');
+describe('isolation of sources', () => {
+  it('lists only one’s own sources', async () => {
+    const mine = await newSubscription(1, 'Mine');
+    const foreign = await newSubscription(2, 'Theirs');
     seedSource(mine, 'alpha');
     seedSource(foreign, 'beta');
 
@@ -165,9 +165,9 @@ describe('изоляция источников', () => {
     expect(list.json()[0].username).toBe('alpha');
   });
 
-  it('чужой источник нельзя привязать к своей группе по id', async () => {
-    const mine = await newSubscription(1, 'Моя');
-    const foreign = await newSubscription(2, 'Чужая');
+  it('does not add someone else’s source to one’s own subscription by id', async () => {
+    const mine = await newSubscription(1, 'Mine');
+    const foreign = await newSubscription(2, 'Theirs');
     const foreignSource = seedSource(foreign, 'beta');
 
     const response = await as(1)({
@@ -178,8 +178,8 @@ describe('изоляция источников', () => {
     expect(response.statusCode).toBe(404);
   });
 
-  it('чужую привязку нельзя изменить или удалить', async () => {
-    const foreign = await newSubscription(2, 'Чужая');
+  it('does not let anyone change or delete someone else’s link', async () => {
+    const foreign = await newSubscription(2, 'Theirs');
     seedSource(foreign, 'beta');
     const bindingId = (
       getDb().prepare('SELECT id FROM subscription_sources').get() as { id: number }
@@ -202,9 +202,9 @@ describe('изоляция источников', () => {
     });
   });
 
-  it('один и тот же канал у двух пользователей — одна запись и один опрос', async () => {
-    const mine = await newSubscription(1, 'Моя');
-    const foreign = await newSubscription(2, 'Чужая');
+  it('keeps one record and one poll for a channel two users follow', async () => {
+    const mine = await newSubscription(1, 'Mine');
+    const foreign = await newSubscription(2, 'Theirs');
     const sourceId = seedSource(mine, 'shared');
     getDb()
       .prepare(
@@ -216,7 +216,7 @@ describe('изоляция источников', () => {
   });
 });
 
-describe('изоляция ленты', () => {
+describe('isolation of the feed', () => {
   function addMatch(subscriptionId: number, sourceId: number, text: string): void {
     getDb()
       .prepare(
@@ -227,15 +227,15 @@ describe('изоляция ленты', () => {
       .run(subscriptionId, sourceId, text, text);
   }
 
-  it('чужие совпадения не попадают ни в ленту, ни в поиск, ни в счётчики', async () => {
-    const mine = await newSubscription(1, 'Моя');
-    const foreign = await newSubscription(2, 'Чужая');
-    addMatch(mine, seedSource(mine, 'alpha'), 'моя находка про PS5');
-    addMatch(foreign, seedSource(foreign, 'beta'), 'чужая находка про PS5');
+  it('keeps other people’s matches out of the feed, search and counters', async () => {
+    const mine = await newSubscription(1, 'Mine');
+    const foreign = await newSubscription(2, 'Theirs');
+    addMatch(mine, seedSource(mine, 'alpha'), 'my find about PS5');
+    addMatch(foreign, seedSource(foreign, 'beta'), 'their find about PS5');
 
     const feed = await as(1)({ method: 'GET', url: '/api/matches' });
     expect(feed.json().items).toHaveLength(1);
-    expect(feed.json().items[0].text).toContain('моя');
+    expect(feed.json().items[0].text).toContain('my find');
 
     const search = await as(1)({ method: 'GET', url: '/api/matches?q=PS5' });
     expect(search.json().items).toHaveLength(1);
@@ -244,11 +244,11 @@ describe('изоляция ленты', () => {
     expect(stats.json().unreadTotal).toBe(1);
   });
 
-  it('«прочитать всё» не трогает чужие совпадения', async () => {
-    const mine = await newSubscription(1, 'Моя');
-    const foreign = await newSubscription(2, 'Чужая');
-    addMatch(mine, seedSource(mine, 'alpha'), 'моя');
-    addMatch(foreign, seedSource(foreign, 'beta'), 'чужая');
+  it('“mark all as read” leaves other people’s matches alone', async () => {
+    const mine = await newSubscription(1, 'Mine');
+    const foreign = await newSubscription(2, 'Theirs');
+    addMatch(mine, seedSource(mine, 'alpha'), 'mine');
+    addMatch(foreign, seedSource(foreign, 'beta'), 'theirs');
 
     expect((await as(1)({ method: 'POST', url: '/api/matches/read-all' })).json()).toEqual({
       updated: 1,
@@ -259,8 +259,8 @@ describe('изоляция ленты', () => {
   });
 });
 
-describe('вход и приглашения', () => {
-  it('код входа обменивается на сессию только после подтверждения в боте', async () => {
+describe('login and invites', () => {
+  it('exchanges a login code for a session only after confirmation in the bot', async () => {
     const { code, secret } = createLoginCode();
 
     const pending = await poll(code, secret);
@@ -273,7 +273,7 @@ describe('вход и приглашения', () => {
     expect(ok.cookies.some((c) => c.name === SESSION_COOKIE)).toBe(true);
   });
 
-  it('код одноразовый', async () => {
+  it('accepts a code once', async () => {
     const { code, secret } = createLoginCode();
     confirmedBy(code, 2);
 
@@ -282,45 +282,45 @@ describe('вход и приглашения', () => {
     expect(second.json()).toEqual({ status: 'pending' });
   });
 
-  it('неподтверждённый чужой код не даёт сессию', async () => {
+  it('gives no session for someone else’s unconfirmed code', async () => {
     const { code, secret } = createLoginCode();
     const response = await poll(code, secret);
     expect(response.json()).toEqual({ status: 'pending' });
     expect(response.cookies.some((c) => c.name === SESSION_COOKIE)).toBe(false);
   });
 
-  it('приглашения выдаёт только администратор', async () => {
+  it('lets only the administrator issue invites', async () => {
     expect((await as(2)({ method: 'POST', url: '/api/invites' })).statusCode).toBe(403);
     expect((await as(1)({ method: 'POST', url: '/api/invites' })).statusCode).toBe(201);
   });
 
-  it('приглашение одноразовое', () => {
+  it('accepts an invite once', () => {
     const invite = createInvite(1);
-    const identity = { telegramUserId: 'tg9', telegramChatId: 'chat9', displayName: 'Новый' };
+    const identity = { telegramUserId: 'tg9', telegramChatId: 'chat9', displayName: 'Newcomer' };
 
     expect(registerWithInvite(invite.code, identity)).not.toBeNull();
     expect(registerWithInvite(invite.code, { ...identity, telegramUserId: 'tg10' })).toBeNull();
   });
 
-  it('без приглашения аккаунт не создаётся, когда владелец уже занят', () => {
-    // Записи-заглушки нет: оба пользователя уже привязаны к телеграму.
+  it('creates no account without an invite once the owner is taken', () => {
+    // No placeholder record: both users are already tied to Telegram.
     expect(
-      resolveUser({ telegramUserId: 'tg-чужой', telegramChatId: 'c', displayName: null }),
+      resolveUser({ telegramUserId: 'tg-stranger', telegramChatId: 'c', displayName: null }),
     ).toBeNull();
   });
 
-  it('первый вошедший занимает запись владельца и получает права администратора', () => {
+  it('gives the owner record and admin rights to the first person in', () => {
     const db = getDb();
     db.exec('DELETE FROM sessions; DELETE FROM users;');
     db.prepare('INSERT INTO users (id, created_at) VALUES (1, 0)').run();
 
-    const user = resolveUser({ telegramUserId: 'tg1', telegramChatId: 'c1', displayName: 'Артур' });
+    const user = resolveUser({ telegramUserId: 'tg1', telegramChatId: 'c1', displayName: 'Alex' });
     expect(user).toMatchObject({ id: 1, is_admin: 1, telegram_user_id: 'tg1' });
   });
 });
 
-describe('проверка живости', () => {
-  it('открыта без сессии — иначе контейнер считается нездоровым', async () => {
+describe('health check', () => {
+  it('is open without a session, or the container would count as unhealthy', async () => {
     const response = await anonymous({ method: 'GET', url: '/api/health' });
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ ok: true });

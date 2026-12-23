@@ -3,10 +3,10 @@ import { cx } from '../../lib/cx';
 import './icon-button.css';
 
 interface Shared {
-  /** Название действия: уходит в aria-label и подсказку. Без него иконку не понять. */
+  /** Action name, used for aria-label and the tooltip: an icon alone is not enough. */
   label: string;
   size?: 'md' | 'lg';
-  /** Сама иконка (компонент из icons.tsx). */
+  /** The icon itself (a component from icons.tsx). */
   children: ReactNode;
   className?: string;
 }
@@ -19,7 +19,7 @@ type AsAnchor = Shared &
 
 export type IconButtonProps = AsButton | AsAnchor;
 
-/** Круглая кнопка-иконка. Для ссылок (например, «Открыть в Telegram») передают `href`. */
+/** Round icon button. Pass `href` for links, such as “Open in Telegram”. */
 export function IconButton(props: IconButtonProps): JSX.Element {
   if (props.href !== undefined) {
     const { label, size = 'md', children, className, ...dom } = props;

@@ -3,14 +3,14 @@ import { cx } from '../../lib/cx';
 import './field.css';
 
 export interface TextAreaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
-  /** Подпись обязательна: без неё поле не понять скринридеру. Может содержать глиф вида слов. */
+  /** Required for screen readers. May include the glyph of a keyword kind. */
   label: ReactNode;
   hint?: ReactNode;
-  /** Текст ошибки: красит границу, читается как оповещение. */
+  /** Error text: colors the border and is announced as an alert. */
   error?: string | null;
 }
 
-/** Многострочное поле: тот же вид и те же подпись, подсказка и ошибка, что у `TextField`. */
+/** Multiline field with the same look, label, hint and error as `TextField`. */
 export const TextArea = forwardRef<HTMLTextAreaElement, TextAreaProps>(function TextArea(
   { label, hint, error, id, className, rows = 3, 'aria-describedby': describedByProp, ...rest },
   ref,

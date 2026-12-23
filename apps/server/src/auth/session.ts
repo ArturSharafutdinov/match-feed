@@ -1,19 +1,19 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { getDb } from '../db/index.js';
 import { nowSec, type UserRow } from '../db/types.js';
+import { ApiError } from '../i18n/api.js';
 
 /**
- * Сессии и одноразовые коды входа.
+ * Sessions and one-time login codes.
  *
- * Паролей нет: браузер показывает код, пользователь отправляет его боту и
- * подтверждает вход кнопкой.
- * Это заодно связывает веб-аккаунт с телеграм-чатом, так что уведомления
- * начинают работать без отдельного шага привязки.
+ * There are no passwords: the browser shows a code, the user sends it to the bot
+ * and confirms with a button. This also ties the web account to a Telegram chat,
+ * so notifications work without a separate linking step.
  */
 
-/** Три месяца: вход требует телефона под рукой, дёргать его часто незачем. */
+/** Three months: signing in needs the phone at hand, so it should be rare. */
 export const SESSION_TTL_SEC = 90 * 24 * 3600;
-/** Код живёт недолго — его успевают переписать в телеграм, но не подобрать. */
+/** Short-lived: long enough to copy into Telegram, too short to guess. */
 export const LOGIN_CODE_TTL_SEC = 5 * 60;
 export const SESSION_COOKIE = 'tgw_session';
 /** Upper bound on live login codes: creating them needs no authentication. */
@@ -26,7 +26,7 @@ export interface LoginCode {
   secret: string;
 }
 
-/** Шестизначный код, читаемый с экрана и набираемый в телеграме. */
+/** A six-digit code, easy to read off the screen and type into Telegram. */
 export function createLoginCode(): LoginCode {
   const db = getDb();
   purgeExpired();
@@ -35,12 +35,11 @@ export function createLoginCode(): LoginCode {
     pending: number;
   };
   if (pending >= MAX_PENDING_LOGIN_CODES) {
-    const error = new Error('Слишком много незавершённых входов, попробуйте через несколько минут');
-    throw Object.assign(error, { statusCode: 429 });
+    throw new ApiError(429, (t) => t.tooManyPendingLogins);
   }
 
   let code = '';
-  // Коллизия маловероятна, но проверить дешевле, чем разбирать чужой вход.
+  // A collision is unlikely, but checking is cheaper than debugging a mixed-up login.
   for (let attempt = 0; attempt < 10; attempt++) {
     const candidate = String(randomInt(100_000, 1_000_000));
     const taken = db.prepare('SELECT 1 FROM login_codes WHERE code = ?').get(candidate);
@@ -49,7 +48,7 @@ export function createLoginCode(): LoginCode {
       break;
     }
   }
-  if (!code) throw new Error('Не удалось выделить код входа, попробуйте ещё раз');
+  if (!code) throw new Error('Could not pick a free login code, try again');
 
   const expiresAt = nowSec() + LOGIN_CODE_TTL_SEC;
   const secret = randomBytes(32).toString('base64url');
@@ -94,8 +93,8 @@ export function rejectLogin(code: string, userId: number): boolean {
 }
 
 /**
- * Браузер обменивает подтверждённый код на сессию.
- * Код одноразовый — после обмена он удаляется.
+ * The browser exchanges a confirmed code for a session.
+ * The code works once: it is deleted after the exchange.
  */
 export function redeemLoginCode(
   code: string,
@@ -117,7 +116,7 @@ export function redeemLoginCode(
 }
 
 export function createSession(userId: number): string {
-  // В базе только хэш: утечка таблицы не позволит войти под чужим именем.
+  // Only the hash is stored: a leaked table does not let anyone sign in.
   const token = randomBytes(32).toString('base64url');
   getDb()
     .prepare(

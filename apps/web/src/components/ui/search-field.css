@@ -7,7 +7,7 @@
   padding-right: 52px;
 }
 
-/* Родной крестик браузера заменён собственной кнопкой очистки. */
+/* The native clear cross is replaced by our own clear button. */
 .ui-search__input::-webkit-search-cancel-button,
 .ui-search__input::-webkit-search-decoration {
   appearance: none;
@@ -39,7 +39,7 @@
   transform: translateY(-50%);
 }
 
-/* На тач-экране клавиши «/» нет, и подсказка только мешает. */
+/* Touch screens have no “/” key, so the hint would only get in the way. */
 @media (pointer: coarse) {
   .ui-search__key {
     display: none;

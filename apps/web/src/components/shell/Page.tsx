@@ -5,18 +5,18 @@ import './page.css';
 
 export interface PageProps {
   title: string;
-  /** Фраза под заголовком: для чего эта страница. */
+  /** A line under the title saying what the page is for. */
   lead?: string;
-  /** Действия справа в шапке. */
+  /** Actions on the right of the header. */
   actions?: ReactNode;
-  /** wide — рабочая колонка (списки, формы), reading — узкая колонка для длинного текста. */
+  /** `wide` is the working column (lists, forms); `reading` is a narrow one for long text. */
   width?: 'wide' | 'reading';
   children: ReactNode;
 }
 
 /**
- * Каркас внутренней страницы без вкладок: шапка лежит на фоне, содержимое — на белом листе
- * со своей прокруткой. Так же устроена страница подписки.
+ * Frame of an inner page without tabs: the header sits on the background and the content on a
+ * white sheet with its own scroll. The subscription page is laid out the same way.
  */
 export function Page({ title, lead, actions, width = 'wide', children }: PageProps): JSX.Element {
   return (

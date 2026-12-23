@@ -1,20 +1,19 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type Member } from '../../api';
+import { useText } from '../../i18n/locale';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { Note } from '../ui/Note';
 import { Select } from '../ui/Select';
 import { SkeletonRows } from '../ui/Skeleton';
+import { membersText } from './MembersPanel.text';
 import './members-panel.css';
 
-const JOINED = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' });
-
 /**
- * Участники своей подписки. Владелец решает, кто получает её как свою:
- * человек читает ленту, видит источники и слова, настраивает свои уведомления,
- * но ничего общего менять не может.
+ * Members of your own subscription. The owner decides who gets it as their own: a member reads the
+ * feed, sees sources and keywords and sets their own notifications, but changes nothing shared.
  */
 export function MembersPanel({
   subscriptionId,
@@ -24,6 +23,7 @@ export function MembersPanel({
   subscriptionName: string;
 }): JSX.Element {
   const queryClient = useQueryClient();
+  const t = useText(membersText);
   const [chosen, setChosen] = useState('');
   const [removing, setRemoving] = useState<Member | null>(null);
 
@@ -35,7 +35,7 @@ export function MembersPanel({
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ['members', subscriptionId] });
-    // Число участников показывается в шапке подписки и в предупреждении при удалении.
+    // The member count is shown in the subscription header and in the deletion warning.
     void queryClient.invalidateQueries({ queryKey: ['subscriptions'] });
   };
 
@@ -70,60 +70,55 @@ export function MembersPanel({
   return (
     <section className="settings__section members" aria-labelledby="settings-members">
       <h2 className="settings__heading" id="settings-members">
-        Участники
+        {t.heading}
       </h2>
-      <p className="settings__hint">
-        Участник получает подписку как свою: читает ленту, видит источники и слова, сам выбирает,
-        как и когда получать уведомления. Менять подписку он не может.
-      </p>
+      <p className="settings__hint">{t.hint}</p>
 
       {members.isLoading && (
-        <SkeletonRows className="members__skeleton" label="Загружаю участников…" count={2} />
+        <SkeletonRows className="members__skeleton" label={t.loading} count={2} />
       )}
 
       {members.isError && (
         <Note
           tone="danger"
           className="members__note"
-          title="Не удалось загрузить участников."
+          title={t.loadFailed}
           actions={
             <Button
               variant="accent"
               onClick={() => void members.refetch()}
               disabled={members.isFetching}
             >
-              Повторить
+              {t.retry}
             </Button>
           }
         >
-          Сервер не ответил. Проверьте соединение и повторите попытку.
+          {t.noResponse}
         </Note>
       )}
 
-      {members.data && list.length === 0 && (
-        <p className="members__none">Пока подпиской пользуетесь только вы.</p>
-      )}
+      {members.data && list.length === 0 && <p className="members__none">{t.onlyYou}</p>}
 
       {list.length > 0 && (
         <ul className="members__list">
           {list.map((member) => {
-            const name = member.name ?? `Пользователь ${member.user_id}`;
+            const name = member.name ?? t.unnamed(member.user_id);
             return (
               <li key={member.user_id} className="members__item">
                 <Avatar name={name} />
                 <span className="members__text">
                   <b className="members__name">{name}</b>
                   <span className="members__since">
-                    с {JOINED.format(new Date(member.joined_at * 1000))}
+                    {t.since(new Date(member.joined_at * 1000))}
                   </span>
                 </span>
                 <Button
                   size="sm"
                   variant="text"
-                  aria-label={`Убрать доступ: ${name}`}
+                  aria-label={t.removeAccessFor(name)}
                   onClick={() => setRemoving(member)}
                 >
-                  Убрать доступ
+                  {t.removeAccess}
                 </Button>
               </li>
             );
@@ -132,19 +127,19 @@ export function MembersPanel({
       )}
 
       {candidates.length > 0 ? (
-        <form className="members__add" onSubmit={submit} aria-label="Добавить участника">
+        <form className="members__add" onSubmit={submit} aria-label={t.addForm}>
           <Select
             className="members__pick"
-            label="Кого добавить"
+            label={t.pickLabel}
             hideLabel
             value={chosen}
             disabled={add.isPending}
             onChange={(event) => setChosen(event.target.value)}
           >
-            <option value="">Выберите человека…</option>
+            <option value="">{t.pickOption}</option>
             {candidates.map((user) => (
               <option key={user.id} value={user.id}>
-                {user.name ?? `Пользователь ${user.id}`}
+                {user.name ?? t.unnamed(user.id)}
               </option>
             ))}
           </Select>
@@ -154,16 +149,12 @@ export function MembersPanel({
             disabled={!chosen || add.isPending}
             aria-busy={add.isPending || undefined}
           >
-            Добавить
+            {t.add}
           </Button>
         </form>
       ) : (
         directory.data && (
-          <p className="members__none">
-            {list.length > 0
-              ? 'Все, кто вошёл в приложение, уже добавлены.'
-              : 'Других пользователей пока нет. Позвать человека можно на странице «Доступ».'}
-          </p>
+          <p className="members__none">{list.length > 0 ? t.allAdded : t.noUsers}</p>
         )
       )}
 
@@ -176,15 +167,13 @@ export function MembersPanel({
       <ConfirmDialog
         open={removing !== null}
         tone="danger"
-        title="Убрать доступ?"
-        confirmLabel="Убрать доступ"
+        title={t.confirmTitle}
+        confirmLabel={t.removeAccess}
         busy={remove.isPending}
         onConfirm={() => removing && remove.mutate(removing.user_id)}
         onCancel={() => setRemoving(null)}
       >
-        {removing?.name ?? 'Участник'} перестанет получать подписку «{subscriptionName}»: пропадут
-        лента и уведомления. Вернуть доступ можно, добавив человека снова, но непрочитанное для него
-        начнётся с чистого листа.
+        {t.confirmBody(removing?.name ?? null, subscriptionName)}
       </ConfirmDialog>
     </section>
   );

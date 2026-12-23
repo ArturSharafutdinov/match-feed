@@ -32,7 +32,7 @@ beforeEach(() => {
   for (const id of [1, 2]) {
     db.prepare(
       'INSERT INTO users (id, telegram_user_id, telegram_chat_id, display_name, created_at) VALUES (?, ?, ?, ?, 0)',
-    ).run(id, `tg${id}`, `chat${id}`, `Участник ${id}`);
+    ).run(id, `tg${id}`, `chat${id}`, `Member ${id}`);
     cookies[id] = createSession(id);
   }
 });
@@ -81,14 +81,14 @@ const listSets = async (userId: number) =>
 const sourcesOf = async (userId: number, subscriptionId: number) =>
   (await as(userId)({ method: 'GET', url: `/api/subscriptions/${subscriptionId}/sources` })).json();
 
-describe('общие наборы источников', () => {
-  it('неопубликованный набор чужому не виден и не подключается', async () => {
-    const mine = await subscriptionOf(1, 'Моя');
-    const set = await setWith(1, 'Барахолки', [seedSource(mine, 'alpha')]);
+describe('shared source sets', () => {
+  it('hides an unpublished set from others and does not attach it', async () => {
+    const mine = await subscriptionOf(1, 'Mine');
+    const set = await setWith(1, 'Flea markets', [seedSource(mine, 'alpha')]);
 
     expect(await listSets(2)).toHaveLength(0);
 
-    const theirs = await subscriptionOf(2, 'Чужая');
+    const theirs = await subscriptionOf(2, 'Theirs');
     const attach = await as(2)({
       method: 'POST',
       url: `/api/subscriptions/${theirs}/source-sets`,
@@ -97,9 +97,9 @@ describe('общие наборы источников', () => {
     expect(attach.statusCode).toBe(404);
   });
 
-  it('опубликованный набор виден всем и подключается', async () => {
-    const mine = await subscriptionOf(1, 'Моя');
-    const set = await setWith(1, 'Барахолки', [
+  it('shows a published set to everyone and attaches it', async () => {
+    const mine = await subscriptionOf(1, 'Mine');
+    const set = await setWith(1, 'Flea markets', [
       seedSource(mine, 'alpha'),
       seedSource(mine, 'beta'),
     ]);
@@ -107,9 +107,9 @@ describe('общие наборы источников', () => {
 
     const visible = await listSets(2);
     expect(visible).toHaveLength(1);
-    expect(visible[0]).toMatchObject({ name: 'Барахолки', is_own: 0, owner_name: 'Участник 1' });
+    expect(visible[0]).toMatchObject({ name: 'Flea markets', is_own: 0, owner_name: 'Member 1' });
 
-    const theirs = await subscriptionOf(2, 'Чужая');
+    const theirs = await subscriptionOf(2, 'Theirs');
     await as(2)({
       method: 'POST',
       url: `/api/subscriptions/${theirs}/source-sets`,
@@ -119,12 +119,12 @@ describe('общие наборы источников', () => {
     expect(await sourcesOf(2, theirs)).toHaveLength(2);
   });
 
-  it('связь живая: источник, добавленный автором, доезжает до чужой подписки', async () => {
-    const mine = await subscriptionOf(1, 'Моя');
-    const set = await setWith(1, 'Барахолки', [seedSource(mine, 'alpha')]);
+  it('keeps the link live: a source the author adds reaches other subscriptions', async () => {
+    const mine = await subscriptionOf(1, 'Mine');
+    const set = await setWith(1, 'Flea markets', [seedSource(mine, 'alpha')]);
     await publish(1, set, true);
 
-    const theirs = await subscriptionOf(2, 'Чужая');
+    const theirs = await subscriptionOf(2, 'Theirs');
     await as(2)({
       method: 'POST',
       url: `/api/subscriptions/${theirs}/source-sets`,
@@ -140,9 +140,9 @@ describe('общие наборы источников', () => {
     expect(await sourcesOf(2, theirs)).toHaveLength(2);
   });
 
-  it('править чужой набор нельзя, читать состав — можно', async () => {
-    const mine = await subscriptionOf(1, 'Моя');
-    const set = await setWith(1, 'Барахолки', [seedSource(mine, 'alpha')]);
+  it('lets others read a set but not change it', async () => {
+    const mine = await subscriptionOf(1, 'Mine');
+    const set = await setWith(1, 'Flea markets', [seedSource(mine, 'alpha')]);
     await publish(1, set, true);
 
     expect(
@@ -152,11 +152,11 @@ describe('общие наборы источников', () => {
     const rename = await as(2)({
       method: 'PATCH',
       url: `/api/source-sets/${set}`,
-      payload: { name: 'Моё теперь' },
+      payload: { name: 'Mine now' },
     });
     expect(rename.statusCode).toBe(404);
 
-    const theirSub = await subscriptionOf(2, 'Чужая');
+    const theirSub = await subscriptionOf(2, 'Theirs');
     const add = await as(2)({
       method: 'POST',
       url: `/api/source-sets/${set}/sources`,
@@ -165,12 +165,12 @@ describe('общие наборы источников', () => {
     expect(add.statusCode).toBe(404);
   });
 
-  it('снятие публикации рвёт связь, но не отнимает уже подключённые источники', async () => {
-    const mine = await subscriptionOf(1, 'Моя');
-    const set = await setWith(1, 'Барахолки', [seedSource(mine, 'alpha')]);
+  it('cuts the link on unpublishing but takes no attached sources away', async () => {
+    const mine = await subscriptionOf(1, 'Mine');
+    const set = await setWith(1, 'Flea markets', [seedSource(mine, 'alpha')]);
     await publish(1, set, true);
 
-    const theirs = await subscriptionOf(2, 'Чужая');
+    const theirs = await subscriptionOf(2, 'Theirs');
     await as(2)({
       method: 'POST',
       url: `/api/subscriptions/${theirs}/source-sets`,
@@ -180,9 +180,9 @@ describe('общие наборы источников', () => {
 
     await publish(1, set, false);
 
-    // Источник остался — слежение не прерывается молча.
+    // The source stayed: what someone follows does not stop silently.
     expect(await sourcesOf(2, theirs)).toHaveLength(1);
-    // Но набор отключён, и новые источники автора больше не прилетают.
+    // But the set is detached, and the author’s new sources no longer arrive.
     expect(
       (await as(2)({ method: 'GET', url: `/api/subscriptions/${theirs}/source-sets` })).json(),
     ).toHaveLength(0);
@@ -195,9 +195,9 @@ describe('общие наборы источников', () => {
     expect(await sourcesOf(2, theirs)).toHaveLength(1);
   });
 
-  it('у своей подписки автора набор остаётся подключённым после снятия публикации', async () => {
-    const mine = await subscriptionOf(1, 'Моя');
-    const set = await setWith(1, 'Барахолки', [seedSource(mine, 'alpha')]);
+  it('keeps the set on the author’s own subscription after unpublishing', async () => {
+    const mine = await subscriptionOf(1, 'Mine');
+    const set = await setWith(1, 'Flea markets', [seedSource(mine, 'alpha')]);
     await as(1)({
       method: 'POST',
       url: `/api/subscriptions/${mine}/source-sets`,
@@ -212,12 +212,12 @@ describe('общие наборы источников', () => {
     ).toHaveLength(1);
   });
 
-  it('автор видит, сколько чужих подписок используют набор', async () => {
-    const mine = await subscriptionOf(1, 'Моя');
-    const set = await setWith(1, 'Барахолки', [seedSource(mine, 'alpha')]);
+  it('tells the author how many subscriptions of others use the set', async () => {
+    const mine = await subscriptionOf(1, 'Mine');
+    const set = await setWith(1, 'Flea markets', [seedSource(mine, 'alpha')]);
     await publish(1, set, true);
 
-    const theirs = await subscriptionOf(2, 'Чужая');
+    const theirs = await subscriptionOf(2, 'Theirs');
     await as(2)({
       method: 'POST',
       url: `/api/subscriptions/${theirs}/source-sets`,
@@ -226,7 +226,7 @@ describe('общие наборы источников', () => {
 
     const own = (await listSets(1)).find((candidate: { id: number }) => candidate.id === set);
     expect(own.used_by_others).toBe(1);
-    // Счётчик своих подписок чужими подключениями не загрязняется.
+    // The count of one’s own subscriptions is not inflated by other people’s.
     expect(own.subscription_count).toBe(0);
   });
 });

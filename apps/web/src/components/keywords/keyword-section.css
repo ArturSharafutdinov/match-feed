@@ -1,4 +1,4 @@
-/* Блок слов одного вида: правило, чипы и поле добавления. */
+/* Words of one kind: the rule, chips and the input. */
 .keyword-section__title {
   margin: 0;
   font-size: var(--fs-15);
@@ -26,7 +26,7 @@
   color: var(--ink-2);
 }
 
-/* Стоп-слово зачёркнуто: «минус» читается и без цвета. */
+/* A stop word is struck through, so the “minus” reads without colour. */
 .keyword-section__struck {
   text-decoration: line-through;
   text-decoration-color: var(--ink-2);

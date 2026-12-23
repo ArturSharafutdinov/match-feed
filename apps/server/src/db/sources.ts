@@ -1,7 +1,7 @@
 import { getDb, type DB } from './index.js';
 import { nowSec, type BoundSource, type SourceRow } from './types.js';
 
-/** Источники и их привязки к подпискам. */
+/** Sources and their links to subscriptions. */
 
 const BOUND_SOURCE_COLUMNS = `
   s.*,
@@ -18,7 +18,7 @@ const BOUND_SOURCE_COLUMNS = `
   bind.backfill_reached AS backfill_reached,
   bind.backfill_error AS backfill_error`;
 
-/** Источники, привязанные к группе поиска, вместе с настройками привязки. */
+/** The sources of a subscription, with the settings of each link. */
 export function listSources(subscriptionId: number, db: DB = getDb()): BoundSource[] {
   return db
     .prepare(
@@ -32,10 +32,10 @@ export function listSources(subscriptionId: number, db: DB = getDb()): BoundSour
 }
 
 /**
- * Источники, которые пользователь уже добавлял хотя бы в одну свою группу.
+ * Sources the user has added to at least one of their subscriptions.
  *
- * Запись источника общая для всех пользователей, но список намеренно
- * ограничен своими: иначе он показывал бы, за чем следят другие.
+ * A source record is shared by all users, but the list is deliberately limited to
+ * one’s own: otherwise it would show what others follow.
  */
 export function listUserSources(
   userId: number,
@@ -55,7 +55,7 @@ export function listUserSources(
     .all(userId) as (SourceRow & { subscription_names: string })[];
 }
 
-/** Источник виден пользователю, только если он есть хотя бы в одной его группе. */
+/** A user sees a source only if one of their subscriptions has it. */
 export function userCanUseSource(userId: number, sourceId: number, db: DB = getDb()): boolean {
   const row = db
     .prepare(
@@ -83,7 +83,7 @@ export function getBoundSource(bindingId: number, db: DB = getDb()): BoundSource
     .get(bindingId) as BoundSource | undefined;
 }
 
-/** Привязки источника ко всем группам поиска, где он включён и группа активна. */
+/** Links of a source in every subscription where it is enabled and active. */
 export function activeBindings(sourceId: number, db: DB = getDb()): BoundSource[] {
   return db
     .prepare(
@@ -96,16 +96,16 @@ export function activeBindings(sourceId: number, db: DB = getDb()): BoundSource[
     .all(sourceId) as BoundSource[];
 }
 
-/** Существующий источник с таким же публичным адресом, если он уже заведён. */
+/** The existing source with the same public address, if there is one. */
 export function findSourceByUsername(username: string, db: DB = getDb()): SourceRow | undefined {
   return db.prepare('SELECT * FROM sources WHERE username = ? COLLATE NOCASE').get(username) as
     SourceRow | undefined;
 }
 
 /**
- * SQL-условие «у подписки включена стартовая выгрузка истории»; параметр — id
- * подписки. Связь с такой подпиской вместо разовой догонки последних 50
- * сообщений получает полноценную выгрузку за `backfill_days`.
+ * SQL condition “the subscription has history backfill on”; the parameter is the
+ * subscription id. A link to such a subscription gets a backfill of
+ * `backfill_days` instead of a one-off catch-up on the last 50 messages.
  */
 export const DEEP_BACKFILL_SQL = '(SELECT backfill_days FROM subscriptions WHERE id = ?) > 0';
 
@@ -142,9 +142,9 @@ export function linkSource(
 }
 
 /**
- * Отвязывает источник от группы поиска вместе с её совпадениями и локальными
- * словами. Сам источник удаляется, только если его больше никто не использует —
- * иначе отвязка от одной группы сломала бы остальные.
+ * Removes a source from a subscription together with its matches and local
+ * keywords. The source itself is deleted only when nobody else uses it, so that
+ * removing it from one subscription does not break the others.
  */
 export function unlinkSource(bindingId: number, db: DB = getDb()): void {
   const binding = db

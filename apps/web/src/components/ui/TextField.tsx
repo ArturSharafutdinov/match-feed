@@ -3,12 +3,12 @@ import { cx } from '../../lib/cx';
 import './field.css';
 
 export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'size'> {
-  /** Подпись обязательна: без неё поле не понять скринридеру. */
+  /** Required for screen readers. */
   label: string;
-  /** Скрывает подпись визуально, оставляя её для скринридера (поиск, фильтры). */
+  /** Hides the label visually but keeps it for screen readers (search, filters). */
   hideLabel?: boolean;
   hint?: ReactNode;
-  /** Текст ошибки: красит границу, читается как оповещение. */
+  /** Error text: colors the border and is announced as an alert. */
   error?: string | null;
   size?: 'md' | 'lg';
 }

@@ -1,4 +1,4 @@
-/* Первая загрузка: логотип и три точки «печатает», как в чате на странице входа. */
+/* First load: the logo and three “typing” dots, as in the chat on the sign-in page. */
 .boot {
   min-height: 100vh;
   min-height: 100dvh;

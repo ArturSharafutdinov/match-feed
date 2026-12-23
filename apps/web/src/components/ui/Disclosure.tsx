@@ -4,11 +4,11 @@ import { IconChevronDown } from './icons';
 import './disclosure.css';
 
 export interface DisclosureProps {
-  /** Содержимое шапки внутри кнопки-раскрывашки. Только фразовое: ни кнопок, ни ссылок. */
+  /** Header content inside the toggle button. Phrasing content only: no buttons or links. */
   header: ReactNode;
-  /** Справа от кнопки, но вне её: сюда ставят переключатель, чтобы не вкладывать интерактивное в интерактивное. */
+  /** Right of the toggle but outside it, so that a switch is not nested in a button. */
   aside?: ReactNode;
-  /** Контролируемое состояние. Без него компонент хранит его сам (`defaultOpen`). */
+  /** Controlled state. Without it the component keeps its own (`defaultOpen`). */
   open?: boolean;
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -17,8 +17,8 @@ export interface DisclosureProps {
 }
 
 /**
- * Ряд-аккордеон. Плоский, без карточки: ряды отделяет линия.
- * Список таких рядов оформляют классом `ui-disclosure-list` на `<ul>` и `<li>` вокруг каждого.
+ * Flat accordion row, separated by lines rather than cards. Lay out a list of rows
+ * with `ui-disclosure-list` on a `<ul>` and an `<li>` around each.
  */
 export function Disclosure({
   header,

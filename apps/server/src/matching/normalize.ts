@@ -1,20 +1,20 @@
 /**
- * Нормализация текста для сопоставления с ключевыми словами.
+ * Normalises text for matching against keywords.
  *
- * Приводим сообщение и термины к одному виду, чтобы «PlayStation 5», «playstation-5»
- * и «ПлейСтейшён 5» вели себя предсказуемо. Морфологию намеренно не трогаем:
- * стемминг русского даёт слишком много ложных срабатываний, а пользователь всегда
- * может добавить нужную словоформу отдельным ключевым словом.
+ * Messages and terms are brought to one form, so that “PlayStation 5” and
+ * “playstation-5” behave alike and the Russian “ё” matches “е”. There is
+ * deliberately no morphology: stemming Russian gives too many false matches, and
+ * a needed word form can always be added as a keyword of its own.
  */
 
 export interface Normalized {
-  /** Текст в нижнем регистре, без пунктуации, с одиночными пробелами. */
+  /** The text in lower case, without punctuation, with single spaces. */
   text: string;
-  /** Токены этого текста — для поиска однословных терминов по границе слова. */
+  /** Its tokens, for finding one-word terms on word boundaries. */
   tokens: Set<string>;
 }
 
-/** Всё, что не буква и не цифра, считаем разделителем слов. */
+/** Anything that is not a letter or a digit separates words. */
 const SEPARATORS = /[^\p{L}\p{N}]+/gu;
 
 export function normalize(input: string): Normalized {
@@ -29,14 +29,14 @@ export function normalize(input: string): Normalized {
   return { text, tokens: new Set(text ? text.split(' ') : []) };
 }
 
-/** Нормализованная форма термина; пустая строка означает «термин бессмысленный». */
+/** The normalised form of a term; an empty string means the term is meaningless. */
 export function normalizeTerm(term: string): string {
   return normalize(term).text;
 }
 
 /**
- * Есть ли термин в нормализованном тексте.
- * Однословный термин ищем по токенам, многословный — как фразу с границами слов.
+ * Whether the term occurs in the normalised text.
+ * A single word is looked up among the tokens, a phrase on word boundaries.
  */
 export function hasTerm(haystack: Normalized, normalizedTerm: string): boolean {
   if (!normalizedTerm) return false;

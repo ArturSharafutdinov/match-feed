@@ -1,8 +1,8 @@
 import type { QuietHours } from '../db/types.js';
 
 /**
- * Тихие часы. Окно задаётся часами и может пересекать полночь:
- * `{ from: 23, to: 8 }` — это ночь, а не «весь день кроме часа».
+ * Quiet hours. The window is given in hours of server local time and may cross
+ * midnight: `{ from: 23, to: 8 }` is the night.
  */
 export function parseQuietHours(raw: string | null): QuietHours | null {
   if (!raw) return null;

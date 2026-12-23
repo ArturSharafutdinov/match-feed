@@ -41,7 +41,7 @@ async function subscription(name: string): Promise<number> {
     .id as number;
 }
 
-/** Резолвленный источник, которому уже пора на проверку. */
+/** A resolved source that is already due for a check. */
 function seedSource(subscriptionId: number, username: string): number {
   const db = getDb();
   const sourceId = Number(
@@ -61,8 +61,8 @@ function seedSource(subscriptionId: number, username: string): number {
 const setEnabled = (id: number, enabled: boolean) =>
   as({ method: 'PATCH', url: `/api/subscriptions/${id}`, payload: { enabled } });
 
-describe('пауза подписки', () => {
-  it('выключенная подписка не опрашивается и не получает совпадений', async () => {
+describe('pausing a subscription', () => {
+  it('does not poll a turned-off subscription or give it matches', async () => {
     const id = await subscription('Gaming console');
     const sourceId = seedSource(id, 'alpha');
 
@@ -75,7 +75,7 @@ describe('пауза подписки', () => {
     expect(activeBindings(sourceId)).toHaveLength(0);
   });
 
-  it('пауза сохраняет источники, слова и найденное', async () => {
+  it('keeps sources, keywords and matches through a pause', async () => {
     const id = await subscription('Gaming console');
     const sourceId = seedSource(id, 'alpha');
     await as({
@@ -105,7 +105,7 @@ describe('пауза подписки', () => {
     });
   });
 
-  it('включение ставит отсечку, чтобы не подтягивать накопленное за паузу', async () => {
+  it('sets a cutoff on turning on, so the backlog of the pause is not pulled in', async () => {
     const id = await subscription('Gaming console');
     expect(getSubscription(id)?.resumed_at).toBeNull();
 
@@ -118,7 +118,7 @@ describe('пауза подписки', () => {
     expect(resumed).toBeGreaterThanOrEqual(before);
   });
 
-  it('правка других полей у включённой подписки отсечку не двигает', async () => {
+  it('does not move the cutoff when other fields of an active one change', async () => {
     const id = await subscription('Gaming console');
     await setEnabled(id, false);
     await setEnabled(id, true);
@@ -127,7 +127,7 @@ describe('пауза подписки', () => {
     await as({
       method: 'PATCH',
       url: `/api/subscriptions/${id}`,
-      payload: { enabled: true, name: 'Другое' },
+      payload: { enabled: true, name: 'Other' },
     });
 
     expect(getSubscription(id)?.resumed_at).toBe(resumed);

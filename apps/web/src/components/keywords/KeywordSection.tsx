@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { api, type Keyword, type KeywordKind } from '../../api';
+import { getLocale, useText } from '../../i18n/locale';
 import { cx } from '../../lib/cx';
 import { Button } from '../ui/Button';
 import { Chip } from '../ui/Chip';
@@ -11,35 +12,89 @@ import './keyword-section.css';
 export interface KeywordSectionInfo {
   kind: KeywordKind;
   title: string;
-  /** Короткое имя вида в единственном числе: подпись кнопки, когда слово добавляют из текста сообщения. */
+  /** Short singular name of the kind: the button label when a word is added from a message. */
   action: string;
   hint: string;
 }
 
+const en = {
+  sections: {
+    require: {
+      title: 'Required words',
+      action: 'Required',
+      hint: 'All of them must appear. This is AND logic: “apple” + “chip” only finds posts that have both.',
+    },
+    include: {
+      title: 'Any of these words',
+      action: 'Any of',
+      hint: 'One hit is enough. If the list is empty, everything from the source is taken.',
+    },
+    exclude: {
+      title: 'Stop words',
+      action: 'Stop word',
+      hint: 'Any hit cancels the match. For example, “wanted” or “sponsored”.',
+    },
+  },
+  removeWord: (term: string) => `Remove the word “${term}”`,
+  empty: 'Nothing here yet.',
+  newWord: (section: string) => `New word: ${section.toLowerCase()}`,
+  placeholder: 'Add a word or phrase',
+  add: 'Add',
+};
+
+const ru: typeof en = {
+  sections: {
+    require: {
+      title: 'Обязательные слова',
+      action: 'Обязательное',
+      hint: 'Должны присутствовать все. Это логика «И»: «apple» + «чип» найдёт только посты, где есть оба.',
+    },
+    include: {
+      title: 'Любое из слов',
+      action: 'Любое',
+      hint: 'Достаточно одного попадания. Если список пуст, из источника забирается всё подряд.',
+    },
+    exclude: {
+      title: 'Стоп-слова',
+      action: 'Стоп-слово',
+      hint: 'Любое попадание отменяет совпадение. Например «куплю» или «реклама».',
+    },
+  },
+  removeWord: (term) => `Удалить слово «${term}»`,
+  empty: 'Пока пусто.',
+  newWord: (section) => `Новое слово: ${section.toLowerCase()}`,
+  placeholder: 'Добавить слово или фразу',
+  add: 'Добавить',
+};
+
+const keywordSectionText = { en, ru };
+
+/** The texts are getters, so every read returns the current language. */
+function sectionOf(kind: KeywordKind): KeywordSectionInfo {
+  const text = () => keywordSectionText[getLocale()].sections[kind];
+  return {
+    kind,
+    get title() {
+      return text().title;
+    },
+    get action() {
+      return text().action;
+    },
+    get hint() {
+      return text().hint;
+    },
+  };
+}
+
 export const KEYWORD_SECTIONS: KeywordSectionInfo[] = [
-  {
-    kind: 'require',
-    title: 'Обязательные слова',
-    action: 'Обязательное',
-    hint: 'Должны присутствовать все. Это логика «И»: «apple» + «чип» найдёт только посты, где есть оба.',
-  },
-  {
-    kind: 'include',
-    title: 'Любое из слов',
-    action: 'Любое',
-    hint: 'Достаточно одного попадания. Если список пуст, из источника забирается всё подряд.',
-  },
-  {
-    kind: 'exclude',
-    title: 'Стоп-слова',
-    action: 'Стоп-слово',
-    hint: 'Любое попадание отменяет совпадение. Например «куплю» или «реклама».',
-  },
+  sectionOf('require'),
+  sectionOf('include'),
+  sectionOf('exclude'),
 ];
 
 /**
- * Вид слова читается формой, а не цветом: обязательное — мятная заливка и «+»,
- * «любое из» — серая заливка без значка, стоп-слово — контур, «−» и зачёркивание.
+ * A keyword’s kind reads from its shape, not only its colour: required is a mint fill with “+”,
+ * “any of” a grey fill with no sign, a stop word an outline with “−” and strikethrough.
  */
 export const KEYWORD_CHIP: Record<
   KeywordKind,
@@ -52,17 +107,17 @@ export const KEYWORD_CHIP: Record<
 
 interface Props {
   subscriptionId: number;
-  /** null — слова для всей подписки, число — только для этого источника. */
+  /** null: keywords for the whole subscription; a number: for that source only. */
   sourceId: number | null;
   section: KeywordSectionInfo;
   keywords: Keyword[];
   onChange: () => void;
   headingLevel?: 3 | 4;
-  /** Чужая подписка: слова видны, добавлять и удалять их нельзя. */
+  /** Someone else’s subscription: keywords are visible but can’t be added or removed. */
   readOnly?: boolean;
 }
 
-/** Блок слов одного вида: правило, список чипов и поле добавления. */
+/** One kind of keywords: the rule, a list of chips and a field to add one. */
 export function KeywordSection({
   subscriptionId,
   sourceId,
@@ -74,6 +129,7 @@ export function KeywordSection({
 }: Props): JSX.Element {
   const [term, setTerm] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const t = useText(keywordSectionText);
   const Heading = headingLevel === 3 ? 'h3' : 'h4';
   const chip = KEYWORD_CHIP[section.kind];
 
@@ -113,7 +169,7 @@ export function KeywordSection({
                   tone={chip.tone}
                   prefix={chip.prefix}
                   onRemove={() => remove.mutate(keyword.id)}
-                  removeLabel={`Удалить слово «${keyword.term}»`}
+                  removeLabel={t.removeWord(keyword.term)}
                 >
                   <span className={cx(section.kind === 'exclude' && 'keyword-section__struck')}>
                     {keyword.term}
@@ -124,7 +180,7 @@ export function KeywordSection({
           ))}
         </ul>
       ) : (
-        <p className="keyword-section__none">Пока пусто.</p>
+        <p className="keyword-section__none">{t.empty}</p>
       )}
 
       {remove.error && (
@@ -144,15 +200,15 @@ export function KeywordSection({
         >
           <TextField
             className="keyword-section__field"
-            label={`Новое слово: ${section.title.toLowerCase()}`}
+            label={t.newWord(section.title)}
             hideLabel
-            placeholder="Добавить слово или фразу"
+            placeholder={t.placeholder}
             value={term}
             error={error}
             onChange={(event) => setTerm(event.target.value)}
           />
           <Button type="submit" disabled={add.isPending || !term.trim()}>
-            Добавить
+            {t.add}
           </Button>
         </form>
       )}

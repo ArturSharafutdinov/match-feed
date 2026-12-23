@@ -5,14 +5,14 @@ import { publish, publishMatch } from './feed.js';
 import { isQuietNow, parseQuietHours } from './quietHours.js';
 
 /**
- * Решает, показывать ли уведомление по свежему совпадению.
+ * Decides whether a new match raises a notification.
  *
- * Карточка в ленте появляется всегда — это просто данные. Уведомление же
- * зависит от режима группы поиска: `instant` показывает сразу, `digest`
- * копит до следующей сводки, `silent` не уведомляет никогда.
+ * The match always appears in the feed: it is just data. The notification
+ * depends on the delivery mode: `instant` sends it at once, `digest` holds it
+ * until the next digest, `silent` never notifies.
  */
 
-/** Порог, после которого группа поиска сама переезжает на дайджест. */
+/** Matches per hour above which a subscription is switched to digest automatically. */
 export const THROTTLE_PER_HOUR = 50;
 
 export function dispatchMatch(subscription: SubscriptionRow, match: MatchRow): void {
@@ -37,7 +37,7 @@ function dispatchToOwner(subscription: SubscriptionRow, match: MatchRow): void {
   }
 
   if (isQuietNow(parseQuietHours(effective.quiet_hours))) {
-    // Копим до конца тихих часов: сводка заберёт накопленное первым же тиком.
+    // Left unnotified until quiet hours end: the next digest tick picks it up.
     publishMatch(match, false, owner);
     return;
   }
@@ -47,9 +47,9 @@ function dispatchToOwner(subscription: SubscriptionRow, match: MatchRow): void {
 }
 
 /**
- * Предохранитель от слишком широких ключевых слов: если группа выдаёт больше
- * THROTTLE_PER_HOUR совпадений в час, переводим её на дайджест и говорим об этом
- * в интерфейсе. Иначе десяток новостных каналов превращает приложение в мусорку.
+ * A fuse against overly broad keywords: a subscription with more than
+ * THROTTLE_PER_HOUR matches an hour is switched to digest, and the interface
+ * says so. Otherwise a dozen news channels would bury the user in notifications.
  */
 function applyThrottle(subscription: SubscriptionRow): SubscriptionRow {
   if (subscription.delivery_mode !== 'instant') return subscription;
@@ -63,7 +63,7 @@ function applyThrottle(subscription: SubscriptionRow): SubscriptionRow {
   return { ...subscription, delivery_mode: 'digest' };
 }
 
-/** Сколько оригинальных совпадений подписка дала за последний час. */
+/** Original matches (cross-posts excluded) a subscription produced in the last hour. */
 function recentMatchCount(subscriptionId: number): number {
   const row = getDb()
     .prepare(
@@ -83,9 +83,9 @@ export function markNotified(matchIds: number[]): void {
 }
 
 /**
- * Пропускает всё, что ещё не ушло в Telegram: совпадения остаются в ленте и архиве,
- * но ни уведомлением, ни сводкой больше не придут. Нужно при возврате из `silent`:
- * то, что копилось до тишины, не должно вывалиться пачкой, приходит только новое.
+ * Gives up on everything not yet sent to Telegram: the matches stay in the feed
+ * and the archive but arrive neither as notifications nor in a digest. Needed on
+ * the way back from `silent`: only new matches may arrive, not the backlog.
  */
 export function skipPending(subscriptionId: number): number {
   const ids = pendingMatches(subscriptionId).map((match) => match.id);
@@ -93,7 +93,7 @@ export function skipPending(subscriptionId: number): number {
   return ids.length;
 }
 
-/** Совпадения, которые ещё никого не уведомили. */
+/** Matches the owner has not been notified about. */
 export function pendingMatches(subscriptionId: number): MatchRow[] {
   return getDb()
     .prepare(
@@ -105,19 +105,18 @@ export function pendingMatches(subscriptionId: number): MatchRow[] {
 }
 
 /**
- * Доставка участникам подписки.
+ * Delivery to the members of a subscription.
  *
- * Совпадение одно на всех, а решение «уведомлять ли» у каждого своё: режим,
- * тихие часы и пауза принадлежат участнику, как и чат, куда придёт сообщение.
- * Результат записывается в `member_matches` — это и есть его личное «прочитано»
- * и «уже отправлено».
+ * The match is shared, but whether to notify is decided per member: delivery
+ * mode, quiet hours and mute belong to the member, as does the chat. The outcome
+ * is recorded in `member_matches`, their personal “read” and “already sent”.
  */
 function dispatchToMembers(subscription: SubscriptionRow, match: MatchRow): void {
   for (const member of listMemberRows(subscription.id)) {
     const effective = applyMemberThrottle(member, subscription);
 
-    // Заглушенная подписка ничего не копит ни в уведомлениях, ни в непрочитанном:
-    // при включении участник начнёт с чистого листа, как после паузы у владельца.
+    // A muted subscription piles up neither notifications nor unread matches: on
+    // unmute the member starts clean, as the owner does after a pause.
     if (effective.enabled === 0) {
       recordForMember(member.id, match.id, { read: true, notified: true });
       publishMatch(match, false, member.user_id);
@@ -144,7 +143,7 @@ function dispatchToMembers(subscription: SubscriptionRow, match: MatchRow): void
   }
 }
 
-/** Та же защита от потока, что и у владельца, но на настройках самого участника. */
+/** The owner’s flood protection, applied to the member’s own settings. */
 function applyMemberThrottle(member: MemberRow, subscription: SubscriptionRow): MemberRow {
   if (member.delivery_mode !== 'instant') return member;
   if (recentMatchCount(subscription.id) <= THROTTLE_PER_HOUR) return member;
@@ -182,7 +181,7 @@ export function markMemberNotified(memberId: number, matchIds: number[]): void {
     .run(nowSec(), memberId, ...matchIds);
 }
 
-/** Совпадения, о которых участника ещё не уведомили. */
+/** Matches the member has not been notified about. */
 export function pendingForMember(memberId: number): MatchRow[] {
   return getDb()
     .prepare(
@@ -194,7 +193,7 @@ export function pendingForMember(memberId: number): MatchRow[] {
     .all(memberId) as MatchRow[];
 }
 
-/** Аналог `skipPending` для участника: накопленное остаётся в ленте, но в Telegram не придёт. */
+/** `skipPending` for a member: the backlog stays in the feed but is not sent to Telegram. */
 export function skipPendingForMember(memberId: number): number {
   const ids = pendingForMember(memberId).map((match) => match.id);
   markMemberNotified(memberId, ids);

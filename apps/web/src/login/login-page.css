@@ -1,4 +1,4 @@
-/* Вход: логотип и шаги слева, чат с ботом справа. Вне каркаса приложения: боковой колонки нет. */
+/* Sign-in: logo and steps on the left, bot chat on the right. Outside the app shell: no sidebar. */
 .login {
   min-height: 100vh;
   min-height: 100dvh;
@@ -21,7 +21,7 @@
   padding: var(--s-8) var(--s-6);
 }
 
-/* Левая колонка делится на две строки, чат стоит справа на обе. */
+/* The left column has two rows; the chat on the right spans both. */
 .login__intro {
   grid-column: 1;
   grid-row: 1;
@@ -58,7 +58,7 @@
   line-height: 1.45;
 }
 
-/* Шаги идут по порядку, поэтому нумерация настоящая. */
+/* The steps happen in order, so the numbering is real. */
 .login__steps {
   display: grid;
   gap: var(--s-5);

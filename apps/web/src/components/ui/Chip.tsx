@@ -5,20 +5,20 @@ import './chip.css';
 
 interface ChipBase {
   tone?: 'neutral' | 'soft' | 'outline';
-  /** Глиф или короткая метка перед текстом: вид слова должен читаться формой, а не цветом. */
+  /** Glyph or short mark before the text: the kind of a word must show in shape, not only color. */
   prefix?: ReactNode;
   children: ReactNode;
   className?: string;
 }
 
-/** Кнопка удаления и её имя для скринридера идут только вместе. */
+/** The remove button and its accessible name only come together. */
 export type ChipProps = ChipBase &
   (
     | { onRemove?: undefined; removeLabel?: undefined }
     | { onRemove: () => void; removeLabel: string }
   );
 
-/** Чип: подключённый набор, ключевое слово. Список из них оформляет вызывающий код. */
+/** Chip: an attached set or a keyword. The caller lays out the list of them. */
 export function Chip(props: ChipProps): JSX.Element {
   const { tone = 'neutral', prefix, children, className } = props;
 

@@ -1,31 +1,35 @@
 import { forwardRef, useId, type InputHTMLAttributes } from 'react';
+import { useText } from '../../i18n/locale';
 import { cx } from '../../lib/cx';
 import { IconButton } from './IconButton';
 import { IconClose, IconSearch } from './icons';
 import './field.css';
 import './search-field.css';
 
+const searchFieldText = { en: { clear: 'Clear search' }, ru: { clear: 'Очистить поиск' } };
+
 export interface SearchFieldProps extends Omit<
   InputHTMLAttributes<HTMLInputElement>,
   'size' | 'type' | 'value' | 'onChange'
 > {
-  /** Скрыта визуально, но обязательна для скринридера. */
+  /** Visually hidden but required for screen readers. */
   label: string;
   value: string;
   onChange: (value: string) => void;
-  /** Вызывается после очистки кнопкой. */
+  /** Called after the clear button empties the field. */
   onClear?: () => void;
 }
 
 /**
- * Поле поиска. Оборачивать в `<form role="search">` должен вызывающий код.
- * Ref отдаётся наружу, чтобы поле можно было сфокусировать по клавише «/».
+ * Search field. The caller wraps it in `<form role="search">`.
+ * The ref is forwarded so that the “/” key can focus the field.
  */
 export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(function SearchField(
   { label, value, onChange, onClear, className, ...rest },
   ref,
 ) {
   const id = useId();
+  const t = useText(searchFieldText);
 
   return (
     <div className={cx('ui-search', className)}>
@@ -46,7 +50,7 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(functi
       {value ? (
         <IconButton
           className="ui-search__clear"
-          label="Очистить поиск"
+          label={t.clear}
           onClick={() => {
             onChange('');
             onClear?.();

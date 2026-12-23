@@ -1,21 +1,63 @@
+import type { Locale } from '../i18n/locale.js';
 import type { SubscriptionStatus } from '../subscriptions/state.js';
 
 /**
- * Список подписок для бота: текст и кнопки.
+ * The subscription list in the bot: its text and buttons.
  *
- * Здесь только отрисовка и разбор нажатий, без обращений к Telegram и к базе, —
- * так её можно проверить без бота. Статус всегда написан словами, а кнопка
- * называет действие: «Выключить», а не «Активна». Иначе непонятно, что случится
- * после нажатия.
+ * Rendering and parsing of button presses only, without Telegram or the database,
+ * so it can be tested without a bot. The status is always spelled out and a button
+ * names its action (“Turn off”, not “Active”): otherwise it is unclear what
+ * pressing it will do.
  */
 
-/** Подпись постоянной кнопки внизу чата. Бот узнаёт нажатие по точному совпадению текста. */
-export const SUBSCRIPTIONS_BUTTON = '📋 Подписки';
+/**
+ * Labels of the persistent button below the chat. The bot recognizes a press by the
+ * exact text, and must accept every language: a chat keeps the label it was sent.
+ */
+export const SUBSCRIPTIONS_BUTTON: Record<Locale, string> = {
+  en: '📋 Subscriptions',
+  ru: '📋 Подписки',
+};
 
-/** Больше подписок в одном сообщении не показываем: у клавиатуры жёсткий предел кнопок. */
+const en = {
+  refresh: '🔄 Refresh',
+  empty: 'No subscriptions yet. Create your first one in the app.',
+  title: 'Your subscriptions',
+  noneOwn: 'None of your own yet.',
+  sharedTitle: 'Shared with you',
+  sharedNote: 'Turning off a shared subscription only affects you.',
+  truncated: (shown: number, total: number) =>
+    `Showing the first ${shown} of ${total}. See the rest in the app.`,
+  anotherMember: 'another member',
+  active: 'Active',
+  inactive: 'Inactive',
+  pausedByOwner: 'paused by the owner',
+  turnOff: (name: string) => `⏸ Turn off “${name}”`,
+  turnOn: (name: string) => `▶️ Turn on “${name}”`,
+};
+
+const ru: typeof en = {
+  refresh: '🔄 Обновить',
+  empty: 'Подписок пока нет. Создайте первую в приложении.',
+  title: 'Ваши подписки',
+  noneOwn: 'Своих пока нет.',
+  sharedTitle: 'Общие со мной',
+  sharedNote: 'Выключение общей подписки действует только для вас.',
+  truncated: (shown, total) => `Показаны первые ${shown} из ${total}. Остальные — в приложении.`,
+  anotherMember: 'другой участник',
+  active: 'Активна',
+  inactive: 'Не активна',
+  pausedByOwner: 'приостановил владелец',
+  turnOff: (name) => `⏸ Выключить «${name}»`,
+  turnOn: (name) => `▶️ Включить «${name}»`,
+};
+
+const listText = { en, ru };
+
+/** A message lists no more than this: an inline keyboard has a hard limit on buttons. */
 export const MAX_LISTED = 30;
 
-/** Длинное название режется, чтобы кнопка не превращалась в многоточие целиком. */
+/** Long names are cut so that Telegram does not truncate the whole button label. */
 const BUTTON_NAME_LIMIT = 24;
 
 const ACTIVE = '🟢';
@@ -23,7 +65,7 @@ const INACTIVE = '⚪️';
 
 interface BotButton {
   text: string;
-  /** Данные, которые вернутся при нажатии. Лимит Telegram — 64 байта. */
+  /** Sent back on a press. Telegram limits it to 64 bytes; it never depends on the language. */
   data: string;
 }
 
@@ -42,8 +84,8 @@ export function setData(subscriptionId: number, active: boolean): string {
 }
 
 /**
- * Разбирает данные нажатия. Всё, что не похоже на ожидаемое, даёт `null`:
- * данные приходят от клиента и доверять им нельзя.
+ * Parses the data of a press. Anything unexpected gives `null`: the data comes
+ * from the client and cannot be trusted.
  */
 export function parseAction(data: string): SubscriptionsAction | null {
   if (data === REFRESH_DATA) return { type: 'refresh' };
@@ -53,38 +95,35 @@ export function parseAction(data: string): SubscriptionsAction | null {
   return { type: 'set', subscriptionId: Number(match[1]), active: match[2] === '1' };
 }
 
-export function renderSubscriptions(statuses: SubscriptionStatus[]): SubscriptionsView {
-  const refresh: BotButton[] = [{ text: '🔄 Обновить', data: REFRESH_DATA }];
+export function renderSubscriptions(
+  statuses: SubscriptionStatus[],
+  locale: Locale,
+): SubscriptionsView {
+  const t = listText[locale];
+  const refresh: BotButton[] = [{ text: t.refresh, data: REFRESH_DATA }];
 
-  if (statuses.length === 0) {
-    return {
-      text: 'Подписок пока нет. Создайте первую в приложении.',
-      rows: [refresh],
-    };
-  }
+  if (statuses.length === 0) return { text: t.empty, rows: [refresh] };
 
   const shown = statuses.slice(0, MAX_LISTED);
   const own = shown.filter((status) => status.own);
   const shared = shown.filter((status) => !status.own);
+  const toLine = (status: SubscriptionStatus): string => line(status, locale);
 
-  const lines: string[] = ['Ваши подписки', ''];
-  if (own.length > 0) lines.push(...own.map(line));
-  else lines.push('Своих пока нет.');
+  const lines: string[] = [t.title, ''];
+  if (own.length > 0) lines.push(...own.map(toLine));
+  else lines.push(t.noneOwn);
 
   if (shared.length > 0) {
-    lines.push('', 'Общие со мной', '', ...shared.map(line));
-    lines.push('', 'Выключение общей подписки действует только для вас.');
+    lines.push('', t.sharedTitle, '', ...shared.map(toLine));
+    lines.push('', t.sharedNote);
   }
 
   if (statuses.length > shown.length) {
-    lines.push(
-      '',
-      `Показаны первые ${shown.length} из ${statuses.length}. Остальные — в приложении.`,
-    );
+    lines.push('', t.truncated(shown.length, statuses.length));
   }
 
   const rows = shown.flatMap((status) => {
-    const button = actionButton(status);
+    const button = actionButton(status, locale);
     return button ? [[button]] : [];
   });
   rows.push(refresh);
@@ -92,25 +131,28 @@ export function renderSubscriptions(statuses: SubscriptionStatus[]): Subscriptio
   return { text: lines.join('\n'), rows };
 }
 
-function line(status: SubscriptionStatus): string {
+function line(status: SubscriptionStatus, locale: Locale): string {
+  const t = listText[locale];
   const marker = status.active ? ACTIVE : INACTIVE;
-  const owner = status.own ? '' : ` (${status.ownerName ?? 'другой участник'})`;
-  const state = status.active ? 'Активна' : 'Не активна';
-  const reason = status.pausedByOwner ? ', приостановил владелец' : '';
+  const owner = status.own ? '' : ` (${status.ownerName ?? t.anotherMember})`;
+  const state = status.active ? t.active : t.inactive;
+  const reason = status.pausedByOwner ? `, ${t.pausedByOwner}` : '';
   return `${marker} ${status.name}${owner} — ${state}${reason}`;
 }
 
-/** Кнопка действия. У подписки, которую остановил владелец, её нет: участник ничего не может сделать. */
-function actionButton(status: SubscriptionStatus): BotButton | null {
+/** No button for a subscription its owner paused: a member cannot do anything about it. */
+function actionButton(status: SubscriptionStatus, locale: Locale): BotButton | null {
   if (status.pausedByOwner) return null;
 
+  const t = listText[locale];
   const name = shorten(status.name);
   return status.active
-    ? { text: `⏸ Выключить «${name}»`, data: setData(status.id, false) }
-    : { text: `▶️ Включить «${name}»`, data: setData(status.id, true) };
+    ? { text: t.turnOff(name), data: setData(status.id, false) }
+    : { text: t.turnOn(name), data: setData(status.id, true) };
 }
 
 function shorten(name: string): string {
+  // By code points, so an emoji is not cut in half.
   const chars = [...name];
   return chars.length > BUTTON_NAME_LIMIT
     ? `${chars.slice(0, BUTTON_NAME_LIMIT - 1).join('')}…`

@@ -1,16 +1,58 @@
 import { useState } from 'react';
 import type { DeliveryMode, Subscription } from '../../api';
+import { useText } from '../../i18n/locale';
 import { Checkbox } from '../ui/Checkbox';
 import { Select } from '../ui/Select';
 import { TextField } from '../ui/TextField';
 import type { SettingsSave } from './useSettingsSave';
 
-const DELIVERY_HINT: Record<DeliveryMode, string> = {
-  instant: 'Уведомление приходит сразу. Подходит для объявлений, где важна каждая находка.',
-  digest: 'Совпадения копятся и приходят одной сводкой. Подходит для новостных каналов.',
-  silent:
-    'В Telegram ничего не приходит, всё копится в ленте и архиве. Когда вернёте другой режим, накопленное в Telegram не придёт: только новое.',
+const en = {
+  deliveryHint: {
+    instant: 'A notification arrives right away. Good for listings, where every match counts.',
+    digest: 'Matches pile up and arrive as one digest. Good for news channels.',
+    silent:
+      'Nothing arrives in Telegram, everything piles up in the feed and the archive. If you switch to another mode later, what piled up won’t be sent to Telegram: only new matches.',
+  } as Record<DeliveryMode, string>,
+  heading: 'Notifications',
+  memberLead:
+    'These settings are yours alone: they don’t affect the owner or other members. Notifications come to you in Telegram.',
+  delivery: 'Notifications',
+  instant: 'Instant',
+  digest: 'Digest',
+  silent: 'Silent',
+  digestInterval: 'Digest every (minutes)',
+  digestHint: 'Matches pile up for this many minutes before one digest is sent.',
+  quietHours: 'Quiet hours',
+  from: 'From',
+  to: 'To',
+  quietHint:
+    'No notifications arrive in this window. What piled up comes in the first digest after the quiet time ends.',
 };
+
+const ru: typeof en = {
+  deliveryHint: {
+    instant: 'Уведомление приходит сразу. Подходит для объявлений, где важна каждая находка.',
+    digest: 'Совпадения копятся и приходят одной сводкой. Подходит для новостных каналов.',
+    silent:
+      'В Telegram ничего не приходит, всё копится в ленте и архиве. Когда вернёте другой режим, накопленное в Telegram не придёт: только новое.',
+  },
+  heading: 'Уведомления',
+  memberLead:
+    'Эти настройки только ваши: они не влияют на владельца и других участников. Уведомления приходят вам в Telegram.',
+  delivery: 'Уведомления',
+  instant: 'Сразу',
+  digest: 'Сводкой',
+  silent: 'Тихо',
+  digestInterval: 'Сводка раз в, минут',
+  digestHint: 'Столько минут совпадения копятся до отправки одной сводки.',
+  quietHours: 'Тихие часы',
+  from: 'С',
+  to: 'До',
+  quietHint:
+    'В этом окне уведомления не приходят. Накопленное придёт первой же сводкой после окончания тишины.',
+};
+
+const notifyText = { en, ru };
 
 export function NotifySection({
   subscription,
@@ -21,6 +63,7 @@ export function NotifySection({
 }): JSX.Element {
   const { update, hint, failure, saveNumber } = settings;
   const own = subscription.is_own === 1;
+  const t = useText(notifyText);
 
   const quiet = subscription.quiet_hours
     ? (JSON.parse(subscription.quiet_hours) as { from: number; to: number })
@@ -32,28 +75,23 @@ export function NotifySection({
   return (
     <section className="settings__section" aria-labelledby="settings-notify">
       <h2 className="settings__heading" id="settings-notify">
-        Уведомления
+        {t.heading}
       </h2>
-      {!own && (
-        <p className="settings__hint settings__hint--lead">
-          Эти настройки только ваши: они не влияют на владельца и других участников. Уведомления
-          приходят вам в Telegram.
-        </p>
-      )}
+      {!own && <p className="settings__hint settings__hint--lead">{t.memberLead}</p>}
       <div className="settings__fields">
         <Select
           className="settings__field"
-          label="Уведомления"
+          label={t.delivery}
           value={subscription.delivery_mode}
-          hint={hint('delivery', DELIVERY_HINT[subscription.delivery_mode])}
+          hint={hint('delivery', t.deliveryHint[subscription.delivery_mode])}
           error={failure('delivery')}
           onChange={(event) =>
             update('delivery', { delivery_mode: event.target.value as DeliveryMode })
           }
         >
-          <option value="instant">Сразу</option>
-          <option value="digest">Сводкой</option>
-          <option value="silent">Тихо</option>
+          <option value="instant">{t.instant}</option>
+          <option value="digest">{t.digest}</option>
+          <option value="silent">{t.silent}</option>
         </Select>
 
         {subscription.delivery_mode === 'digest' && (
@@ -62,9 +100,9 @@ export function NotifySection({
             type="number"
             min={1}
             max={1440}
-            label="Сводка раз в, минут"
+            label={t.digestInterval}
             defaultValue={subscription.digest_interval_min}
-            hint={hint('digest', 'Столько минут совпадения копятся до отправки одной сводки.')}
+            hint={hint('digest', t.digestHint)}
             error={failure('digest')}
             onBlur={saveNumber('digest', subscription.digest_interval_min, 'digest_interval_min')}
           />
@@ -72,7 +110,7 @@ export function NotifySection({
 
         <div>
           <Checkbox
-            label="Тихие часы"
+            label={t.quietHours}
             checked={quietEnabled}
             onChange={(event) => {
               setQuietEnabled(event.target.checked);
@@ -84,7 +122,7 @@ export function NotifySection({
           {quietEnabled && (
             <div className="settings__hours">
               <HourSelect
-                label="С"
+                label={t.from}
                 value={quietFrom}
                 onChange={(value) => {
                   setQuietFrom(value);
@@ -92,7 +130,7 @@ export function NotifySection({
                 }}
               />
               <HourSelect
-                label="До"
+                label={t.to}
                 value={quietTo}
                 onChange={(value) => {
                   setQuietTo(value);
@@ -101,12 +139,7 @@ export function NotifySection({
               />
             </div>
           )}
-          <p className="settings__hint">
-            {hint(
-              'quiet',
-              'В этом окне уведомления не приходят. Накопленное придёт первой же сводкой после окончания тишины.',
-            )}
-          </p>
+          <p className="settings__hint">{hint('quiet', t.quietHint)}</p>
           {failure('quiet') && <p className="settings__failure">{failure('quiet')}</p>}
         </div>
       </div>

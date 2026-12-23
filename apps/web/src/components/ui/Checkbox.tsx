@@ -11,7 +11,7 @@ export interface CheckboxProps extends Omit<
   hint?: ReactNode;
 }
 
-/** Флажок с подписью. Нативный input остаётся в DOM: клавиатура, формы и скринридер работают как обычно. */
+/** Checkbox with a label. The native input stays in the DOM, so keyboard, forms and screen readers work. */
 export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(function Checkbox(
   { label, hint, id, className, 'aria-describedby': describedByProp, ...rest },
   ref,

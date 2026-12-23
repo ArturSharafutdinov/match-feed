@@ -6,13 +6,13 @@ import { processSource, recordSourceFailure } from './processSource.js';
 import { runBackfill } from './backfill.js';
 
 /**
- * Планировщик опроса. Каждый тик забирает источники, которым пора на проверку,
- * и обрабатывает их по одному — параллелизма нет намеренно, всё упирается
- * в единственную очередь запросов к Telegram.
+ * The polling scheduler. Each tick takes the sources that are due and processes
+ * them one by one. There is deliberately no parallelism: everything goes through
+ * the single queue of Telegram requests.
  */
 
 const TICK_MS = 30_000;
-/** Ниже минуты опрашивать бессмысленно: очередь просто не успеет. */
+/** Polling more often than once a minute is pointless: the queue cannot keep up. */
 const MIN_INTERVAL_SEC = 60;
 
 let timer: NodeJS.Timeout | null = null;
@@ -44,8 +44,8 @@ async function tick(): Promise<void> {
   ticking = true;
   try {
     for (const source of dueSources()) {
-      // Источник могут использовать несколько групп поиска с разными интервалами —
-      // берём самый частый из них.
+      // Several subscriptions with different intervals may share a source; the
+      // shortest wins.
       const configured = pollIntervalFor(source.id);
       if (configured === null) continue;
 
@@ -54,18 +54,18 @@ async function tick(): Promise<void> {
       try {
         const result = await processSource(source);
         if (result.hasMore) {
-          // Накопился backlog: не ждём полный интервал, доберём его следующим тиком.
+          // A backlog piled up: do not wait a full interval, continue on the next tick.
           interval = 0;
         }
         if (result.matched > 0 || result.duplicates > 0) {
           console.log(
-            `[poller] ${source.username ?? source.id}: ${result.matched} совпадений, ` +
-              `${result.duplicates} дублей из ${result.scanned} сообщений`,
+            `[poller] ${source.username ?? source.id}: ${result.matched} matches, ` +
+              `${result.duplicates} duplicates in ${result.scanned} messages`,
           );
         }
       } catch (error) {
         if (error instanceof FloodWaitPause) {
-          // Вся очередь встала — доберём этот и остальные источники позже.
+          // The whole queue has stopped; this and other sources are picked up later.
           publish({ type: 'flood-wait', until: floodWaitUntil() });
           return;
         }
@@ -76,7 +76,7 @@ async function tick(): Promise<void> {
       }
     }
 
-    // Архив догружается только после живого опроса и в рамках бюджета времени.
+    // The archive is loaded only after live polling, within a time budget.
     try {
       await runBackfill();
     } catch (error) {

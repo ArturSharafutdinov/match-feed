@@ -4,15 +4,15 @@ import { slowestActiveCursor } from '../db/consumers.js';
 import { nowSec } from '../db/types.js';
 
 /**
- * Чистка архива. Десяток новостных каналов за пару месяцев раздувает базу,
- * поэтому прочитанные совпадения старше срока хранения удаляются.
- * Непрочитанное не трогаем никогда — это то, что пользователь ещё не видел.
- * Это касается и участников подписки: пока кто-то из них не прочитал
- * совпадение, оно остаётся, даже если владелец давно его закрыл.
+ * Archive cleanup. A dozen news channels bloat the database within a couple of
+ * months, so read matches older than the retention period are deleted. Unread
+ * ones are never touched: the user has not seen them yet. That covers members
+ * too: while any of them has not read a match it stays, even if the owner read it
+ * long ago.
  *
- * У подписки с потребителями данных мерка другая: «прочитано» в ленте ничего не
- * значит, держит чистку курсор самого медленного активного потребителя. Всё,
- * что он ещё не подтвердил, остаётся, пока потребитель не заброшен.
+ * A subscription with data consumers is measured differently: “read” in the feed
+ * means nothing, and what holds back the cleanup is the cursor of the slowest
+ * active consumer. Whatever it has not acknowledged stays until it is abandoned.
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -37,7 +37,7 @@ export function runRetention(): number {
     const consumed = floor === null ? 'is_read = 1' : 'id <= ?';
     const params = floor === null ? [subscription.id, cutoff] : [subscription.id, cutoff, floor];
 
-    // Дубли удалятся каскадом вместе с оригиналом.
+    // Duplicates are deleted by cascade with their original.
     const where = `subscription_id = ? AND dup_of_match_id IS NULL AND created_at < ?
             AND ${consumed}
             AND NOT EXISTS (SELECT 1 FROM member_matches mm
@@ -49,7 +49,7 @@ export function runRetention(): number {
       };
       const result = db.prepare(`DELETE FROM matches WHERE ${where}`).run(...params);
 
-      // По этой отметке вернувшийся потребитель узнаёт, что часть постов потеряна.
+      // From this mark a returning consumer learns that some posts are lost.
       if (result.changes > 0 && top.id !== null) {
         db.prepare(
           'UPDATE subscriptions SET purged_through_id = MAX(purged_through_id, ?) WHERE id = ?',
@@ -60,7 +60,7 @@ export function runRetention(): number {
   }
 
   if (removed > 0) {
-    console.log(`[retention] удалено ${removed} старых совпадений`);
+    console.log(`[retention] removed ${removed} old matches`);
     db.exec('VACUUM');
   }
   return removed;

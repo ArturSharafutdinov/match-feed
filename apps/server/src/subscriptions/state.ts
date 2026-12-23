@@ -6,40 +6,40 @@ import { skipPendingForMember } from '../notify/dispatch.js';
 import { publish } from '../notify/feed.js';
 
 /**
- * Состояние подписок глазами пользователя и его переключение.
+ * The state of subscriptions as a user sees it, and switching it.
  *
- * Общее для веб-приложения и бота: правило «включение после паузы ловит только
- * новое» должно быть в одном месте, иначе два интерфейса разойдутся в том, что
- * значит «включить».
+ * Shared by the web app and the bot: the rule “turning on after a pause catches
+ * only what is new” must live in one place, or the two interfaces would come to
+ * disagree on what “turn on” means.
  */
 
 export interface SubscriptionStatus {
   id: number;
   name: string;
   /**
-   * Приходит ли человеку новое. Для своей подписки это её включённость, для чужой —
-   * включена ли она у самого участника и не остановил ли её владелец.
+   * Whether new items reach the person: for their own subscription whether it is
+   * on, for someone else’s whether they have it on and the owner has not stopped it.
    */
   active: boolean;
   own: boolean;
-  /** Владелец чужой подписки. У своей — null. */
+  /** Owner of someone else’s subscription; null for one’s own. */
   ownerName: string | null;
-  /** Чужую подписку остановил владелец: участник ничего изменить не может. */
+  /** The owner stopped it: a member cannot change anything. */
   pausedByOwner: boolean;
 }
 
 /**
- * Отсечка для включённой после паузы подписки: сообщения старше неё совпадениями
- * не считаются. Возвращает `null`, если отсечку менять не нужно, то есть подписка
- * не включается из выключенного состояния.
+ * The cutoff for a subscription turned on after a pause: older messages are not
+ * matches. Returns `null` when the cutoff should not change, that is when the
+ * subscription is not being turned on from off.
  */
 export function resumedAtOnEnable(wasEnabled: number, enable: boolean): number | null {
   return enable && wasEnabled === 0 ? nowSec() : null;
 }
 
 /**
- * Все подписки пользователя вместе со статусом: сначала свои, затем чужие, в каждой
- * группе активные выше остановленных. Порядок внутри группы сохраняется.
+ * All subscriptions of a user with their status: own first, then other people’s,
+ * active above stopped within each group. The order within is otherwise kept.
  */
 export function listStatuses(userId: number): SubscriptionStatus[] {
   const own = listSubscriptions(userId).map((subscription): SubscriptionStatus => ({
@@ -75,12 +75,12 @@ export type SetActiveResult =
   | { ok: false; reason: 'not_found' | 'paused_by_owner' };
 
 /**
- * Включает или выключает подписку для пользователя.
+ * Turns a subscription on or off for a user.
  *
- * Запрос задаёт целевое состояние, а не «переключить»: повторное нажатие кнопки
- * или устаревшая кнопка ничего не ломают и не переключают подписку обратно.
- * Для своей подписки меняется сама подписка, для чужой — только личное
- * «заглушить для меня», остальных участников и владельца это не затрагивает.
+ * The request names the target state rather than “toggle”: a repeated press or a
+ * stale button breaks nothing and does not switch it back. For one’s own
+ * subscription the subscription itself changes, for someone else’s only the
+ * personal “mute for me”, which affects neither the owner nor other members.
  */
 export function setActive(
   userId: number,
@@ -94,19 +94,19 @@ export function setActive(
   if (access.role === 'owner') {
     changed = setOwnerEnabled(access.subscription, active);
   } else {
-    // Остановленную владельцем подписку участник не трогает: ни включить её, ни
-    // заглушить. Иначе его выбор молча потерялся бы за паузой владельца.
+    // A member leaves a subscription stopped by its owner alone, or their choice
+    // would be silently lost behind the owner’s pause.
     if (access.subscription.enabled === 0) return { ok: false, reason: 'paused_by_owner' };
     changed = setMemberEnabled(access.member, active);
   }
 
   if (changed) {
-    // Открытая вкладка приложения узнает об изменении сама, без перезагрузки.
+    // An open tab of the web app learns of the change without reloading.
     publish({ type: 'subscription-changed', subscriptionId }, userId);
   }
 
   const status = listStatuses(userId).find((candidate) => candidate.id === subscriptionId);
-  // Подписка могла исчезнуть между проверкой и чтением только при гонке с удалением.
+  // It can be gone between the check and the read only in a race with deletion.
   if (!status) return { ok: false, reason: 'not_found' };
   return { ok: true, status, changed };
 }
@@ -126,8 +126,8 @@ function setMemberEnabled(member: MemberRow, active: boolean): boolean {
   if ((member.enabled === 1) === active) return false;
 
   updateMember(member.id, { enabled: active });
-  // Накопленное к моменту, когда участник заглушил подписку, в Telegram уже не уходит:
-  // при включении придёт только новое, а не пачка пропущенного.
+  // What piled up before the member muted the subscription is no longer sent to
+  // Telegram: turning it on brings only what is new, not the missed batch.
   if (!active) skipPendingForMember(member.id);
   return true;
 }

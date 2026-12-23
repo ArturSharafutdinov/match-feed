@@ -1,5 +1,5 @@
-/* Панель «Участники»: плоский список с линиями между рядами и строка добавления, как на вкладке «Источники».
-   Отступ между разделами даёт общий `.settings__section + .settings__section`. */
+/* The “Members” panel: a flat list with rules between rows and an add row, like the Sources tab.
+   Section spacing comes from the shared `.settings__section + .settings__section`. */
 .members__list {
   margin: var(--s-3) 0 0;
   padding: 0;
@@ -62,7 +62,7 @@
   margin-top: var(--s-3);
 }
 
-/* Скелет рассчитан на колонку списка; здесь отступ листа уже есть. */
+/* The skeleton is built for a list column; the sheet already provides the padding here. */
 .members__skeleton .ui-skeleton__label,
 .members__skeleton .ui-skeleton__row {
   padding-inline: 0;

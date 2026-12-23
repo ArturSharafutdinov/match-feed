@@ -2,7 +2,7 @@
 
 export type Locale = 'en' | 'ru';
 
-export const DEFAULT_LOCALE: Locale = 'en';
+const DEFAULT_LOCALE: Locale = 'en';
 
 /** `ru-RU`, `ru` → `ru`; `en-GB` → `en`; anything else → null. */
 export function parseLocale(tag: string | null | undefined): Locale | null {

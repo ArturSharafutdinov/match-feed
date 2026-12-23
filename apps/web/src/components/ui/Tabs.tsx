@@ -5,20 +5,20 @@ import './tabs.css';
 interface TabItem {
   to: string;
   label: string;
-  /** Совпадать только с точным адресом (для первой вкладки, чей путь — префикс остальных). */
+  /** Match the exact path only (for a first tab whose path prefixes the others). */
   end?: boolean;
 }
 
 export interface TabsProps {
-  /** Имя навигации для скринридера, например «Разделы подписки». */
+  /** Accessible name of the navigation, e.g. “Subscription sections”. */
   label: string;
   items: TabItem[];
   className?: string;
 }
 
 /**
- * Вкладки как навигация между страницами: обычные ссылки, а не `role=tablist`.
- * Активная получает `aria-current="page"` от NavLink; на экране её выделяют плашка и вес шрифта.
+ * Tabs that navigate between pages: plain links, not `role=tablist`. NavLink gives
+ * the active one `aria-current="page"`; on screen a pill and font weight mark it.
  */
 export function Tabs({ label, items, className }: TabsProps): JSX.Element {
   return (

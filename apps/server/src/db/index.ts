@@ -20,18 +20,18 @@ export function getDb(): DB {
 }
 
 /**
- * Применяет недостающие миграции. `upTo` ограничивает применение первыми N —
- * это нужно тестам, чтобы получить базу в состоянии «до» и проверить переезд
- * данных на настоящем коде, а не на его копии.
+ * Applies the missing migrations. `upTo` stops after the first N, which lets
+ * tests build a database in the “before” state and check how real data is moved
+ * by the real code, not a copy of it.
  */
 export function runMigrations(target: DB, upTo: number = migrations.length): void {
   const target_ = Math.min(upTo, migrations.length);
   const current = target.pragma('user_version', { simple: true }) as number;
   if (current >= target_) return;
 
-  // Миграции пересобирают таблицы через «создать новую → скопировать → переименовать».
-  // Проверку внешних ключей на это время снимаем: включённой она запрещает удалять
-  // таблицу, на которую ссылаются другие (и внутри транзакции переключаться нельзя).
+  // Migrations rebuild tables by “create new → copy → rename”. Foreign key checks
+  // are off meanwhile: when on, they forbid dropping a table others refer to, and
+  // they cannot be switched inside a transaction.
   const foreignKeysWereOn = target.pragma('foreign_keys', { simple: true }) === 1;
   target.pragma('foreign_keys = OFF');
 
@@ -46,14 +46,14 @@ export function runMigrations(target: DB, upTo: number = migrations.length): voi
 function applyMigrations(target: DB, current: number, upTo: number): void {
   for (let version = current; version < upTo; version++) {
     const migration = migrations[version];
-    // Пустая позиция в массиве означала бы, что номера версий разъехались с
-    // реальными миграциями, и следующая добавленная тихо не применилась бы.
+    // A hole in the array would mean the version numbers no longer match the
+    // migrations, and the next one added would silently not run.
     if (!migration?.sql) {
-      throw new Error(`Миграция ${version + 1} пуста — в списке миграций дырка`);
+      throw new Error(`Migration ${version + 1} is empty: there is a gap in the list`);
     }
 
-    // Режим переименования у каждой миграции свой: пересборка таблицы и
-    // настоящее переименование требуют противоположного поведения.
+    // The rename mode is per migration: rebuilding a table and really renaming
+    // one need opposite behaviour.
     target.pragma(`legacy_alter_table = ${migration.legacyRename ? 'ON' : 'OFF'}`);
 
     target.exec('BEGIN');
@@ -63,7 +63,7 @@ function applyMigrations(target: DB, current: number, upTo: number): void {
       target.exec('COMMIT');
     } catch (error) {
       target.exec('ROLLBACK');
-      throw new Error(`Миграция ${version + 1} упала: ${(error as Error).message}`, {
+      throw new Error(`Migration ${version + 1} failed: ${(error as Error).message}`, {
         cause: error,
       });
     }
@@ -71,11 +71,11 @@ function applyMigrations(target: DB, current: number, upTo: number): void {
 }
 
 /**
- * Закрывает базу, дожидаясь завершения незакрытых запросов.
+ * Closes the database.
  *
- * Без явного закрытия better-sqlite3 разрушает свои Statement уже после того,
- * как окружение Node уничтожено, и процесс падает на утверждении в нативном
- * коде. Заодно WAL переносится в основной файл.
+ * Without an explicit close, better-sqlite3 destroys its statements after the
+ * Node environment is gone and the process dies on a native assertion. Closing
+ * also moves the WAL into the main file.
  */
 export function closeDb(): void {
   if (!db) return;

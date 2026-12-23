@@ -1,26 +1,19 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import {
-  api,
-  type BulkKeywordsResult,
-  type BulkSkipReason,
-  type Keyword,
-  type KeywordKind,
-} from '../../api';
-import { pluralRu } from '../../i18n/plural';
+import { api, type BulkKeywordsResult, type Keyword, type KeywordKind } from '../../api';
+import { getLocale, useText } from '../../i18n/locale';
 import {
   BULK_LIMIT,
   findConflicts,
   reportTerms,
   splitTerms,
-  type InvalidReason,
   type TermReport,
 } from '../../lib/termList';
-import { MAX_TERM_LENGTH } from '../../lib/selection';
 import { Button } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
 import { Note } from '../ui/Note';
 import { TextArea } from '../ui/TextArea';
+import { bulkAddText } from './BulkAddDialog.text';
 import { KEYWORD_CHIP, KEYWORD_SECTIONS } from './KeywordSection';
 import './bulk-add-dialog.css';
 
@@ -28,49 +21,37 @@ export interface BulkAddDialogProps {
   open: boolean;
   onClose: () => void;
   subscriptionId: number;
-  /** Все слова подписки: дубли ищем среди общих (`source_id === null`). */
+  /** All keywords of the subscription; duplicates are searched among the shared ones (`source_id === null`). */
   keywords: Keyword[];
 }
 
 const KINDS: KeywordKind[] = KEYWORD_SECTIONS.map((section) => section.kind);
 const EMPTY: Record<KeywordKind, string> = { require: '', include: '', exclude: '' };
 
-const PLACEHOLDER: Record<KeywordKind, string> = {
-  require: 'Например, vue',
-  include: 'Например:\nnuxt\npinia\nвью',
-  exclude: 'Например, ищу работу',
-};
-
-const REASON: Record<BulkSkipReason | InvalidReason, string> = {
-  duplicate: 'уже есть',
-  too_long: `длиннее ${MAX_TERM_LENGTH} знаков`,
-  only_punctuation: 'одни знаки препинания',
-};
-
-/** Сколько слов показываем в перечне, остальные сворачиваем в «и ещё N». */
+/** How many words a list shows before collapsing the rest into “and N more”. */
 const SHOWN = 4;
 
 const short = (term: string): string => (term.length > 28 ? `${term.slice(0, 28)}…` : term);
 
 function quote(terms: string[]): string {
+  const t = bulkAddText[getLocale()];
   const shown = terms
     .slice(0, SHOWN)
-    .map((term) => `«${short(term)}»`)
+    .map((term) => t.quoteTerm(short(term)))
     .join(', ');
-  return terms.length > SHOWN ? `${shown} и ещё ${terms.length - SHOWN}` : shown;
+  return terms.length > SHOWN ? t.andMore(shown, terms.length - SHOWN) : shown;
 }
 
-const wordsOf = (count: number): string => pluralRu(count, ['слово', 'слова', 'слов']);
-
-/** Текст ошибки сервера как законченное предложение: точка нужна, когда её нет. */
+/** The server’s error text as a full sentence: adds the period when there is none. */
 const sentence = (text: string): string => (/[.!?…]$/.test(text) ? text : `${text}.`);
 
-/** Итог по одному полю, пока слова только вставлены: сколько добавится и что пропустится. Пусто — null. */
+/** Summary of one field before sending: what will be added and what skipped. Null when empty. */
 function describe(report: TermReport): ReactNode {
+  const t = bulkAddText[getLocale()];
   const parts = [
-    report.fresh.length > 0 && `добавится ${report.fresh.length}`,
-    report.duplicates.length > 0 && `уже есть ${report.duplicates.length}`,
-    report.invalid.length > 0 && `не подойдёт ${report.invalid.length}`,
+    report.fresh.length > 0 && t.willAdd(report.fresh.length),
+    report.duplicates.length > 0 && t.duplicates(report.duplicates.length),
+    report.invalid.length > 0 && t.invalid(report.invalid.length),
   ].filter(Boolean) as string[];
   if (parts.length === 0) return null;
 
@@ -79,14 +60,15 @@ function describe(report: TermReport): ReactNode {
     <>
       <span className="bulk-add__count">{counts.charAt(0).toUpperCase() + counts.slice(1)}</span>
       {report.duplicates.length > 0 && (
-        <span className="bulk-add__detail">Уже есть: {quote(report.duplicates)}</span>
+        <span className="bulk-add__detail">{t.duplicatesList(quote(report.duplicates))}</span>
       )}
       {report.invalid.length > 0 && (
         <span className="bulk-add__detail">
-          Не подойдёт:{' '}
-          {report.invalid
-            .map((item) => `«${short(item.term)}» (${REASON[item.reason]})`)
-            .join(', ')}
+          {t.invalidList(
+            report.invalid
+              .map((item) => `${t.quoteTerm(short(item.term))} (${t.reason[item.reason]})`)
+              .join(', '),
+          )}
         </span>
       )}
     </>
@@ -94,9 +76,9 @@ function describe(report: TermReport): ReactNode {
 }
 
 /**
- * Окно «Добавить списком»: три поля по видам слов, итог под каждым, одна кнопка на всё.
- * Слова общие для всей подписки. Разбор и поиск дублей повторяют серверные, но решает сервер:
- * в итоге показывается то, что он ответил.
+ * “Add a list” dialog: a field per keyword kind, a summary under each and one button for all.
+ * The words are shared by the whole subscription. Parsing and duplicate detection mirror the
+ * server’s, but the server decides: the result shows what it answered.
  */
 export function BulkAddDialog({
   open,
@@ -107,15 +89,17 @@ export function BulkAddDialog({
   const queryClient = useQueryClient();
   const [texts, setTexts] = useState(EMPTY);
   const [result, setResult] = useState<BulkKeywordsResult | null>(null);
+  const t = useText(bulkAddText);
   const firstField = useRef<HTMLTextAreaElement>(null);
   const resultBlock = useRef<HTMLDivElement>(null);
 
-  // Окно открывается сразу в первое поле: курсор там нужен, чтобы вставить список.
+  // The dialog opens with the cursor in the first field, ready for pasting a list.
   useEffect(() => {
     if (open && !result) firstField.current?.focus();
   }, [open, result]);
 
-  // После отправки кнопка «Добавить» исчезает вместе с фокусом: переносим его на итог, и скринридер читает его сразу.
+  // Sending removes the Add button along with the focus: move it to the result, so that screen
+  // readers announce it right away.
   useEffect(() => {
     if (result) resultBlock.current?.focus();
   }, [result]);
@@ -168,34 +152,29 @@ export function BulkAddDialog({
 
   const footer = result ? (
     <Button variant="accent" onClick={close}>
-      Готово
+      {t.done}
     </Button>
   ) : (
     <>
-      <Button onClick={close}>Отмена</Button>
+      <Button onClick={close}>{t.cancel}</Button>
       <Button
         variant="accent"
         disabled={!canAdd}
         aria-busy={add.isPending || undefined}
         onClick={() => add.mutate()}
       >
-        {parsed.freshCount > 0
-          ? `Добавить ${parsed.freshCount} ${wordsOf(parsed.freshCount)}`
-          : 'Добавить'}
+        {parsed.freshCount > 0 ? t.addWords(parsed.freshCount) : t.add}
       </Button>
     </>
   );
 
   return (
-    <Dialog open={open} onClose={close} title="Добавить слова списком" width="md" footer={footer}>
+    <Dialog open={open} onClose={close} title={t.title} width="md" footer={footer}>
       {result ? (
         <BulkResult result={result} blockRef={resultBlock} />
       ) : (
         <>
-          <p className="bulk-add__lead">
-            Слова встанут на всю подписку, на все её источники, и сработают на новые сообщения.
-            Каждое слово или фраза с новой строки или через запятую.
-          </p>
+          <p className="bulk-add__lead">{t.lead}</p>
 
           <div className="bulk-add__fields">
             {KEYWORD_SECTIONS.map((section, index) => {
@@ -214,11 +193,11 @@ export function BulkAddDialog({
                       {section.title}
                     </>
                   }
-                  placeholder={PLACEHOLDER[section.kind]}
+                  placeholder={t.placeholder[section.kind]}
                   rows={section.kind === 'include' ? 4 : 2}
                   spellCheck={false}
                   value={texts[section.kind]}
-                  hint={describe(parsed.reports[section.kind]) ?? 'Пока пусто'}
+                  hint={describe(parsed.reports[section.kind]) ?? t.emptyField}
                   onChange={(event) =>
                     setTexts((current) => ({ ...current, [section.kind]: event.target.value }))
                   }
@@ -229,26 +208,18 @@ export function BulkAddDialog({
 
           <div className="bulk-add__notes">
             {parsed.conflicts.length > 0 && (
-              <Note
-                title={
-                  parsed.conflicts.length === 1
-                    ? 'Слово в двух видах сразу.'
-                    : 'Слова в двух видах сразу.'
-                }
-              >
-                {quote(parsed.conflicts)} {parsed.conflicts.length === 1 ? 'окажется' : 'окажутся'}{' '}
-                и в стоп-словах, и среди нужных слов: такие сообщения не придут никогда.
+              <Note title={t.conflictTitle(parsed.conflicts.length)}>
+                {t.conflictText(quote(parsed.conflicts), parsed.conflicts.length)}
               </Note>
             )}
             {tooMany && (
-              <Note tone="danger" title="Слишком много слов.">
-                За один раз можно добавить не больше {BULK_LIMIT}, сейчас {parsed.total}. Разбейте
-                список на части.
+              <Note tone="danger" title={t.tooManyTitle}>
+                {t.tooMany(BULK_LIMIT, parsed.total)}
               </Note>
             )}
             {add.error && (
-              <Note tone="danger" title="Не получилось добавить.">
-                {sentence(add.error.message)} Слова остались в полях, попробуйте ещё раз.
+              <Note tone="danger" title={t.failedTitle}>
+                {t.failed(sentence(add.error.message))}
               </Note>
             )}
           </div>
@@ -258,7 +229,7 @@ export function BulkAddDialog({
   );
 }
 
-/** Что ответил сервер: сколько добавлено и что пропущено с причинами. */
+/** The server’s answer: how many words were added and which were skipped, with reasons. */
 function BulkResult({
   result,
   blockRef,
@@ -266,28 +237,27 @@ function BulkResult({
   result: BulkKeywordsResult;
   blockRef: Ref<HTMLDivElement>;
 }): JSX.Element {
+  const t = useText(bulkAddText);
   const added = result.added.length;
   const hidden = result.skipped.length - SHOWN * 2;
 
   return (
     <div className="bulk-add__result" tabIndex={-1} ref={blockRef}>
-      <Note title={added > 0 ? `Добавлено ${added} ${wordsOf(added)}.` : 'Ничего не добавилось.'}>
-        {added > 0
-          ? 'Они сработают на сообщения, которые придут с этого момента.'
-          : 'Все слова из списка уже есть или не подошли.'}
+      <Note title={added > 0 ? t.added(added) : t.nothingAdded}>
+        {added > 0 ? t.addedText : t.nothingAddedText}
       </Note>
 
       {result.skipped.length > 0 && (
         <>
-          <p className="bulk-add__skipped-title">Не добавлено: {result.skipped.length}</p>
+          <p className="bulk-add__skipped-title">{t.skipped(result.skipped.length)}</p>
           <ul className="bulk-add__skipped">
             {result.skipped.slice(0, SHOWN * 2).map((item, index) => (
               <li key={`${item.kind}-${item.term}-${index}`}>
-                <span className="bulk-add__skipped-term">«{short(item.term)}»</span>{' '}
-                {REASON[item.reason]}
+                <span className="bulk-add__skipped-term">{t.quoteTerm(short(item.term))}</span>{' '}
+                {t.reason[item.reason]}
               </li>
             ))}
-            {hidden > 0 && <li>и ещё {hidden}</li>}
+            {hidden > 0 && <li>{t.andMoreItem(hidden)}</li>}
           </ul>
         </>
       )}

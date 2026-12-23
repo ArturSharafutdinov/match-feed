@@ -12,7 +12,7 @@ import './styles/base.css';
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      // Данные обновляет SSE, поэтому агрессивный рефетч не нужен.
+      // SSE keeps the data fresh, so aggressive refetching is unnecessary.
       refetchOnWindowFocus: false,
       staleTime: 10_000,
       retry: 1,

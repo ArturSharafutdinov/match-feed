@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api, type Match } from '../../api';
-import { pluralRu } from '../../i18n/plural';
+import { useText } from '../../i18n/locale';
+import { pluralEn, pluralRu } from '../../i18n/plural';
 import { cx } from '../../lib/cx';
 import { sourceName, termsOf } from '../../lib/match';
 import { Avatar } from '../ui/Avatar';
@@ -15,18 +16,50 @@ import { KeywordPopup } from './KeywordPopup';
 import { MessageBubble } from './MessageBubble';
 import './reading-sheet.css';
 
+const en = {
+  selected: 'Selected message',
+  nothing: 'Nothing selected.',
+  pick: 'Pick a message from the list:',
+  back: 'Back to the list',
+  previous: 'Previous message',
+  next: 'Next message',
+  terms: 'Matched keywords',
+  open: 'Open in Telegram',
+  markRead: 'Mark as read',
+  read: 'Read',
+  duplicates: 'Duplicates',
+  sameMessage: (count: number) =>
+    `The same message is in ${count} other ${pluralEn(count, 'source', 'sources')}`,
+};
+const ru: typeof en = {
+  selected: 'Выбранное сообщение',
+  nothing: 'Ничего не выбрано.',
+  pick: 'Выберите сообщение в списке:',
+  back: 'Назад к списку',
+  previous: 'Предыдущее сообщение',
+  next: 'Следующее сообщение',
+  terms: 'Найденные слова',
+  open: 'Открыть в Telegram',
+  markRead: 'Прочитано',
+  read: 'Прочитано',
+  duplicates: 'Дубли',
+  sameMessage: (count) =>
+    `Это же сообщение ещё в ${count} ${pluralRu(count, ['источнике', 'источниках', 'источниках'])}`,
+};
+const sheetText = { en, ru };
+
 export interface ReadingSheetProps {
-  /** Выбранное сообщение; без него лист просит выбрать. */
+  /** The selected message; without one the sheet asks to pick it. */
   match: Match | undefined;
-  /** На телефоне лист — отдельный экран и показывается только по этому флагу. */
+  /** On a phone the sheet is a separate screen, shown only when this is set. */
   open: boolean;
-  /** Список ещё грузится: вместо просьбы выбрать показываем призрак листа. */
+  /** The list is still loading: show a skeleton instead of asking to pick a message. */
   loading?: boolean;
-  /** Слово можно добавить прямо из текста, только если подписка своя. */
+  /** Keywords can be added straight from the text only for the user's own subscription. */
   canAddKeywords?: boolean;
   onRead: () => void;
   readPending: boolean;
-  /** Возврат к списку (кнопка видна только на телефоне). */
+  /** Back to the list (the button is visible on phones only). */
   onBack: () => void;
   onPrev: () => void;
   onNext: () => void;
@@ -34,9 +67,7 @@ export interface ReadingSheetProps {
   hasNext: boolean;
 }
 
-const DUPLICATE_FORMS: [string, string, string] = ['источнике', 'источниках', 'источниках'];
-
-/** Лист чтения: пост пузырём сообщения, найденные слова, дубли и действия. */
+/** The reading sheet: the post as a message bubble, matched words, duplicates and actions. */
 export function ReadingSheet({
   match,
   open,
@@ -50,17 +81,18 @@ export function ReadingSheet({
   hasPrev,
   hasNext,
 }: ReadingSheetProps): JSX.Element {
+  const t = useText(sheetText);
+
   if (!match) {
     return (
-      <section className={cx('reading-sheet', open && 'is-open')} aria-label="Выбранное сообщение">
+      <section className={cx('reading-sheet', open && 'is-open')} aria-label={t.selected}>
         {loading ? (
           <SkeletonSheet />
         ) : (
           <div className="reading-sheet__none">
-            <h2>Ничего не выбрано.</h2>
+            <h2>{t.nothing}</h2>
             <p>
-              Выберите сообщение в списке: <kbd aria-hidden="true">j</kbd>{' '}
-              <kbd aria-hidden="true">k</kbd>
+              {t.pick} <kbd aria-hidden="true">j</kbd> <kbd aria-hidden="true">k</kbd>
             </p>
           </div>
         )}
@@ -100,16 +132,12 @@ function Selected({
   const terms = termsOf(match);
   const unread = match.is_read === 0;
   const textRef = useRef<HTMLParagraphElement>(null);
+  const t = useText(sheetText);
 
   return (
-    <section className={cx('reading-sheet', open && 'is-open')} aria-label="Выбранное сообщение">
+    <section className={cx('reading-sheet', open && 'is-open')} aria-label={t.selected}>
       <header className="reading-sheet__head">
-        <IconButton
-          label="Назад к списку"
-          size="lg"
-          className="reading-sheet__back"
-          onClick={onBack}
-        >
+        <IconButton label={t.back} size="lg" className="reading-sheet__back" onClick={onBack}>
           <IconArrowLeft />
         </IconButton>
         <div className="reading-sheet__who">
@@ -118,20 +146,10 @@ function Selected({
         </div>
         <Pill>{match.subscription_name}</Pill>
         <div className="reading-sheet__nav">
-          <IconButton
-            label="Предыдущее сообщение"
-            aria-keyshortcuts="k"
-            disabled={!hasPrev}
-            onClick={onPrev}
-          >
+          <IconButton label={t.previous} aria-keyshortcuts="k" disabled={!hasPrev} onClick={onPrev}>
             <IconArrowUp />
           </IconButton>
-          <IconButton
-            label="Следующее сообщение"
-            aria-keyshortcuts="j"
-            disabled={!hasNext}
-            onClick={onNext}
-          >
+          <IconButton label={t.next} aria-keyshortcuts="j" disabled={!hasNext} onClick={onNext}>
             <IconArrowDown />
           </IconButton>
         </div>
@@ -157,7 +175,7 @@ function Selected({
 
         {terms.length > 0 && (
           <div className="reading-sheet__block">
-            <h3>Найденные слова</h3>
+            <h3>{t.terms}</h3>
             <ul className="reading-sheet__terms">
               {terms.map((term) => (
                 <li key={term}>
@@ -180,7 +198,7 @@ function Selected({
           rel="noreferrer"
           aria-keyshortcuts="o"
         >
-          Открыть в Telegram
+          {t.open}
         </Button>
         {unread ? (
           <Button
@@ -190,10 +208,10 @@ function Selected({
             aria-busy={readPending || undefined}
             aria-keyshortcuts="e"
           >
-            Прочитано
+            {t.markRead}
           </Button>
         ) : (
-          <p className="reading-sheet__state">Прочитано</p>
+          <p className="reading-sheet__state">{t.read}</p>
         )}
       </footer>
     </section>
@@ -208,11 +226,12 @@ function Duplicates({ match }: { match: Match }): JSX.Element {
   });
 
   const count = match.duplicate_count;
+  const t = useText(sheetText);
   const list = data ?? [];
 
   return (
     <div className="reading-sheet__block">
-      <h3>Дубли</h3>
+      <h3>{t.duplicates}</h3>
       <button
         type="button"
         className="reading-sheet__dups-toggle"
@@ -225,9 +244,7 @@ function Duplicates({ match }: { match: Match }): JSX.Element {
             <Avatar key={duplicate.id} name={sourceName(duplicate)} size="xs" />
           ))}
         </span>
-        <span className="reading-sheet__dups-text">
-          Это же сообщение ещё в {count} {pluralRu(count, DUPLICATE_FORMS)}
-        </span>
+        <span className="reading-sheet__dups-text">{t.sameMessage(count)}</span>
         <IconChevronDown className="reading-sheet__dups-chevron" />
       </button>
       <ul className="reading-sheet__dups" id={`dups-${match.id}`} hidden={!open}>

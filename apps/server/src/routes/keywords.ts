@@ -4,18 +4,19 @@ import { getDb } from '../db/index.js';
 import { listKeywords } from '../db/subscriptions.js';
 import { getAccess } from '../db/members.js';
 import { currentUser } from '../auth/plugin.js';
-import { ownedSubscription, readableSubscription, READ_ONLY_MESSAGE } from '../auth/access.js';
+import { ownedSubscription, readableSubscription } from '../auth/access.js';
+import { ApiError } from '../i18n/api.js';
 import { nowSec, type KeywordRow } from '../db/types.js';
 import { normalizeTerm } from '../matching/normalize.js';
 
 const createBody = z.object({
   term: z.string().trim().min(1).max(100),
   kind: z.enum(['include', 'require', 'exclude']),
-  /** null или отсутствие — общее слово для всей группы поиска. */
+  /** null or absent: a keyword for the whole subscription. */
   source_id: z.number().int().positive().nullable().optional(),
 });
 
-/** За один раз можно добавить не больше стольких слов: список из подборки, а не выгрузка словаря. */
+/** Most keywords per request: enough for a curated list, not for a dictionary dump. */
 const BULK_LIMIT = 300;
 
 const bulkBody = z.object({
@@ -31,9 +32,10 @@ type SkipReason = 'duplicate' | 'too_long' | 'only_punctuation';
 const BULK_KINDS: BulkKind[] = ['require', 'include', 'exclude'];
 
 /**
- * Добавляет общие слова подписки пачкой, в одной транзакции. Негодные слова не ломают пачку:
- * они попадают в `skipped` с причиной. Дубль считается по нормализованному виду
- * («Vue.js» и «vue js» — одно и то же слово для матчера), в пределах вида и общих слов.
+ * Adds shared keywords of a subscription in one transaction. A bad keyword does
+ * not fail the batch: it is listed in `skipped` with a reason. Duplicates are
+ * compared in normalised form (“Vue.js” and “vue js” are one keyword to the
+ * matcher), within the same kind among shared keywords.
  */
 function addKeywordsBulk(subscriptionId: number, lists: z.infer<typeof bulkBody>) {
   const db = getDb();
@@ -84,18 +86,9 @@ function addKeywordsBulk(subscriptionId: number, lists: z.infer<typeof bulkBody>
 }
 
 export async function keywordRoutes(app: FastifyInstance): Promise<void> {
-  app.get<{ Params: { id: string } }>('/api/subscriptions/:id/keywords', async (request, reply) => {
+  app.get<{ Params: { id: string } }>('/api/subscriptions/:id/keywords', async (request) => {
     const subscriptionId = Number(request.params.id);
-    if (
-      !readableSubscription(
-        reply,
-        subscriptionId,
-        currentUser(request).id,
-        'Группа поиска не найдена',
-      )
-    ) {
-      return reply;
-    }
+    readableSubscription(subscriptionId, currentUser(request).id);
     return listKeywords(subscriptionId);
   });
 
@@ -103,37 +96,26 @@ export async function keywordRoutes(app: FastifyInstance): Promise<void> {
     '/api/subscriptions/:id/keywords',
     async (request, reply) => {
       const subscriptionId = Number(request.params.id);
-      if (
-        !ownedSubscription(
-          reply,
-          subscriptionId,
-          currentUser(request).id,
-          'Группа поиска не найдена',
-        )
-      ) {
-        return reply;
-      }
+      ownedSubscription(subscriptionId, currentUser(request).id);
 
       const body = createBody.parse(request.body);
 
-      // Термин, от которого после нормализации ничего не остаётся, не сработает никогда.
+      // A term with nothing left after normalisation would never match.
       if (!normalizeTerm(body.term)) {
-        return reply
-          .code(400)
-          .send({ error: 'Ключевое слово состоит только из знаков препинания' });
+        throw new ApiError(400, (t) => t.keywordPunctuationOnly);
       }
 
       const sourceId = body.source_id ?? null;
       if (sourceId !== null) {
-        // Источник теперь общий, поэтому проверяем не его владельца, а факт
-        // привязки именно к этой группе поиска.
+        // Sources are shared between users, so what is checked is not who owns
+        // the source but that it is added to this subscription.
         const bound = getDb()
           .prepare(
             'SELECT id FROM subscription_sources WHERE subscription_id = ? AND source_id = ?',
           )
           .get(subscriptionId, sourceId);
         if (!bound) {
-          return reply.code(400).send({ error: 'Источник не привязан к этой группе поиска' });
+          throw new ApiError(400, (t) => t.sourceNotLinked);
         }
       }
 
@@ -144,7 +126,7 @@ export async function keywordRoutes(app: FastifyInstance): Promise<void> {
             AND source_id IS ?`,
         )
         .get(subscriptionId, body.kind, body.term, sourceId);
-      if (duplicate) return reply.code(409).send({ error: 'Такое ключевое слово уже есть' });
+      if (duplicate) throw new ApiError(409, (t) => t.keywordExists);
 
       const info = getDb()
         .prepare(
@@ -159,32 +141,18 @@ export async function keywordRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  app.post<{ Params: { id: string } }>(
-    '/api/subscriptions/:id/keywords/bulk',
-    async (request, reply) => {
-      const subscriptionId = Number(request.params.id);
-      if (
-        !ownedSubscription(
-          reply,
-          subscriptionId,
-          currentUser(request).id,
-          'Группа поиска не найдена',
-        )
-      ) {
-        return reply;
-      }
+  app.post<{ Params: { id: string } }>('/api/subscriptions/:id/keywords/bulk', async (request) => {
+    const subscriptionId = Number(request.params.id);
+    ownedSubscription(subscriptionId, currentUser(request).id);
 
-      const lists = bulkBody.parse(request.body);
-      const total = lists.require.length + lists.include.length + lists.exclude.length;
-      if (total > BULK_LIMIT) {
-        return reply
-          .code(400)
-          .send({ error: `За один раз можно добавить не больше ${BULK_LIMIT} слов` });
-      }
+    const lists = bulkBody.parse(request.body);
+    const total = lists.require.length + lists.include.length + lists.exclude.length;
+    if (total > BULK_LIMIT) {
+      throw new ApiError(400, (t) => t.tooManyKeywords(BULK_LIMIT));
+    }
 
-      return addKeywordsBulk(subscriptionId, lists);
-    },
-  );
+    return addKeywordsBulk(subscriptionId, lists);
+  });
 
   app.delete<{ Params: { keywordId: string } }>(
     '/api/keywords/:keywordId',
@@ -198,10 +166,10 @@ export async function keywordRoutes(app: FastifyInstance): Promise<void> {
       const access = keyword ? getAccess(keyword.subscription_id, user.id) : undefined;
 
       if (access?.role === 'member') {
-        return reply.code(403).send({ error: READ_ONLY_MESSAGE });
+        throw new ApiError(403, (t) => t.readOnly);
       }
 
-      // Чужое слово, как и раньше, удаляется «успешно» и без последствий.
+      // Deleting someone else’s keyword “succeeds” and does nothing.
       if (access) getDb().prepare('DELETE FROM keywords WHERE id = ?').run(keywordId);
       reply.code(204);
     },

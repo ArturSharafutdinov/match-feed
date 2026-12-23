@@ -2,14 +2,14 @@ import { getDb } from './index.js';
 import type { MatchRow } from './types.js';
 
 export interface MatchFilter {
-  /** Обязателен: лента никогда не должна показывать чужие совпадения. */
+  /** Required: the feed must never show other people’s matches. */
   userId: number;
   subscriptionId?: number;
   sourceId?: number;
   unreadOnly?: boolean;
-  /** Полнотекстовый запрос по накопленному архиву. */
+  /** Full-text query over the collected archive. */
   query?: string;
-  /** Границы по дате самого сообщения, unix-секунды. */
+  /** Bounds on the date of the message itself, in Unix seconds. */
   from?: number;
   to?: number;
   cursor?: number;
@@ -32,19 +32,19 @@ export interface MatchPage {
 }
 
 /**
- * Прочитано ли совпадение для этого зрителя.
+ * Whether a match is read for this viewer.
  *
- * У владельца это флаг самой записи, у участника — личная строка в
- * `member_matches`. Строки нет — значит, совпадение накопилось до его
- * подключения (или пока подписка была у него заглушена) и новым не считается.
+ * For the owner it is the flag on the record, for a member their own row in
+ * `member_matches`. No row means the match piled up before they joined (or while
+ * they had the subscription muted) and does not count as new.
  */
 const VIEWER_READ = 'CASE WHEN sub.user_id = ? THEN m.is_read ELSE COALESCE(mm.is_read, 1) END';
 
 export function queryMatches(filter: MatchFilter): MatchPage {
   const limit = Math.min(filter.limit ?? DEFAULT_LIMIT, MAX_LIMIT);
 
-  // Порядок параметров повторяет порядок вхождения в SQL: сначала список
-  // выбора и соединение, затем условия.
+  // Parameters follow the order of placeholders in the SQL: the select list and
+  // the join first, then the conditions.
   const params: unknown[] = [filter.userId, filter.userId];
   const where: string[] = ['m.dup_of_match_id IS NULL', '(sub.user_id = ? OR sm.id IS NOT NULL)'];
   params.push(filter.userId);
@@ -115,10 +115,10 @@ export function queryMatches(filter: MatchFilter): MatchPage {
 }
 
 /**
- * Пользовательский текст в синтаксис FTS5.
+ * Turns user input into FTS5 syntax.
  *
- * Спецсимволы вырезаем, а не экранируем: строка поиска — это поле для слов,
- * и падать с ошибкой синтаксиса на кавычке в запросе она не должна.
+ * Special characters are dropped rather than escaped: the search box is for
+ * words and must not fail with a syntax error on a quote.
  */
 function ftsExpression(query: string | undefined): string | null {
   if (!query) return null;
@@ -130,7 +130,7 @@ function ftsExpression(query: string | undefined): string | null {
   return terms.map((term) => `"${term}"`).join(' AND ');
 }
 
-/** Доступ к подписке на чтение: своя либо та, в которой пользователь участник. */
+/** Read access to a subscription: one’s own, or one the user is a member of. */
 const READABLE = `(sub.user_id = ? OR EXISTS (
   SELECT 1 FROM subscription_members sm WHERE sm.subscription_id = sub.id AND sm.user_id = ?))`;
 
@@ -166,7 +166,7 @@ export function unreadStats(userId: number): Stats {
     )
     .all(userId) as { gid: number; n: number }[];
 
-  // У участника непрочитанное считается по его личным строкам, а не по флагу владельца.
+  // A member’s unread count comes from their own rows, not from the owner’s flag.
   const shared = db
     .prepare(
       `SELECT sm.subscription_id AS gid, COUNT(*) AS n
@@ -199,7 +199,7 @@ export function markRead(matchId: number, userId: number): void {
   );
 }
 
-/** Обратное действие к `markRead`: у того же зрителя запись снова новая. */
+/** The reverse of `markRead`: the record is new again for the same viewer. */
 export function markUnread(matchId: number, userId: number): void {
   const db = getDb();
   db.prepare(`UPDATE matches SET is_read = 0 WHERE id = ? AND ${OWNED}`).run(matchId, userId);
@@ -209,7 +209,7 @@ export function markUnread(matchId: number, userId: number): void {
   );
 }
 
-/** Совпадение, если пользователю оно доступно: из своей подписки или общей. */
+/** The match, if the user may see it: from their own or a shared subscription. */
 export function readableMatch(matchId: number, userId: number): MatchRow | undefined {
   return getDb()
     .prepare(

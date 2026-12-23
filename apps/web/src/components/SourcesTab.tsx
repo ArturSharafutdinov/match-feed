@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
+import { useText } from '../i18n/locale';
 import { AttachedSets } from './AttachedSets';
 import { ReusePicker } from './sources/ReusePicker';
 import { SourceRow } from './sources/SourceRow';
@@ -11,9 +12,10 @@ import { ErrorState } from './ui/ErrorState';
 import { Note } from './ui/Note';
 import { SkeletonRows } from './ui/Skeleton';
 import { TextField } from './ui/TextField';
+import { sourcesTabText } from './SourcesTab.text';
 import './sources/sources-tab.css';
 
-/** Отложенное добавление источника, ждущее подтверждения. */
+/** A source addition held back until the user confirms it. */
 interface PendingAdd {
   what: string;
   run: () => void;
@@ -26,12 +28,13 @@ export function SourcesTab({
   subscriptionId: number;
   readOnlyFor?: string;
 }): JSX.Element {
-  // Чужую подписку участник только читает: имя владельца в подсказке заодно говорит, к кому идти с просьбой.
+  // A member only reads someone else’s subscription; naming the owner also tells them whom to ask.
   const readOnly = readOnlyFor !== undefined;
   const [input, setInput] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingAdd | null>(null);
   const queryClient = useQueryClient();
+  const t = useText(sourcesTabText);
 
   const {
     data: sources,
@@ -52,8 +55,8 @@ export function SourcesTab({
     queryFn: () => api.setsOfSubscription(subscriptionId),
   });
 
-  // API не говорит, откуда пришёл источник, поэтому происхождение выводим по составу
-  // подключённых наборов: источник из набора нельзя убрать, не отключив набор.
+  // The API doesn’t say where a source came from, so it is derived from the contents of the
+  // attached sets: a source from a set can’t be removed without detaching the set.
   const attachedSets = attached ?? [];
   const members = useQueries({
     queries: attachedSets.map((set) => ({
@@ -68,14 +71,13 @@ export function SourcesTab({
     }
   });
 
-  // Пустые «любое из» и «обязательные» означают «забирать всё»: у источника,
-  // добавленного до настройки слов, совпадёт каждое сообщение. Стоп-слова от
-  // этого не спасают — они только вычитают.
+  // Empty “any of” and “required” lists mean “take everything”: every message of a source added
+  // before the keywords are set will match. Stop words don’t help, they only subtract.
   const catchesEverything =
     keywords !== undefined &&
     !keywords.some((keyword) => keyword.kind === 'include' || keyword.kind === 'require');
 
-  /** Спросить подтверждение, если подписка пока ловит всё подряд. */
+  /** Asks for confirmation while the subscription still catches everything. */
   const guard = (what: string, run: () => void) => {
     if (catchesEverything) setPending({ what, run });
     else run();
@@ -101,16 +103,12 @@ export function SourcesTab({
 
   return (
     <div className="sources">
-      {readOnly && (
-        <p className="sources__hint sources__hint--lead">
-          Источники ведёт {readOnlyFor}. Здесь они только для чтения.
-        </p>
-      )}
+      {readOnly && <p className="sources__hint sources__hint--lead">{t.managedBy(readOnlyFor)}</p>}
 
       {!readOnly && (
         <form
           className="sources__add"
-          aria-label="Добавить источник"
+          aria-label={t.formLabel}
           onSubmit={(event) => {
             event.preventDefault();
             const value = input.trim();
@@ -119,10 +117,10 @@ export function SourcesTab({
         >
           <TextField
             className="sources__input"
-            label="Ссылка на группу или канал"
+            label={t.inputLabel}
             hideLabel
             size="lg"
-            placeholder="https://t.me/имя_группы или @имя"
+            placeholder={t.placeholder}
             value={input}
             onChange={(event) => setInput(event.target.value)}
           />
@@ -133,15 +131,11 @@ export function SourcesTab({
             disabled={add.isPending}
             aria-busy={add.isPending || undefined}
           >
-            {add.isPending ? 'Проверяю…' : 'Добавить'}
+            {add.isPending ? t.checking : t.add}
           </Button>
         </form>
       )}
-      {!readOnly && (
-        <p className="sources__hint">
-          Только публичные группы и каналы. Приватные чаты и ссылки-приглашения читать нельзя.
-        </p>
-      )}
+      {!readOnly && <p className="sources__hint">{t.publicOnly}</p>}
 
       {error && (
         <Note tone="danger" className="sources__note">
@@ -152,7 +146,7 @@ export function SourcesTab({
       {pending && (
         <Note
           className="sources__note"
-          title="У подписки пока нет ключевых слов."
+          title={t.noKeywordsTitle}
           actions={
             <>
               <Button
@@ -160,7 +154,7 @@ export function SourcesTab({
                 to={`/subscriptions/${subscriptionId}/keywords`}
                 onClick={() => setPending(null)}
               >
-                Сначала задать слова
+                {t.setKeywordsFirst}
               </Button>
               <Button
                 onClick={() => {
@@ -168,20 +162,16 @@ export function SourcesTab({
                   setPending(null);
                 }}
               >
-                Всё равно добавить
+                {t.addAnyway}
               </Button>
               <Button variant="text" onClick={() => setPending(null)}>
-                Отмена
+                {t.cancel}
               </Button>
             </>
           }
         >
-          Пустые списки «любое из» и «обязательные» означают «забирать всё»: сразу после добавления
-          в ленту попадут последние 50 сообщений <mark>{pending.what}</mark>, а дальше будут падать
-          все новые подряд.
-          <span className="sources__quiet">
-            Если вы собирались следить за источником целиком — так и задумано, продолжайте.
-          </span>
+          {t.catchesEverything(pending.what)}
+          <span className="sources__quiet">{t.intended}</span>
         </Note>
       )}
 
@@ -203,29 +193,21 @@ export function SourcesTab({
 
       <section className="sources__section" aria-labelledby="sources-heading">
         <h2 className="sources__heading" id="sources-heading">
-          Источники
+          {t.sources}
           <Count value={list.length} variant="soft" />
         </h2>
 
-        {isLoading && (
-          <SkeletonRows className="sources__skeleton" label="Загружаю источники…" count={3} />
-        )}
+        {isLoading && <SkeletonRows className="sources__skeleton" label={t.loading} count={3} />}
 
         {isError && (
-          <ErrorState
-            title="Не удалось загрузить источники."
-            onRetry={() => void refetch()}
-            retrying={isFetching}
-          >
-            Сервер не ответил. Проверьте соединение и повторите попытку.
+          <ErrorState title={t.loadFailed} onRetry={() => void refetch()} retrying={isFetching}>
+            {t.noResponse}
           </ErrorState>
         )}
 
         {sources && list.length === 0 && (
-          <EmptyState size="sm" headingLevel={3} title="Источников пока нет">
-            {readOnly
-              ? 'Владелец пока ничего не добавил.'
-              : 'Вставьте ссылку на публичный канал или группу в поле выше либо подключите набор источников.'}
+          <EmptyState size="sm" headingLevel={3} title={t.emptyTitle}>
+            {readOnly ? t.emptyReadOnly : t.empty}
           </EmptyState>
         )}
 

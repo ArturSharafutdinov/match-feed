@@ -31,7 +31,7 @@
   flex-direction: column;
 }
 
-/* Кнопка меню нужна только там, где боковая колонка превращается в ящик. */
+/* The menu button is needed only where the sidebar turns into a drawer. */
 .menu-button.ui-icon-button {
   display: none;
 }

@@ -1,4 +1,4 @@
-/* Строка приглашения: код слева, действия справа, подсказки ниже. Разделитель между строками рисует список. */
+/* Invite row: code on the left, actions on the right, hints below. The list draws the dividers. */
 .invite-row {
   padding: var(--s-4) 0;
 }

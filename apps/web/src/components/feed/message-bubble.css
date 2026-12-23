@@ -17,7 +17,7 @@
   border-radius: var(--r-bubble) var(--r-bubble) var(--r-bubble) var(--r-tail);
 }
 
-/* «Хвостик» у монограммы: маленький треугольник того же цвета, что и пузырь. */
+/* The tail by the monogram: a small triangle in the bubble's color. */
 .message-bubble__body::before {
   content: '';
   position: absolute;

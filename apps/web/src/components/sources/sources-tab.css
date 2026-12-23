@@ -1,4 +1,4 @@
-/* Вкладка «Источники»: форма добавления, пояснения и два раздела. Разделы отделяет воздух, а не линии. */
+/* The Sources tab: the add form, explanations and two sections, separated by space rather than rules. */
 .sources__add {
   display: flex;
   align-items: flex-start;
@@ -29,7 +29,7 @@
   margin-top: var(--s-4);
 }
 
-/* Вторая фраза плашки: что делать, если так и задумано. Тише основной. */
+/* The note’s second sentence: what to do if this is intended. Quieter than the main one. */
 .sources__quiet {
   display: block;
   margin-top: var(--s-2);
@@ -49,7 +49,7 @@
   font-weight: 700;
 }
 
-/* Скелет рассчитан на колонку списка с отступом 20px; здесь отступ листа уже есть. */
+/* The skeleton is built for a list column with 20px padding; the sheet already provides it here. */
 .sources__skeleton .ui-skeleton__label,
 .sources__skeleton .ui-skeleton__row {
   padding-inline: var(--s-3);

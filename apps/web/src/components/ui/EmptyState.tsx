@@ -9,13 +9,13 @@ interface EmptyStateStep {
 
 export interface EmptyStateProps {
   title: string;
-  /** Пояснение: что произошло и что делать дальше. */
+  /** What happened and what to do next. */
   children?: ReactNode;
-  /** Кнопки и ссылки действий. */
+  /** Action buttons and links. */
   actions?: ReactNode;
-  /** Крупная мятная пилюля «0» слева: «Inbox zero» как маленькая победа. */
+  /** Large mint “0” pill on the left: inbox zero as a small win. */
   zero?: boolean;
-  /** Реальная последовательность шагов (для первого запуска): оправдывает нумерацию. */
+  /** A real sequence of steps (first run), which is what justifies numbering them. */
   steps?: EmptyStateStep[];
   size?: 'md' | 'sm';
   headingLevel?: 2 | 3;
@@ -23,8 +23,8 @@ export interface EmptyStateProps {
 }
 
 /**
- * Пустое состояние. Стоит в начале колонки и выровнено по левому краю:
- * пустота — приглашение к действию, а не повод рисовать картинку.
+ * Empty state, left-aligned at the top of the column: emptiness is an invitation
+ * to act, not an occasion for an illustration.
  */
 export function EmptyState({
   title,

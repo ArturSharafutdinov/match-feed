@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { setLocale } from './i18n/locale';
+import { setLocale, useText } from './i18n/locale';
 import { Route, Routes } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Layout } from './components/Layout';
@@ -13,13 +13,17 @@ import { LoginPage } from './LoginPage';
 import { useEvents, type FeedEvent } from './useEvents';
 import { api, UnauthorizedError, type Subscription } from './api';
 
+const en = { allNew: 'All new' };
+const ru: typeof en = { allNew: 'Все новые' };
+const appText = { en, ru };
+
 export function App(): JSX.Element {
   const queryClient = useQueryClient();
 
   const { data: me, isLoading } = useQuery({
     queryKey: ['me'],
     queryFn: api.me,
-    // Отсутствие сессии — обычное состояние, а не сбой: повторять запрос незачем.
+    // Having no session is a normal state, not a failure, so there is nothing to retry.
     retry: (_count, error) => !(error instanceof UnauthorizedError),
   });
 
@@ -40,6 +44,7 @@ export function App(): JSX.Element {
 function Workspace({ isAdmin }: { isAdmin: boolean }): JSX.Element {
   const [throttled, setThrottled] = useState<string[]>([]);
   const queryClient = useQueryClient();
+  const t = useText(appText);
 
   const handleEvent = useCallback(
     (event: FeedEvent) => {
@@ -58,7 +63,7 @@ function Workspace({ isAdmin }: { isAdmin: boolean }): JSX.Element {
   return (
     <Layout isAdmin={isAdmin} throttled={throttled}>
       <Routes>
-        <Route path="/" element={<MatchFeed title="Все новые" />} />
+        <Route path="/" element={<MatchFeed title={t.allNew} />} />
         <Route path="/subscriptions/:id" element={<SubscriptionPage />} />
         <Route path="/subscriptions/:id/:tab" element={<SubscriptionPage />} />
         <Route path="/source-sets" element={<SourceSetsPage />} />

@@ -2,8 +2,8 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-// Тестам нужна валидная конфигурация и своя одноразовая база — настоящие
-// ключи Telegram не используются, до сети дело не доходит.
+// Tests need a valid configuration and a throwaway database of their own. No real
+// Telegram keys are used, and nothing reaches the network.
 process.env.TG_API_ID = '1';
 process.env.TG_API_HASH = 'test';
 process.env.TG_SESSION = '';

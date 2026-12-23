@@ -1,11 +1,33 @@
 import type { MatchRow } from '../db/types.js';
+import type { Locale } from '../i18n/locale.js';
 
 /**
- * Сообщение о находке в боте: текст, кнопка под ним и разбор нажатий.
+ * The bot message about a match: its text, the button under it and parsing of
+ * button presses.
  *
- * Только отрисовка, без Telegram и базы. Сообщение живёт в двух видах: полное с
- * кнопкой «Просмотрено» и свёрнутое в строку с кнопкой «Вернуть».
+ * Rendering only, without Telegram or the database. A message has two forms: the
+ * full one with a “Mark as read” button and a collapsed one with “Mark as unread”.
  */
+
+const en = {
+  newMatch: '🔔 New match',
+  matched: (terms: string) => `Matched: ${terms}`,
+  markRead: '✓ Mark as read',
+  read: (subscriptionName: string | undefined) =>
+    subscriptionName ? `✓ Read · ${subscriptionName}` : '✓ Read',
+  markUnread: '↩️ Mark as unread',
+};
+
+const ru: typeof en = {
+  newMatch: '🔔 Новое совпадение',
+  matched: (terms) => `Сработало: ${terms}`,
+  markRead: '✓ Просмотрено',
+  read: (subscriptionName) =>
+    subscriptionName ? `✓ Просмотрено · ${subscriptionName}` : '✓ Просмотрено',
+  markUnread: '↩️ Вернуть',
+};
+
+const matchText = { en, ru };
 
 export interface MatchMessage {
   text: string;
@@ -26,11 +48,13 @@ export function parseMatchAction(data: string): MatchAction | null {
 export function newMatchMessage(
   match: MatchRow,
   subscriptionName: string | undefined,
+  locale: Locale,
 ): MatchMessage {
+  const t = matchText[locale];
   const terms = (JSON.parse(match.matched_terms) as string[]).join(', ');
   const text = [
-    subscriptionName ? `🔔 ${subscriptionName}` : '🔔 Новое совпадение',
-    terms ? `Сработало: ${terms}` : null,
+    subscriptionName ? `🔔 ${subscriptionName}` : t.newMatch,
+    terms ? t.matched(terms) : null,
     '',
     trim(match.text, 600),
     '',
@@ -39,16 +63,18 @@ export function newMatchMessage(
     .filter((line) => line !== null)
     .join('\n');
 
-  return { text, button: { text: '✓ Просмотрено', data: `match:read:${match.id}` } };
+  return { text, button: { text: t.markRead, data: `match:read:${match.id}` } };
 }
 
 export function viewedMatchMessage(
   match: MatchRow,
   subscriptionName: string | undefined,
+  locale: Locale,
 ): MatchMessage {
+  const t = matchText[locale];
   return {
-    text: `✓ Просмотрено${subscriptionName ? ` · ${subscriptionName}` : ''}\n${match.link}`,
-    button: { text: '↩️ Вернуть', data: `match:unread:${match.id}` },
+    text: `${t.read(subscriptionName)}\n${match.link}`,
+    button: { text: t.markUnread, data: `match:unread:${match.id}` },
   };
 }
 

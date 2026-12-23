@@ -1,25 +1,25 @@
 /*
- * Дизайн-токены Match Feed («Входящие»).
+ * Design tokens of Match Feed.
  *
- * Принципы, из-за которых значения такие:
- *  — один акцент: мята. Ею отмечено непрочитанное, главное действие и найденные
- *    слова. Всё остальное нейтральное, поэтому акцент остаётся сигналом;
- *  — форма говорит о роли: радиус зависит от того, что это (лист, ряд, поле,
- *    метка), а не один на все случаи;
- *  — без теней и градиентов: поверхности разделяются тоном и отступом;
- *  — Unbounded только для логотипа, заголовков экранов, цифр и заголовков
- *    пустых состояний. Всё прочее набрано Onest.
+ * The principles behind the values:
+ *  - one accent, mint: it marks unread items, the main action and matched terms.
+ *    Everything else is neutral, so that the accent stays a signal;
+ *  - shape tells the role: the radius depends on what a thing is (sheet, row,
+ *    field, label), not one radius for everything;
+ *  - no shadows or gradients: surfaces are separated by tone and spacing;
+ *  - Unbounded is only for the logo, screen titles, numbers and empty state
+ *    titles. Everything else is set in Onest.
  *
- * Пары цветов проверены на контраст: текст ≥ 4.5:1, границы полей и значимые
- * элементы ≥ 3:1. Менять значения без пересчёта нельзя.
+ * Color pairs are contrast-checked: text ≥ 4.5:1, field borders and meaningful
+ * elements ≥ 3:1. Do not change a value without rechecking.
  *
- * Брейкпоинты (в CSS пишутся числом, переменные в медиа-запросах не работают):
- *   >1240  полная сетка: боковая колонка 264 · список 400 · лист чтения
- *   ≤1240  уже колонки (232 · 360)
- *   ≤1023  стек экранов: боковая колонка — ящик, лист чтения — отдельный экран
+ * Breakpoints (written as numbers: variables do not work in media queries):
+ *   >1240  full grid: sidebar 264 · list 400 · reading sheet
+ *   ≤1240  narrower columns (232 · 360)
+ *   ≤1023  stacked screens: the sidebar is a drawer, the reading sheet its own screen
  */
 :root {
-  /* поверхности */
+  /* surfaces */
   --bg: #eef3f1;
   --surface: #ffffff;
   --surface-2: #e6edea;
@@ -27,37 +27,37 @@
   --bubble: #e6edea;
   --scrim: rgba(20, 33, 29, 0.4);
 
-  /* текст и линии */
+  /* text and lines */
   --ink: #14211d;
   --ink-2: #566761;
   --line: #dce5e1;
   --line-input: #74877f;
 
-  /* акцент */
+  /* accent */
   --accent: #34d8a0;
   --on-accent: #0a2a21;
   --accent-text: #0a765a;
   --accent-tint: #d3f5e8;
 
-  /* ошибка */
+  /* error */
   --danger: #b53428;
   --on-danger: #ffffff;
   --danger-tint: #fbe4e0;
 
   --focus: var(--accent-text);
 
-  /* аватары-монограммы: тон выводится из названия, насыщенность и светлота общие */
+  /* monogram avatars: the hue comes from the name, saturation and lightness are shared */
   --av-s: 55%;
   --av-bg-l: 86%;
   --av-fg-l: 24%;
 
   color-scheme: light;
 
-  /* шрифты */
+  /* fonts */
   --font-ui: 'Onest Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-display: 'Unbounded Variable', 'Onest Variable', system-ui, sans-serif;
 
-  /* шкала: 12 / 13 / 14 / 15 / 16 / 18 / 22 / 28 */
+  /* type scale: 12 / 13 / 14 / 15 / 16 / 18 / 22 / 28 */
   --fs-12: 0.75rem;
   --fs-13: 0.8125rem;
   --fs-14: 0.875rem;
@@ -67,7 +67,7 @@
   --fs-22: 1.375rem;
   --fs-28: 1.75rem;
 
-  /* отступы, шаг 4px */
+  /* spacing, 4px step */
   --s-1: 4px;
   --s-2: 8px;
   --s-3: 12px;
@@ -78,7 +78,7 @@
   --s-9: 48px;
   --s-10: 64px;
 
-  /* радиусы по роли */
+  /* radii by role */
   --r-sheet: 28px;
   --r-dialog: 24px;
   --r-row: 16px;
@@ -88,14 +88,14 @@
   --r-field: 12px;
   --r-pill: 999px;
 
-  /* сетка */
+  /* grid */
   --side: 264px;
   --list: 400px;
   --gap-sheet: 12px;
   --tap: 44px;
 }
 
-/* Колонки уже на средних экранах; на ≤1023px сетка превращается в стек экранов. */
+/* Narrower columns on medium screens; at ≤1023px the grid becomes stacked screens. */
 @media (max-width: 1240px) {
   :root {
     --side: 232px;

@@ -50,7 +50,7 @@ async function subscriptionOf(userId: number, name: string): Promise<number> {
   return response.json().id as number;
 }
 
-/** Резолвленный источник, привязанный к подписке напрямую. */
+/** A resolved source added to the subscription directly. */
 function seedSource(subscriptionId: number, username: string): number {
   const db = getDb();
   const sourceId = Number(
@@ -83,10 +83,10 @@ async function setWith(userId: number, name: string, sourceIds: number[]): Promi
 const sourcesOf = async (subscriptionId: number, userId = 1) =>
   (await as(userId)({ method: 'GET', url: `/api/subscriptions/${subscriptionId}/sources` })).json();
 
-describe('наборы источников', () => {
-  it('подключение набора добавляет все его источники в подписку', async () => {
-    const staging = await subscriptionOf(1, 'Заготовка');
-    const set = await setWith(1, 'б/у товары', [
+describe('source sets', () => {
+  it('adds all sources of an attached set to the subscription', async () => {
+    const staging = await subscriptionOf(1, 'Staging');
+    const set = await setWith(1, 'Second-hand', [
       seedSource(staging, 'alpha'),
       seedSource(staging, 'beta'),
     ]);
@@ -103,12 +103,12 @@ describe('наборы источников', () => {
     expect(await sourcesOf(target)).toHaveLength(2);
   });
 
-  it('источник, добавленный в набор позже, появляется во всех подписках', async () => {
-    const staging = await subscriptionOf(1, 'Заготовка');
-    const set = await setWith(1, 'б/у товары', [seedSource(staging, 'alpha')]);
+  it('brings a source added to a set later into every subscription', async () => {
+    const staging = await subscriptionOf(1, 'Staging');
+    const set = await setWith(1, 'Second-hand', [seedSource(staging, 'alpha')]);
 
-    const first = await subscriptionOf(1, 'Первая');
-    const second = await subscriptionOf(1, 'Вторая');
+    const first = await subscriptionOf(1, 'First');
+    const second = await subscriptionOf(1, 'Second');
     for (const id of [first, second]) {
       await as(1)({
         method: 'POST',
@@ -117,7 +117,7 @@ describe('наборы источников', () => {
       });
     }
 
-    // Это и есть смысл наборов: добавили барахолку один раз — работает везде.
+    // The point of sets: add a channel once and it works everywhere.
     await as(1)({
       method: 'POST',
       url: `/api/source-sets/${set}/sources`,
@@ -128,11 +128,11 @@ describe('наборы источников', () => {
     expect(await sourcesOf(second)).toHaveLength(2);
   });
 
-  it('удаление источника из набора убирает его из подписок', async () => {
-    const staging = await subscriptionOf(1, 'Заготовка');
+  it('removes a source from subscriptions when it leaves the set', async () => {
+    const staging = await subscriptionOf(1, 'Staging');
     const alpha = seedSource(staging, 'alpha');
-    const set = await setWith(1, 'б/у товары', [alpha, seedSource(staging, 'beta')]);
-    const target = await subscriptionOf(1, 'Цель');
+    const set = await setWith(1, 'Second-hand', [alpha, seedSource(staging, 'beta')]);
+    const target = await subscriptionOf(1, 'Target');
     await as(1)({
       method: 'POST',
       url: `/api/subscriptions/${target}/source-sets`,
@@ -147,16 +147,16 @@ describe('наборы источников', () => {
   });
 
   /**
-   * Ручная связь не должна «присваиваться» набору при его подключении: иначе
-   * отключение набора унесло бы её вместе с совпадениями и ключевыми словами.
+   * A link added by hand must not be taken over by a set being attached, or
+   * detaching the set would take it away with its matches and keywords.
    */
-  it('источник, добавленный вручную, переживает подключение и отключение набора', async () => {
-    const staging = await subscriptionOf(1, 'Заготовка');
-    const shared = seedSource(staging, 'общий');
-    const set = await setWith(1, 'б/у товары', [shared]);
+  it('keeps a source added by hand through attaching and detaching a set', async () => {
+    const staging = await subscriptionOf(1, 'Staging');
+    const shared = seedSource(staging, 'common');
+    const set = await setWith(1, 'Second-hand', [shared]);
 
-    const target = await subscriptionOf(1, 'Цель');
-    // Тот же самый источник пользователь уже добавил в подписку руками.
+    const target = await subscriptionOf(1, 'Target');
+    // The user has already added the very same source to the subscription by hand.
     getDb()
       .prepare(
         'INSERT INTO subscription_sources (subscription_id, source_id, created_at) VALUES (?, ?, 0)',
@@ -166,7 +166,7 @@ describe('наборы источников', () => {
       .prepare(
         `INSERT INTO matches (subscription_id, source_id, tg_message_id, text, text_hash,
                               message_date, link, created_at)
-         VALUES (?, ?, 1, 'находка', 'h', 0, 'https://t.me/x/1', 0)`,
+         VALUES (?, ?, 1, 'find', 'h', 0, 'https://t.me/x/1', 0)`,
       )
       .run(target, shared);
 
@@ -176,7 +176,7 @@ describe('наборы источников', () => {
       payload: { source_set_id: set },
     });
 
-    // Подключение набора не должно присваивать себе уже существующую связь.
+    // Attaching the set must not take over the existing link.
     expect(
       getDb()
         .prepare(
@@ -191,11 +191,11 @@ describe('наборы источников', () => {
     expect(getDb().prepare('SELECT COUNT(*) AS n FROM matches').get()).toEqual({ n: 1 });
   });
 
-  it('удаление источника из набора не трогает ручную связь в другой подписке', async () => {
-    const staging = await subscriptionOf(1, 'Заготовка');
-    const shared = seedSource(staging, 'общий');
-    const set = await setWith(1, 'б/у товары', [shared]);
-    const target = await subscriptionOf(1, 'Цель');
+  it('leaves a manual link elsewhere alone when a source leaves the set', async () => {
+    const staging = await subscriptionOf(1, 'Staging');
+    const shared = seedSource(staging, 'common');
+    const set = await setWith(1, 'Second-hand', [shared]);
+    const target = await subscriptionOf(1, 'Target');
     await as(1)({
       method: 'POST',
       url: `/api/subscriptions/${target}/source-sets`,
@@ -204,16 +204,16 @@ describe('наборы источников', () => {
 
     await as(1)({ method: 'DELETE', url: `/api/source-sets/${set}/sources/${shared}` });
 
-    // В «Цель» источник пришёл из набора и уходит вместе с ним, а в «Заготовке»
-    // он был добавлен вручную и остаётся.
+    // In “Target” the source came from the set and goes with it; in “Staging” it
+    // was added by hand and stays.
     expect(await sourcesOf(target)).toHaveLength(0);
     expect(await sourcesOf(staging)).toHaveLength(1);
   });
 
-  it('отключение набора убирает пришедшие из него источники', async () => {
-    const staging = await subscriptionOf(1, 'Заготовка');
-    const set = await setWith(1, 'б/у товары', [seedSource(staging, 'alpha')]);
-    const target = await subscriptionOf(1, 'Цель');
+  it('removes the sources a set brought when the set is detached', async () => {
+    const staging = await subscriptionOf(1, 'Staging');
+    const set = await setWith(1, 'Second-hand', [seedSource(staging, 'alpha')]);
+    const target = await subscriptionOf(1, 'Target');
     await as(1)({
       method: 'POST',
       url: `/api/subscriptions/${target}/source-sets`,
@@ -225,9 +225,9 @@ describe('наборы источников', () => {
     expect(await sourcesOf(target)).toHaveLength(0);
   });
 
-  it('удаление набора не удаляет сами источники', async () => {
-    const staging = await subscriptionOf(1, 'Заготовка');
-    const set = await setWith(1, 'б/у товары', [seedSource(staging, 'alpha')]);
+  it('does not delete the sources when a set is deleted', async () => {
+    const staging = await subscriptionOf(1, 'Staging');
+    const set = await setWith(1, 'Second-hand', [seedSource(staging, 'alpha')]);
 
     await as(1)({ method: 'DELETE', url: `/api/source-sets/${set}` });
 
@@ -235,13 +235,13 @@ describe('наборы источников', () => {
     expect(await sourcesOf(staging)).toHaveLength(1);
   });
 
-  it('счётчики показывают состав набора и где он используется', async () => {
-    const staging = await subscriptionOf(1, 'Заготовка');
-    const set = await setWith(1, 'б/у товары', [
+  it('counts the sources of a set and where it is used', async () => {
+    const staging = await subscriptionOf(1, 'Staging');
+    const set = await setWith(1, 'Second-hand', [
       seedSource(staging, 'alpha'),
       seedSource(staging, 'beta'),
     ]);
-    const target = await subscriptionOf(1, 'Цель');
+    const target = await subscriptionOf(1, 'Target');
     await as(1)({
       method: 'POST',
       url: `/api/subscriptions/${target}/source-sets`,
@@ -253,11 +253,11 @@ describe('наборы источников', () => {
   });
 });
 
-describe('изоляция наборов', () => {
-  it('чужой набор не виден и не подключается', async () => {
-    const theirStaging = await subscriptionOf(2, 'Их заготовка');
-    const theirSet = await setWith(2, 'Их набор', [seedSource(theirStaging, 'alpha')]);
-    const mine = await subscriptionOf(1, 'Моя');
+describe('isolation of sets', () => {
+  it('hides someone else’s set and does not attach it', async () => {
+    const theirStaging = await subscriptionOf(2, 'Their staging');
+    const theirSet = await setWith(2, 'Their set', [seedSource(theirStaging, 'alpha')]);
+    const mine = await subscriptionOf(1, 'Mine');
 
     expect((await as(1)({ method: 'GET', url: '/api/source-sets' })).json()).toHaveLength(0);
 
@@ -269,10 +269,10 @@ describe('изоляция наборов', () => {
     expect(attached.statusCode).toBe(404);
   });
 
-  it('чужой источник нельзя положить в свой набор', async () => {
-    const theirStaging = await subscriptionOf(2, 'Их заготовка');
-    const theirSource = seedSource(theirStaging, 'чужой');
-    const mySet = await setWith(1, 'Мой набор', []);
+  it('does not let anyone put someone else’s source into their set', async () => {
+    const theirStaging = await subscriptionOf(2, 'Their staging');
+    const theirSource = seedSource(theirStaging, 'foreign');
+    const mySet = await setWith(1, 'My set', []);
 
     const response = await as(1)({
       method: 'POST',
@@ -282,15 +282,15 @@ describe('изоляция наборов', () => {
     expect(response.statusCode).toBe(404);
   });
 
-  it('чужой набор нельзя переименовать или удалить', async () => {
-    const theirSet = await setWith(2, 'Их набор', []);
+  it('does not let anyone rename or delete someone else’s set', async () => {
+    const theirSet = await setWith(2, 'Their set', []);
 
     expect(
       (
         await as(1)({
           method: 'PATCH',
           url: `/api/source-sets/${theirSet}`,
-          payload: { name: 'Моё' },
+          payload: { name: 'Mine now' },
         })
       ).statusCode,
     ).toBe(404);

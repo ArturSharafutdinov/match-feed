@@ -2,7 +2,7 @@ import type { SVGProps } from 'react';
 
 type IconProps = SVGProps<SVGSVGElement>;
 
-/** Общая основа: сетка 16, штрих 2, цвет берётся из текста. Размер задаёт CSS. */
+/** Shared base: 16 grid, stroke 2, color from the text. CSS sets the size. */
 const base = {
   viewBox: '0 0 16 16',
   fill: 'none',
@@ -82,7 +82,7 @@ export const IconMedia = (props: IconProps): JSX.Element => (
   </svg>
 );
 
-/** Треугольник с «!»: вырез рисуется цветом поверхности (`--icon-cut`). */
+/** Triangle with “!”: the cut-out is painted in the surface color (`--icon-cut`). */
 export const IconTriangle = (props: IconProps): JSX.Element => (
   <svg {...base} strokeWidth={1.8} {...props}>
     <path d="M8 1.6L15 14H1z" fill="currentColor" stroke="none" />

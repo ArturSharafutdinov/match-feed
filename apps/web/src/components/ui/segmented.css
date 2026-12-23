@@ -22,7 +22,7 @@
   color: var(--ink);
 }
 
-/* Выбранный вариант получает «плашку»: различие не держится на одном цвете. */
+/* The selected option gets a pill, so the difference does not rest on color alone. */
 .ui-segmented__option[aria-pressed='true'] {
   background: var(--surface);
   color: var(--ink);

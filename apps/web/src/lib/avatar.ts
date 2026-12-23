@@ -1,7 +1,7 @@
-/** Число тонов в палитре аватаров (см. `.ui-avatar--tone-N` в avatar.css). */
+/** Number of tones in the avatar palette (see `.ui-avatar--tone-N` in avatar.css). */
 const AVATAR_TONES = 7;
 
-/** Слова, которые не несут смысла для инициалов. */
+/** Russian prepositions and the like, which make meaningless initials. */
 const SKIP = new Set([
   'и',
   'в',
@@ -22,9 +22,9 @@ const SKIP = new Set([
 const letters = (word: string): string => word.replace(/[^\p{L}\p{N}]/gu, '');
 
 /**
- * Две буквы для круга: первые буквы первых двух значимых слов
- * («Барахолка Центр» → БЦ). Для одного слова — первые две буквы,
- * а для «MacBook» с внутренней заглавной — M и B.
+ * Two letters for the circle: the initials of the first two meaningful words
+ * (“Flea Market” → FM). A single word gives its first two letters, or, with an
+ * inner capital, the two capitals (“MacBook” → MB).
  */
 export function monogram(name: string): string {
   const words = name
@@ -46,7 +46,7 @@ export function monogram(name: string): string {
   return result.toLocaleUpperCase('ru');
 }
 
-/** Номер тона по названию: одно и то же название всегда получает один и тот же цвет. */
+/** Tone number for a name: the same name always gets the same color. */
 export function toneFor(name: string): number {
   let hash = 5381;
   for (const char of name) hash = (hash * 33 + char.charCodeAt(0)) >>> 0;

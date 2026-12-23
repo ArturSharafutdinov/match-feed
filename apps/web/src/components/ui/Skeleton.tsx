@@ -1,7 +1,13 @@
+import { useText } from '../../i18n/locale';
 import { cx } from '../../lib/cx';
 import './skeleton.css';
 
-/** Ширины строк в процентах; ряды циклически берут свой набор, чтобы скелет не выглядел штампом. */
+const skeletonText = {
+  en: { loadingFeed: 'Loading the feed…' },
+  ru: { loadingFeed: 'Загружаю ленту…' },
+};
+
+/** Line widths in percent; rows cycle through them so the skeleton does not look stamped out. */
 const PATTERNS: readonly (readonly string[])[] = [
   ['w45', 'w100', 'w80'],
   ['w30', 'w100', 'w60'],
@@ -17,21 +23,19 @@ const line = (width: string, key: string | number): JSX.Element => (
 
 export interface SkeletonRowsProps {
   count?: number;
-  /** Видимая подпись и текст для скринридера. */
+  /** Visible caption, also read by screen readers. */
   label?: string;
   className?: string;
 }
 
-/** Плоские ряды-призраки для загружающегося списка. Без мерцания. */
-export function SkeletonRows({
-  count = 6,
-  label = 'Загружаю ленту…',
-  className,
-}: SkeletonRowsProps): JSX.Element {
+/** Flat ghost rows for a loading list. No shimmer. */
+export function SkeletonRows({ count = 6, label, className }: SkeletonRowsProps): JSX.Element {
+  const t = useText(skeletonText);
+
   return (
     <div className={cx('ui-skeleton', className)} aria-busy="true">
       <p className="ui-skeleton__label" role="status">
-        {label}
+        {label ?? t.loadingFeed}
       </p>
       {Array.from({ length: count }, (_, index) => (
         <div key={index} className="ui-skeleton__row" aria-hidden="true">
@@ -47,7 +51,7 @@ export function SkeletonRows({
   );
 }
 
-/** Призрак листа чтения: шапка и пузырь. */
+/** Ghost of the reading sheet: header and bubble. */
 export function SkeletonSheet(): JSX.Element {
   return (
     <div className="ui-skeleton__sheet" aria-hidden="true">

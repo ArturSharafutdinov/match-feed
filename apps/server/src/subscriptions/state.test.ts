@@ -20,7 +20,7 @@ beforeEach(() => {
      DELETE FROM subscription_sources; DELETE FROM sources; DELETE FROM subscriptions;
      DELETE FROM app_state; DELETE FROM users;`,
   );
-  const names: Record<number, string> = { 1: 'Артур', 2: 'Мария', 3: 'Иван' };
+  const names: Record<number, string> = { 1: 'Alex', 2: 'Maria', 3: 'Ivan' };
   for (const id of [OWNER, MEMBER, STRANGER]) {
     db.prepare(
       `INSERT INTO users (id, telegram_user_id, telegram_chat_id, display_name, created_at)
@@ -39,7 +39,7 @@ function createSubscription(userId: number, name: string, enabled = 1): number {
 
 function share(subscriptionId: number, userId = MEMBER): void {
   const subscription = getSubscription(subscriptionId);
-  if (!subscription) throw new Error('нет подписки');
+  if (!subscription) throw new Error('no subscription');
   addMember(subscription, userId);
 }
 
@@ -50,7 +50,7 @@ function capture(): { events: AddressedEvent[]; stop: () => void } {
 }
 
 describe('resumedAtOnEnable', () => {
-  it('отсечка нужна только при включении из выключенного состояния', () => {
+  it('needs a cutoff only when turning on from off', () => {
     expect(resumedAtOnEnable(0, true)).toBeGreaterThan(0);
     expect(resumedAtOnEnable(1, true)).toBeNull();
     expect(resumedAtOnEnable(1, false)).toBeNull();
@@ -58,11 +58,11 @@ describe('resumedAtOnEnable', () => {
   });
 });
 
-describe('список статусов', () => {
-  it('свои идут первыми, внутри группы активные выше остановленных', () => {
-    const paused = createSubscription(OWNER, 'Ноутбуки', 0);
-    const active = createSubscription(OWNER, 'Приставки');
-    const theirs = createSubscription(STRANGER, 'Велосипеды');
+describe('list of statuses', () => {
+  it('puts own first and, within each group, active above stopped', () => {
+    const paused = createSubscription(OWNER, 'Laptops', 0);
+    const active = createSubscription(OWNER, 'Consoles');
+    const theirs = createSubscription(STRANGER, 'Bikes');
     share(theirs);
 
     const statuses = listStatuses(OWNER);
@@ -72,51 +72,51 @@ describe('список статусов', () => {
     expect(memberView.map((status) => status.id)).toEqual([theirs]);
   });
 
-  it('у своей подписки статус равен её включённости', () => {
-    createSubscription(OWNER, 'Приставки');
-    createSubscription(OWNER, 'Ноутбуки', 0);
+  it('takes the status of an own subscription from whether it is on', () => {
+    createSubscription(OWNER, 'Consoles');
+    createSubscription(OWNER, 'Laptops', 0);
 
     const byName = Object.fromEntries(listStatuses(OWNER).map((status) => [status.name, status]));
-    expect(byName['Приставки']).toMatchObject({
+    expect(byName['Consoles']).toMatchObject({
       active: true,
       own: true,
       ownerName: null,
       pausedByOwner: false,
     });
-    expect(byName['Ноутбуки']).toMatchObject({ active: false, own: true });
+    expect(byName['Laptops']).toMatchObject({ active: false, own: true });
   });
 
-  it('у чужой подписки видны владелец и причина, по которой она не активна', () => {
-    const subscription = createSubscription(OWNER, 'Приставки');
+  it('shows the owner of someone else’s subscription and why it is inactive', () => {
+    const subscription = createSubscription(OWNER, 'Consoles');
     share(subscription);
 
     expect(listStatuses(MEMBER)[0]).toMatchObject({
       active: true,
       own: false,
-      ownerName: 'Артур',
+      ownerName: 'Alex',
       pausedByOwner: false,
     });
 
-    // Заглушил сам участник.
+    // Muted by the member.
     setActive(MEMBER, subscription, false);
     expect(listStatuses(MEMBER)[0]).toMatchObject({ active: false, pausedByOwner: false });
 
-    // Остановил владелец: статус «не активна» вне зависимости от личного выбора.
+    // Stopped by the owner: inactive whatever the member chose.
     setActive(MEMBER, subscription, true);
     getDb().prepare('UPDATE subscriptions SET enabled = 0 WHERE id = ?').run(subscription);
     expect(listStatuses(MEMBER)[0]).toMatchObject({ active: false, pausedByOwner: true });
   });
 
-  it('посторонний чужих подписок не видит', () => {
-    const subscription = createSubscription(OWNER, 'Приставки');
+  it('shows a stranger nothing of others', () => {
+    const subscription = createSubscription(OWNER, 'Consoles');
     share(subscription);
     expect(listStatuses(STRANGER)).toEqual([]);
   });
 });
 
-describe('включение и выключение своей подписки', () => {
-  it('выключение меняет статус и не трогает отсечку', () => {
-    const id = createSubscription(OWNER, 'Приставки');
+describe('turning one’s own subscription on and off', () => {
+  it('changes the status on turning off and leaves the cutoff alone', () => {
+    const id = createSubscription(OWNER, 'Consoles');
 
     const result = setActive(OWNER, id, false);
 
@@ -124,8 +124,8 @@ describe('включение и выключение своей подписки
     expect(getSubscription(id)).toMatchObject({ enabled: 0, resumed_at: null });
   });
 
-  it('включение после паузы ставит отсечку: накопленное за паузу не подтянется', () => {
-    const id = createSubscription(OWNER, 'Приставки', 0);
+  it('sets a cutoff on turning on after a pause, so the backlog is not pulled in', () => {
+    const id = createSubscription(OWNER, 'Consoles', 0);
 
     const result = setActive(OWNER, id, true);
 
@@ -135,36 +135,36 @@ describe('включение и выключение своей подписки
     expect(stored?.resumed_at).toBeGreaterThan(nowSec() - 5);
   });
 
-  it('повторный запрос того же состояния ничего не меняет и сообщает об этом', () => {
-    const id = createSubscription(OWNER, 'Приставки');
+  it('changes nothing on a repeated request and says so', () => {
+    const id = createSubscription(OWNER, 'Consoles');
     getDb().prepare('UPDATE subscriptions SET resumed_at = 123 WHERE id = ?').run(id);
 
     const result = setActive(OWNER, id, true);
 
     expect(result).toMatchObject({ ok: true, changed: false });
-    // Отсечка осталась прежней: включённую подписку «включить» нельзя.
+    // The cutoff is unchanged: an active subscription cannot be “turned on”.
     expect(getSubscription(id)?.resumed_at).toBe(123);
   });
 
-  it('устаревшая кнопка не переключает подписку обратно', () => {
-    const id = createSubscription(OWNER, 'Приставки');
+  it('does not switch back on a stale button', () => {
+    const id = createSubscription(OWNER, 'Consoles');
     setActive(OWNER, id, false);
 
-    // Вторая кнопка «Выключить» из старого сообщения.
+    // A second “Turn off” button from an old message.
     expect(setActive(OWNER, id, false)).toMatchObject({ ok: true, changed: false });
     expect(getSubscription(id)?.enabled).toBe(0);
   });
 
-  it('чужую подписку и несуществующую не найти', () => {
-    const id = createSubscription(OWNER, 'Приставки');
+  it('finds neither someone else’s subscription nor a missing one', () => {
+    const id = createSubscription(OWNER, 'Consoles');
 
     expect(setActive(STRANGER, id, false)).toEqual({ ok: false, reason: 'not_found' });
     expect(setActive(OWNER, 99999, false)).toEqual({ ok: false, reason: 'not_found' });
     expect(getSubscription(id)?.enabled).toBe(1);
   });
 
-  it('открытая вкладка узнаёт об изменении, а холостой запрос шума не создаёт', () => {
-    const id = createSubscription(OWNER, 'Приставки');
+  it('tells an open tab about a change and stays quiet on a no-op', () => {
+    const id = createSubscription(OWNER, 'Consoles');
 
     const seen = capture();
     setActive(OWNER, id, false);
@@ -177,9 +177,9 @@ describe('включение и выключение своей подписки
   });
 });
 
-describe('включение и выключение чужой подписки', () => {
-  it('меняется только личное состояние участника, владелец и остальные не затронуты', () => {
-    const id = createSubscription(OWNER, 'Приставки');
+describe('turning someone else’s subscription on and off', () => {
+  it('changes only the member’s own state, not the owner’s or others’', () => {
+    const id = createSubscription(OWNER, 'Consoles');
     share(id);
     share(id, STRANGER);
 
@@ -196,8 +196,8 @@ describe('включение и выключение чужой подписки
     expect(listStatuses(OWNER)[0]?.active).toBe(true);
   });
 
-  it('подписку, остановленную владельцем, участник не меняет вообще', () => {
-    const id = createSubscription(OWNER, 'Приставки');
+  it('does not let a member change a subscription the owner stopped', () => {
+    const id = createSubscription(OWNER, 'Consoles');
     share(id);
     getDb().prepare('UPDATE subscriptions SET enabled = 0 WHERE id = ?').run(id);
 
@@ -206,8 +206,8 @@ describe('включение и выключение чужой подписки
     expect(getMembership(id, MEMBER)?.enabled).toBe(1);
   });
 
-  it('заглушённое со скопившейся сводкой в Telegram уже не уйдёт', () => {
-    const id = createSubscription(OWNER, 'Приставки');
+  it('never sends to Telegram what piled up in a muted digest', () => {
+    const id = createSubscription(OWNER, 'Consoles');
     const sourceId = Number(
       getDb()
         .prepare(
@@ -236,7 +236,7 @@ describe('включение и выключение чужой подписки
     });
     const subscription = getSubscription(id);
     const match = matchId === null ? undefined : getMatch(matchId);
-    if (!subscription || !match) throw new Error('не вставилось');
+    if (!subscription || !match) throw new Error('not inserted');
     dispatchMatch(subscription, match);
 
     const member = getMembership(id, MEMBER);
@@ -246,8 +246,8 @@ describe('включение и выключение чужой подписки
     expect(member && pendingForMember(member.id)).toHaveLength(0);
   });
 
-  it('участник отключил, а потом включил: подписка снова активна у него', () => {
-    const id = createSubscription(OWNER, 'Приставки');
+  it('makes a subscription active again after a member turns it off and on', () => {
+    const id = createSubscription(OWNER, 'Consoles');
     share(id);
 
     setActive(MEMBER, id, false);

@@ -1,4 +1,4 @@
-/* Справка: узкая колонка для чтения, основной текст 16px / 1.6. */
+/* Guide: a narrow reading column, body text 16px / 1.6. */
 .guide {
   font-size: var(--fs-16);
   line-height: 1.6;
@@ -32,7 +32,7 @@
   line-height: 1.4;
 }
 
-/* Примечание тише основного текста: без рамок и полос, только размер и цвет. */
+/* A note is quieter than body text: no borders or bars, only size and color. */
 .guide .guide__note {
   color: var(--ink-2);
   font-size: var(--fs-14);
@@ -66,7 +66,7 @@
   text-underline-offset: 3px;
 }
 
-/* Шаги идут по порядку, поэтому нумерация настоящая. */
+/* The steps happen in order, so the numbering is real. */
 .guide__steps {
   display: grid;
   gap: var(--s-6);
@@ -132,13 +132,13 @@
   white-space: nowrap;
 }
 
-/* Статус внутри строки текста не должен ломать её высоту. */
+/* A status inside a line of text must not break the line height. */
 .guide .ui-status {
   vertical-align: middle;
 }
 
 @media (max-width: 559px) {
-  /* Узкий экран: каждая строка таблицы становится блоком с подписями колонок. */
+  /* Narrow screen: each table row becomes a block labelled with the column names. */
   .guide__table thead {
     position: absolute;
     width: 1px;
