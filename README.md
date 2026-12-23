@@ -1,280 +1,138 @@
 # Match Feed
 
-Мониторинг публичных телеграм-групп и каналов по ключевым словам. Вы создаёте
-«подписку», добавляете в неё источники и слова — при появлении подходящего
-сообщения оно попадает в ленту со ссылкой на оригинал.
+Self-hosted keyword monitoring for public Telegram channels and groups, for several
+users. You list the sources and the words you care about; matching posts appear in
+a web feed with a link to the original, a Telegram bot notifies you, and other
+services can pull them through an export API. A bot can only read chats it has been
+added to, so Match Feed reads through a separate Telegram user account over MTProto,
+without joining the sources.
 
-Инструмент общего назначения: одинаково работает и на барахолках (поток низкий,
-важна каждая находка), и на новостных каналах (поток высокий, нужны сводки и
-схлопывание дублей), и в режиме «забирать из канала всё подряд».
+![The feed in the dark theme: subscriptions, new matches and the selected post](docs/images/feed-dark.jpg)
 
-## Как это устроено
+| Light theme | Keywords of a subscription |
+|---|---|
+| ![The feed in the light theme](docs/images/feed-light.jpg) | ![Required words, any-of words and stop words](docs/images/keywords-light.jpg) |
 
-Телеграм-бот не может читать чужие группы — его должен добавить админ. Поэтому
-чтение идёт через MTProto с отдельного пользовательского аккаунта: раз в
-несколько минут приложение читает историю публичных источников, не вступая в них.
-Бот используется только для доставки уведомлений вам в личку.
+<p align="center">
+  <img src="docs/images/phone.jpg" width="260" alt="The feed on a phone">
+</p>
 
-Все запросы к Telegram идут через одну последовательную очередь с паузами. Имя
-источника резолвится ровно один раз при добавлении, дальше работа идёт по
-сохранённым `peer_id` и `access_hash`: `contacts.resolveUsername` лимитирован
-жёстко и легко ловит FLOOD_WAIT на десятки минут.
+## Features
 
-## Первый запуск
+- Three keyword lists: required, any of, stop words. Whole words and phrases; an
+  empty "any of" list takes everything.
+- A dry run of the rules over the last 50 messages of a source.
+- Cross-posts of the same text are merged into one card.
+- Notifications per subscription: instant, digest or silent, with quiet hours.
+  Above 50 matches an hour, instant switches to digest.
+- Source sets reused across subscriptions; read-only sharing with other users.
+- A bot to mark matches as read and to pause subscriptions.
+- An export API with per-subscription tokens and an optional history backfill of up
+  to 90 days.
+- English and Russian, light and dark themes.
 
-1. Получите `api_id` и `api_hash` на https://my.telegram.org → API development tools.
-2. Скопируйте конфиг и заполните два поля:
-
-```bash
-cp .env.example .env
-```
-
-3. Установите зависимости:
+## Try it without Telegram
 
 ```bash
 pnpm install
+pnpm demo
 ```
 
-4. Войдите в Telegram. **Используйте отдельный аккаунт на отдельном номере**, не
-   личный: автоматизация с пользовательского аккаунта — серая зона правил Telegram.
-   Номер, код и пароль двухфакторной аутентификации вводите вы, они никуда не
-   уходят кроме самого Telegram.
+Open http://localhost:3999/demo. The data is made up, and neither the poller nor the
+bot is started ([demo script](apps/server/scripts/demo.ts)). Requires Node 22.12 or
+newer and pnpm 10.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  TG[Telegram] <-->|MTProto| Q[Request queue]
+  subgraph server[One Node.js process]
+    Q <--> P[Poller and backfill]
+    P --> M[Keyword matcher]
+    M --> DB[(SQLite)]
+    DB --> API[Fastify API]
+    DB --> BOT[grammY bot]
+  end
+  API <-->|REST, SSE| WEB[React web app]
+  API <-->|export API| EXT[Other services]
+  BOT <-->|Bot API| USER[User in Telegram]
+```
+
+The server is Fastify, better-sqlite3, grammY and GramJS; the web app is React, Vite
+and TanStack Query. More in [docs/architecture.md](docs/architecture.md).
+
+## Engineering decisions
+
+**One queue for all reading.** Every MTProto request goes through
+[a single sequential queue](apps/server/src/telegram/queue.ts) with a 1.5–3 s pause
+between calls. A `FLOOD_WAIT` stops the whole queue, because the limit belongs to
+the account, and the pause is stored in the database so a restart does not forget
+it. A source name is [resolved once](apps/server/src/telegram/resolve.ts), since
+that call is strictly rate-limited.
+
+**History is read slowly.** The [backfill](apps/server/src/poller/backfill.ts) runs
+after live polling, within a time budget. It has
+[its own pace](apps/server/src/telegram/backfillPace.ts): at least 10 s between
+steps and at most 300 requests an hour. After a `FLOOD_WAIT` it waits the full term
+plus a cool-down that grows with repeated failures.
+
+**Export is a journal with a cursor.** Consumers
+[pull posts by increasing id](apps/server/src/routes/export.ts) and acknowledge what
+they have processed, which gives at-least-once delivery. Cleanup keeps what the
+slowest active consumer has not acknowledged; a consumer silent for 30 days stops
+holding it back. If posts past a consumer's cursor have been purged, the response
+says `gap: true` instead of skipping them silently.
+
+**Users are isolated.** [Access checks](apps/server/src/auth/access.ts) answer 404
+for someone else's subscription, so it cannot be told apart from a missing one, and
+403 when a read-only member tries to change it. A source followed by several users
+is still polled once. [Tests](apps/server/src/auth/isolation.test.ts) cover the
+boundaries.
+
+**Sign-in without passwords.** The browser shows a
+[one-time code](apps/server/src/auth/session.ts); you send it to the bot and
+[confirm with a button](apps/server/src/notify/botLoginHandlers.ts), so sending a
+code someone talked you into is not enough on its own. Only the browser that
+requested the code can redeem it, and session tokens are stored as hashes.
+
+**Errors are stored as codes.** The database keeps
+[a code and its argument](apps/server/src/i18n/errors.ts), not a sentence, so one
+record reads in each viewer's language. Dictionaries are plain typed objects: a
+missing translation is a type error.
+
+## Running your own instance
+
+> [!WARNING]
+> Reading uses a real Telegram user account over MTProto. This is subject to
+> [Telegram's API terms](https://core.telegram.org/api/terms), and Telegram can limit
+> or ban the account. Use a separate account on a separate number, never your own.
+
+You need `api_id` and `api_hash` from https://my.telegram.org, a bot token from
+[@BotFather](https://t.me/BotFather), Node and pnpm as above, and Docker for a
+permanent install.
 
 ```bash
-pnpm tg:login
-```
-
-Скрипт напечатает строку сессии — положите её в `.env` как `TG_SESSION`.
-
-5. Запустите:
-
-```bash
-pnpm dev
-```
-
-Приложение откроется на http://localhost:5173, API — на порту 3001.
-
-## Наборы источников
-
-Набор — именованный список каналов, который подключается к подписке целиком.
-Связь живая: канал, добавленный в набор позже, сам появляется во всех подписках,
-где этот набор используется. Ради этого наборы и нужны — иначе новую барахолку
-пришлось бы добавлять в каждую подписку руками.
-
-Пример: набор «б/у товары» с восемью барахолками города подключён к подпискам
-«Gaming console» и «MacBook». Источники общие, ключевые слова у каждой свои.
-
-Источники, добавленные в подписку вручную, набор не трогает: отключение набора
-убирает только то, что пришло из него.
-
-## Общий доступ к подписке
-
-Владелец может добавить других пользователей участниками своей подписки
-(вкладка «Настройки», раздел «Участники»). Участник получает её как свою, но
-только на чтение: видит ленту, источники, наборы и ключевые слова, а менять
-источники, слова и общие настройки не может. Сервер отвечает на такие попытки
-403, а постороннему, как и раньше, 404.
-
-Совпадения при этом одни на всех, а личное хранится у участника отдельно:
-«прочитано», режим уведомлений, тихие часы, интервал сводки и пауза («заглушить
-для меня»). Уведомления приходят ему в его чат. Накопленное до подключения
-участнику новым не считается: в `member_matches` для старых совпадений строк нет,
-а отсутствие строки означает «прочитано».
-
-Пауза владельца останавливает подписку для всех. Удаление подписки и снятие
-доступа убирают её у участника вместе с его личным состоянием. Чистка архива
-не удаляет совпадения, которые кто-то из участников ещё не прочитал.
-
-## Данные для других сервисов
-
-Найденные посты может забирать другая программа, например сервис разбора вакансий.
-Для этого владелец подписки создаёт токен (вкладка «Настройки», раздел «Другие
-сервисы»), и сервис ходит с ним на `/api/export/v1`: берёт посты порциями по
-курсору, подтверждает обработанное и смотрит состояние. Менять подписку по токену
-нельзя.
-
-Это журнал с курсором, а не очередь: у каждой записи растущий `id`, курсор
-потребителя хранится в match-feed, потому что от него зависит чистка архива.
-Пока сервис лежит, ничего не теряется, он продолжает с места остановки. Дубли
-сервису не отдаются.
-
-Стартовая выгрузка: «Подтянуть историю» задаёт срок (до 90 дней), за который
-подключённые источники отдают посты сразу. Они идут от старых к новым, после
-живых новостей и в рамках бюджета времени в каждом тике, так что обычный опрос
-не страдает. Эта история не уведомляет и в ленте считается прочитанной.
-
-Темп выгрузки неспешный, чтобы не получить ограничения от Telegram: пауза
-10–14 секунд между шагами (около 4 запросов в минуту) и не больше 300 запросов в
-час, так что 30 каналов за месяц читаются примерно час. После FLOOD_WAIT выгрузка
-выдерживает назначенный срок целиком, затем остывает 15 минут; при повторных
-срывах за сутки остывание растёт до 4 часов. Параметры лежат в
-`apps/server/src/telegram/backfillPace.ts`.
-
-Чистка архива у такой подписки идёт по курсору самого медленного активного
-потребителя, а не по «прочитано». Потребитель, который не заходил больше 30 дней,
-чистку не держит.
-
-Полное описание формата, гарантий и ошибок: [docs/consumer-contract.md](docs/consumer-contract.md).
-
-## Ключевые слова
-
-Три набора, которые работают вместе:
-
-| Набор | Правило |
-|---|---|
-| **Обязательные** | Должны присутствовать все. Логика «И»: `apple` + `чип` найдёт только посты, где есть оба. |
-| **Любое из** | Достаточно одного попадания. **Если список пуст — из источника забирается всё подряд.** |
-| **Стоп-слова** | Любое попадание отменяет совпадение: `куплю`, `обмен`, `реклама`. |
-
-Слова сопоставляются по границам слова, а не по вхождению подстроки, с учётом
-регистра, `ё`/`е` и пунктуации. Фразы из нескольких слов ищутся целиком.
-Морфологии нет намеренно: стемминг русского даёт слишком много ложных
-срабатываний — нужную словоформу проще добавить отдельным словом.
-
-Кнопка «Тест по последним 50» на источнике прогоняет правила по свежей истории,
-ничего не сохраняя, — так слова подбираются за минуту, а не за неделю наблюдений.
-
-## Уведомления
-
-Режим задаётся на подписку:
-
-- **Сразу** — уведомление на каждое совпадение. Для объявлений.
-- **Сводкой** — совпадения копятся и приходят пачкой раз в N минут, отдельным сообщением на каждое. Для новостей.
-- **Тихо** — всё копится в ленте, уведомлений нет.
-
-Плюс тихие часы (накопленное придёт первой же сводкой после окончания окна) и
-предохранитель: группа, выдающая больше 50 совпадений в час, автоматически
-переезжает на сводки, а в интерфейсе появляется подсказка сузить слова.
-
-Одна и та же новость из десяти каналов схлопывается в одну карточку с пометкой
-«ещё в N источниках» — окно схлопывания настраивается.
-
-## Пользователи и вход
-
-Приложение многопользовательское. Паролей нет: вход подтверждается телеграм-ботом,
-он же доставляет уведомления.
-
-**Как входят.** На странице входа появляется шестизначный код. Пользователь
-отправляет боту `/login 123456` — с любого устройства — и нажимает
-«Подтвердить вход» под ответом. Только после этого браузер получает сессию и
-открывается сам; кнопка «Это не я» отменяет код. Подтверждать код, который вам
-кто-то прислал, нельзя. Сессия живёт три месяца и своя у каждого браузера.
-
-**Кто может войти.** Первый, кто напишет боту, занимает запись владельца и
-становится администратором — вместе со всеми группами поиска, которые уже были
-настроены. Чтобы владельцем не стал посторонний, заранее укажите свой числовой
-Telegram ID в `OWNER_TELEGRAM_ID`: тогда занять эту запись сможет только он.
-Остальным нужна ссылка-приглашение: администратор создаёт её в разделе
-«Доступ», приглашение одноразовое и действует неделю. Открытой регистрации нет
-намеренно — все пользователи делят один аккаунт-парсер и его лимиты.
-
-**Что изолировано.** Группы поиска, их источники, слова и совпадения видны только
-владельцу. Запись источника при этом общая: канал, интересный пятерым, читается
-один раз за тик. Но список «добавить источник из другой группы» показывает только
-свои — иначе он раскрывал бы, за чем следят другие.
-
-## «Просмотрено» в боте
-
-Под каждой находкой в боте есть кнопка «✓ Просмотрено» — то же действие, что
-«Прочитано» на сайте, и отметка тоже личная. Сообщение сворачивается в строку с
-названием подписки и ссылкой, «↩️ Вернуть» отменяет отметку. Отмеченное на сайте
-сообщения в боте не меняет. Отправка в один чат идёт по очереди, около
-сообщения в секунду, с повтором после отказа 429.
-
-## Подписки в боте
-
-Подписками можно управлять не заходя в приложение. Кнопка «📋 Подписки» внизу чата
-(она появляется после `/start` и успешного `/login`) или команда `/subscriptions`
-открывают список: каждая подписка со статусом «Активна» или «Не активна» и кнопкой
-«Выключить» или «Включить». Сообщение обновляется на месте, а открытая вкладка
-приложения подхватывает изменение сама.
-
-Включение работает так же, как в приложении: подписка продолжает с текущего момента,
-то, что вышло за время паузы, не подтянется. Кнопка просит нужное состояние, а не
-«переключить», поэтому повторное нажатие или устаревшее сообщение ничего не ломают.
-В списке есть и общие подписки, где вы участник: «Выключить» там заглушает её только
-для вас. Если подписку остановил владелец, у неё статус «Не активна» и кнопки нет.
-Бот отвечает на эти команды только в личном чате, в группах молчит.
-
-## Настройка бота
-
-1. Напишите [@BotFather](https://t.me/BotFather) команду `/newbot` — он выдаст токен.
-2. Заполните в `.env`:
-
-```
-TG_BOT_TOKEN=1234567890:AA...
-TG_BOT_USERNAME=имя_бота_без_собачки
-```
-
-3. `docker compose restart`, затем отправьте боту `/start`.
-
-Проблемы с ботом не останавливают поиск: при неверном токене приложение напишет
-об этом в лог и продолжит собирать совпадения в ленту. Но войти в веб-версию без
-работающего бота будет нельзя — он единственный способ аутентификации.
-
-## Ограничения
-
-- Только публичные группы и каналы. Приватные чаты и ссылки-приглашения читать нельзя.
-- Задержка 1–5 минут — плата за то, что мы не вступаем в группы.
-- Комфортный потолок — примерно 50–80 источников при интервале 2 минуты: всё
-  упирается в единственную очередь запросов. Дальше нужен больший интервал.
-- У части публичных групп история закрыта для не-участников. Такой источник
-  получает статус «нужно вступить» — вступите в неё с аккаунта парсера вручную.
-
-## Команды
-
-```bash
-pnpm dev      # сервер и фронт вместе
-pnpm test     # тесты сервера
-pnpm build    # сборка
-pnpm tg:login    # разовый вход в Telegram
-```
-
-## Постоянный запуск через Docker
-
-Чтобы не поднимать проект вручную каждый раз. Один контейнер отдаёт и интерфейс,
-и API с одного порта, поднимается сам после перезагрузки и после падения.
-
-```bash
+cp .env.example .env    # API keys, bot token and name, your Telegram user ID
+pnpm install
+pnpm tg:login           # once; put the printed TG_SESSION into .env
 docker compose up -d --build
 ```
 
-Приложение — на http://localhost:3001 (в этом режиме порт один, 5173 не нужен).
+Send `/start` to your bot, then open http://localhost:3001 and sign in. Set
+`OWNER_TELEGRAM_ID` first: without it, whoever writes to the bot first becomes the
+administrator. For development, `pnpm dev` serves the app on http://localhost:5173;
+`pnpm test`, `pnpm lint` and `pnpm build` do what their names say.
 
-**Сначала остановите `pnpm dev`**, если он запущен: контейнер займёт тот же порт,
-а два процесса на одной сессии Telegram будут опрашивать группы вдвое чаще и
-быстрее приведут к ограничению со стороны Telegram. Режимы взаимоисключающие —
-либо `pnpm dev` для разработки, либо контейнер для постоянной работы.
+## Documentation
 
-Чтобы контейнер поднимался после перезагрузки Mac, в настройках Docker Desktop
-должен быть включён автозапуск при входе в систему.
+- [Installation](docs/installation.md)
+- [Usage](docs/usage.md)
+- [Deployment](docs/deployment.md)
+- [Architecture](docs/architecture.md)
+- [Export API contract](docs/consumer-contract.md)
+- [Security](SECURITY.md)
 
-Полезное:
+## License
 
-```bash
-docker compose logs -f      # что происходит с поллером
-docker compose restart      # перечитать .env после правок
-docker compose down         # остановить
-docker compose up -d --build  # пересобрать после изменений в коде
-```
-
-База лежит в `./data` на диске, а не внутри контейнера: переживает пересборку
-образа и открывается любым клиентом SQLite. Ключи и строка сессии берутся из
-`.env` рядом с `docker-compose.yml` — в образ они не попадают.
-
-## Развёртывание на сервере
-
-Нужен домен, A-запись которого указывает на сервер. Caddy получит и продлит
-сертификат сам.
-
-```bash
-docker compose --profile public up -d --build
-```
-
-В `.env` на сервере обязательны `DOMAIN` и `APP_URL` с `https://` — от протокола
-зависит флаг `Secure` у сессионной куки. Строку сессии Telegram получите локально
-через `pnpm tg:login` и перенесите: в образе её нет.
-
-Без профиля `public` поднимается только приложение на порту 3001 — это локальный
-режим, Caddy и домен для него не нужны. Порт 3001 открыт только на самой машине
-(`127.0.0.1`), с других устройств к нему не подключиться.
+[GPL-3.0-or-later](LICENSE). The `telegram` library (GramJS) depends on GPL-3.0 code.
