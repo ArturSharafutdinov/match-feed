@@ -56,7 +56,7 @@ export async function processSource(source: SourceRow): Promise<ProcessResult> {
 
     // Отсечка по времени возобновления к свежепривязанному источнику не
     // применяется: его историю пользователь хочет видеть именно сейчас.
-    const result = applyToGroup(binding, forBinding, !binding.backfill_pending);
+    const result = applyToSubscription(binding, forBinding, !binding.backfill_pending);
     matched += result.matched;
     duplicates += result.duplicates;
 
@@ -81,18 +81,18 @@ export async function processSource(source: SourceRow): Promise<ProcessResult> {
  * уведомлений и без отсечки по паузе: это архив, а не новости. Дубли для них
  * ищутся по дате публикации, а в ленте они сразу прочитаны.
  */
-export function applyToGroup(
+export function applyToSubscription(
   binding: BoundSource,
   posts: FetchedPost[],
   applyResumeCutoff = true,
   origin: MatchOrigin = 'live',
 ): { matched: number; duplicates: number } {
-  const group = getSubscription(binding.subscription_id);
-  if (!group) return { matched: 0, duplicates: 0 };
+  const subscription = getSubscription(binding.subscription_id);
+  if (!subscription) return { matched: 0, duplicates: 0 };
 
   const archive = origin === 'backfill';
-  const cutoff = applyResumeCutoff ? group.resumed_at : null;
-  const rules = buildRuleset(binding, listKeywords(group.id));
+  const cutoff = applyResumeCutoff ? subscription.resumed_at : null;
+  const rules = buildRuleset(binding, listKeywords(subscription.id));
   let matched = 0;
   let duplicates = 0;
 
@@ -106,14 +106,14 @@ export function applyToGroup(
     const hash = textHash(post.text);
     // Тот же пост из другого источника внутри окна — сохраняем, но не уведомляем.
     const original = findCrossPostOriginal(
-      group.id,
+      subscription.id,
       hash,
-      group.dedup_window_hours,
+      subscription.dedup_window_hours,
       archive ? post.date : null,
     );
 
     const id = insertMatch({
-      subscriptionId: group.id,
+      subscriptionId: subscription.id,
       sourceId: binding.source_id,
       tgMessageId: post.messageId,
       text: post.text,
@@ -139,7 +139,7 @@ export function applyToGroup(
     matched++;
     if (archive) continue;
     const row = getMatch(id);
-    if (row) dispatchMatch(group, row);
+    if (row) dispatchMatch(subscription, row);
   }
 
   return { matched, duplicates };

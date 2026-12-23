@@ -27,7 +27,7 @@ import './bulk-add-dialog.css';
 export interface BulkAddDialogProps {
   open: boolean;
   onClose: () => void;
-  groupId: number;
+  subscriptionId: number;
   /** Все слова подписки: дубли ищем среди общих (`source_id === null`). */
   keywords: Keyword[];
 }
@@ -101,7 +101,7 @@ function describe(report: TermReport): ReactNode {
 export function BulkAddDialog({
   open,
   onClose,
-  groupId,
+  subscriptionId,
   keywords,
 }: BulkAddDialogProps): JSX.Element {
   const queryClient = useQueryClient();
@@ -149,9 +149,9 @@ export function BulkAddDialog({
   }, [texts, existing]);
 
   const add = useMutation({
-    mutationFn: () => api.addKeywordsBulk(groupId, parsed.lists),
+    mutationFn: () => api.addKeywordsBulk(subscriptionId, parsed.lists),
     onSuccess: (response) => {
-      void queryClient.invalidateQueries({ queryKey: ['keywords', groupId] });
+      void queryClient.invalidateQueries({ queryKey: ['keywords', subscriptionId] });
       setTexts(EMPTY);
       setResult(response);
     },

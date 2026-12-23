@@ -20,10 +20,10 @@ interface PendingAdd {
 }
 
 export function SourcesTab({
-  groupId,
+  subscriptionId,
   readOnlyFor,
 }: {
-  groupId: number;
+  subscriptionId: number;
   readOnlyFor?: string;
 }): JSX.Element {
   // Чужую подписку участник только читает: имя владельца в подсказке заодно говорит, к кому идти с просьбой.
@@ -40,16 +40,16 @@ export function SourcesTab({
     isFetching,
     refetch,
   } = useQuery({
-    queryKey: ['sources', groupId],
-    queryFn: () => api.sources(groupId),
+    queryKey: ['sources', subscriptionId],
+    queryFn: () => api.sources(subscriptionId),
   });
   const { data: keywords } = useQuery({
-    queryKey: ['keywords', groupId],
-    queryFn: () => api.keywords(groupId),
+    queryKey: ['keywords', subscriptionId],
+    queryFn: () => api.keywords(subscriptionId),
   });
   const { data: attached } = useQuery({
-    queryKey: ['attached-sets', groupId],
-    queryFn: () => api.setsOfSubscription(groupId),
+    queryKey: ['attached-sets', subscriptionId],
+    queryFn: () => api.setsOfSubscription(subscriptionId),
   });
 
   // API не говорит, откуда пришёл источник, поэтому происхождение выводим по составу
@@ -88,7 +88,7 @@ export function SourcesTab({
   };
 
   const add = useMutation({
-    mutationFn: (value: string) => api.addSource(groupId, value),
+    mutationFn: (value: string) => api.addSource(subscriptionId, value),
     onSuccess: () => {
       setInput('');
       setError(null);
@@ -157,7 +157,7 @@ export function SourcesTab({
             <>
               <Button
                 variant="accent"
-                to={`/groups/${groupId}/keywords`}
+                to={`/subscriptions/${subscriptionId}/keywords`}
                 onClick={() => setPending(null)}
               >
                 Сначала задать слова
@@ -186,10 +186,20 @@ export function SourcesTab({
       )}
 
       {!readOnly && (
-        <ReusePicker groupId={groupId} linked={list} onChange={refresh} guard={guard} />
+        <ReusePicker
+          subscriptionId={subscriptionId}
+          linked={list}
+          onChange={refresh}
+          guard={guard}
+        />
       )}
 
-      <AttachedSets subscriptionId={groupId} onChange={refresh} guard={guard} readOnly={readOnly} />
+      <AttachedSets
+        subscriptionId={subscriptionId}
+        onChange={refresh}
+        guard={guard}
+        readOnly={readOnly}
+      />
 
       <section className="sources__section" aria-labelledby="sources-heading">
         <h2 className="sources__heading" id="sources-heading">

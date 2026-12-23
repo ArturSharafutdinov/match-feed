@@ -80,8 +80,8 @@ export function memberCounts(ownerId: number): Map<number, number> {
     .prepare(
       `SELECT sm.subscription_id AS id, COUNT(*) AS n
          FROM subscription_members sm
-         JOIN subscriptions g ON g.id = sm.subscription_id
-        WHERE g.user_id = ?
+         JOIN subscriptions sub ON sub.id = sm.subscription_id
+        WHERE sub.user_id = ?
         GROUP BY sm.subscription_id`,
     )
     .all(ownerId) as { id: number; n: number }[];
@@ -105,10 +105,10 @@ export function listMemberships(userId: number): Membership[] {
   for (const member of members) {
     const row = db
       .prepare(
-        `SELECT g.*, u.display_name AS owner_name
-           FROM subscriptions g
-           JOIN users u ON u.id = g.user_id
-          WHERE g.id = ?`,
+        `SELECT sub.*, u.display_name AS owner_name
+           FROM subscriptions sub
+           JOIN users u ON u.id = sub.user_id
+          WHERE sub.id = ?`,
       )
       .get(member.subscription_id) as (SubscriptionRow & { owner_name: string | null }) | undefined;
     if (!row) continue;

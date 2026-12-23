@@ -13,10 +13,10 @@ import { SkeletonRows } from './ui/Skeleton';
 import './keywords/keywords-tab.css';
 
 export function KeywordsTab({
-  groupId,
+  subscriptionId,
   readOnlyFor,
 }: {
-  groupId: number;
+  subscriptionId: number;
   readOnlyFor?: string;
 }): JSX.Element {
   const readOnly = readOnlyFor !== undefined;
@@ -30,15 +30,15 @@ export function KeywordsTab({
     isFetching,
     refetch,
   } = useQuery({
-    queryKey: ['keywords', groupId],
-    queryFn: () => api.keywords(groupId),
+    queryKey: ['keywords', subscriptionId],
+    queryFn: () => api.keywords(subscriptionId),
   });
   const { data: sources } = useQuery({
-    queryKey: ['sources', groupId],
-    queryFn: () => api.sources(groupId),
+    queryKey: ['sources', subscriptionId],
+    queryFn: () => api.sources(subscriptionId),
   });
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ['keywords', groupId] });
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['keywords', subscriptionId] });
   const all = keywords ?? [];
   const perSource = sources ?? [];
 
@@ -86,7 +86,7 @@ export function KeywordsTab({
           {KEYWORD_SECTIONS.map((section) => (
             <KeywordSection
               key={section.kind}
-              groupId={groupId}
+              subscriptionId={subscriptionId}
               sourceId={null}
               section={section}
               keywords={all.filter(
@@ -103,7 +103,7 @@ export function KeywordsTab({
         <BulkAddDialog
           open={bulkOpen}
           onClose={() => setBulkOpen(false)}
-          groupId={groupId}
+          subscriptionId={subscriptionId}
           keywords={all}
         />
       )}
@@ -132,7 +132,7 @@ export function KeywordsTab({
                       {KEYWORD_SECTIONS.map((section) => (
                         <KeywordSection
                           key={section.kind}
-                          groupId={groupId}
+                          subscriptionId={subscriptionId}
                           sourceId={source.source_id}
                           section={section}
                           headingLevel={3}

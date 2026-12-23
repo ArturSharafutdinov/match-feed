@@ -16,7 +16,7 @@ beforeEach(() => {
   const db = getDb();
   db.exec(
     `DELETE FROM member_matches; DELETE FROM subscription_members; DELETE FROM matches;
-     DELETE FROM group_sources; DELETE FROM sources; DELETE FROM subscriptions;
+     DELETE FROM subscription_sources; DELETE FROM sources; DELETE FROM subscriptions;
      DELETE FROM app_state; DELETE FROM users;`,
   );
   const names: Record<number, string> = { 1: 'Артур', 2: 'Мария', 3: 'Иван' };
@@ -233,10 +233,10 @@ describe('включение и выключение чужой подписки
       hasMedia: false,
       dupOfMatchId: null,
     });
-    const group = getSubscription(id);
+    const subscription = getSubscription(id);
     const match = matchId === null ? undefined : getMatch(matchId);
-    if (!group || !match) throw new Error('не вставилось');
-    dispatchMatch(group, match);
+    if (!subscription || !match) throw new Error('не вставилось');
+    dispatchMatch(subscription, match);
 
     const member = getMembership(id, MEMBER);
     expect(member && pendingForMember(member.id)).toHaveLength(1);

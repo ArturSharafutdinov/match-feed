@@ -13,7 +13,7 @@ import { floodWaitUntil } from '../telegram/queue.js';
 import { hasSession } from '../telegram/client.js';
 
 const listQuery = z.object({
-  groupId: z.coerce.number().int().positive().optional(),
+  subscriptionId: z.coerce.number().int().positive().optional(),
   sourceId: z.coerce.number().int().positive().optional(),
   unread: z.enum(['0', '1']).optional(),
   q: z.string().trim().optional(),
@@ -28,7 +28,7 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
     const query = listQuery.parse(request.query);
     return queryMatches({
       userId: currentUser(request).id,
-      subscriptionId: query.groupId,
+      subscriptionId: query.subscriptionId,
       sourceId: query.sourceId,
       unreadOnly: query.unread === '1',
       query: query.q,
@@ -50,10 +50,15 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
     reply.code(204);
   });
 
-  app.post<{ Querystring: { groupId?: string } }>('/api/matches/read-all', async (request) => {
-    const groupId = request.query.groupId ? Number(request.query.groupId) : undefined;
-    return { updated: markAllRead(currentUser(request).id, groupId) };
-  });
+  app.post<{ Querystring: { subscriptionId?: string } }>(
+    '/api/matches/read-all',
+    async (request) => {
+      const subscriptionId = request.query.subscriptionId
+        ? Number(request.query.subscriptionId)
+        : undefined;
+      return { updated: markAllRead(currentUser(request).id, subscriptionId) };
+    },
+  );
 
   app.get('/api/stats', async (request) => ({
     ...unreadStats(currentUser(request).id),

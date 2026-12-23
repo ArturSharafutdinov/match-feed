@@ -30,7 +30,7 @@ beforeEach(() => {
   const db = getDb();
   db.exec(
     `DELETE FROM member_matches; DELETE FROM subscription_members; DELETE FROM matches;
-     DELETE FROM group_sources; DELETE FROM sources; DELETE FROM subscriptions;
+     DELETE FROM subscription_sources; DELETE FROM sources; DELETE FROM subscriptions;
      DELETE FROM login_codes; DELETE FROM app_state; DELETE FROM users;`,
   );
   const names: Record<number, string> = { 1: 'Артур', 2: 'Мария', 3: 'Иван' };
@@ -448,16 +448,16 @@ describe('кнопка «Просмотрено» под находкой', () =
   });
 
   it('сводка — по сообщению на находку, по порядку, у каждого своя кнопка', async () => {
-    const group = subscriptionOf(OWNER, 'Вакансии');
+    const subscription = subscriptionOf(OWNER, 'Вакансии');
     const ids = [
-      matchIn(group, 1, 'первое'),
-      matchIn(group, 2, 'второе'),
-      matchIn(group, 3, 'третье'),
+      matchIn(subscription, 1, 'первое'),
+      matchIn(subscription, 2, 'второе'),
+      matchIn(subscription, 3, 'третье'),
     ];
 
     await handleEvent(bot.api, {
       userId: OWNER,
-      event: { type: 'digest', subscriptionId: group, count: 3, matchIds: ids },
+      event: { type: 'digest', subscriptionId: subscription, count: 3, matchIds: ids },
     });
 
     expect(callsTo('sendMessage').map((call) => inlineData(call)[0])).toEqual(
@@ -520,9 +520,9 @@ describe('кнопка «Просмотрено» под находкой', () =
   });
 
   it('участник отмечает только у себя', async () => {
-    const group = subscriptionOf(OWNER, 'Вакансии');
-    const id = matchIn(group);
-    shareWithMember(group, id);
+    const subscription = subscriptionOf(OWNER, 'Вакансии');
+    const id = matchIn(subscription);
+    shareWithMember(subscription, id);
 
     await press(`match:read:${id}`, telegramId(MEMBER));
 
@@ -531,9 +531,9 @@ describe('кнопка «Просмотрено» под находкой', () =
   });
 
   it('отметка владельца не трогает участника', async () => {
-    const group = subscriptionOf(OWNER, 'Вакансии');
-    const id = matchIn(group);
-    shareWithMember(group, id);
+    const subscription = subscriptionOf(OWNER, 'Вакансии');
+    const id = matchIn(subscription);
+    shareWithMember(subscription, id);
 
     await press(`match:read:${id}`);
 

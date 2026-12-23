@@ -14,16 +14,16 @@ import { getDb, type DB } from './index.js';
 export function nextBackfillBindingId(db: DB = getDb()): number | undefined {
   const row = db
     .prepare(
-      `SELECT gs.id AS id
-         FROM group_sources gs
-         JOIN sources s ON s.id = gs.source_id
-         JOIN subscriptions g ON g.id = gs.subscription_id
-        WHERE gs.backfill_state IN ('pending', 'running')
-          AND gs.enabled = 1
-          AND g.enabled = 1
+      `SELECT bind.id AS id
+         FROM subscription_sources bind
+         JOIN sources s ON s.id = bind.source_id
+         JOIN subscriptions sub ON sub.id = bind.subscription_id
+        WHERE bind.backfill_state IN ('pending', 'running')
+          AND bind.enabled = 1
+          AND sub.enabled = 1
           AND s.status = 'ok'
           AND s.tg_peer_id IS NOT NULL
-        ORDER BY (gs.backfill_state = 'running') DESC, gs.id
+        ORDER BY (bind.backfill_state = 'running') DESC, bind.id
         LIMIT 1`,
     )
     .get() as { id: number } | undefined;
@@ -37,7 +37,7 @@ export function startBackfill(
   db: DB = getDb(),
 ): void {
   db.prepare(
-    `UPDATE group_sources
+    `UPDATE subscription_sources
         SET backfill_state = 'running', backfill_min_id = ?, backfill_upper_id = ?,
             backfill_loaded = 0, backfill_reached = NULL, backfill_error = NULL
       WHERE id = ?`,
@@ -50,7 +50,7 @@ export function advanceBackfill(
   db: DB = getDb(),
 ): void {
   db.prepare(
-    `UPDATE group_sources
+    `UPDATE subscription_sources
         SET backfill_min_id = ?, backfill_loaded = backfill_loaded + ?,
             backfill_reached = COALESCE(?, backfill_reached)
       WHERE id = ?`,
@@ -59,12 +59,12 @@ export function advanceBackfill(
 
 export function finishBackfill(bindingId: number, db: DB = getDb()): void {
   db.prepare(
-    "UPDATE group_sources SET backfill_state = 'done', backfill_error = NULL WHERE id = ?",
+    "UPDATE subscription_sources SET backfill_state = 'done', backfill_error = NULL WHERE id = ?",
   ).run(bindingId);
 }
 
 export function failBackfill(bindingId: number, message: string, db: DB = getDb()): void {
   db.prepare(
-    "UPDATE group_sources SET backfill_state = 'failed', backfill_error = ? WHERE id = ?",
+    "UPDATE subscription_sources SET backfill_state = 'failed', backfill_error = ? WHERE id = ?",
   ).run(message, bindingId);
 }

@@ -41,24 +41,24 @@ export function runDigestTick(): void {
 }
 
 function runOwnerDigests(): void {
-  for (const group of listAllSubscriptions()) {
-    if (group.delivery_mode === 'silent') continue;
-    if (isQuietNow(parseQuietHours(group.quiet_hours))) continue;
-    if (!isDue(group)) continue;
+  for (const subscription of listAllSubscriptions()) {
+    if (subscription.delivery_mode === 'silent') continue;
+    if (isQuietNow(parseQuietHours(subscription.quiet_hours))) continue;
+    if (!isDue(subscription)) continue;
 
-    const pending = pendingMatches(group.id);
+    const pending = pendingMatches(subscription.id);
     if (pending.length === 0) {
       // Помечаем время всё равно, чтобы пустые группы не проверялись каждую минуту.
-      setLastDigestAt(group.id);
+      setLastDigestAt(subscription.id);
       continue;
     }
 
     const matchIds = pending.map((match) => match.id);
     markNotified(matchIds);
-    setLastDigestAt(group.id);
+    setLastDigestAt(subscription.id);
     publish(
-      { type: 'digest', subscriptionId: group.id, count: matchIds.length, matchIds },
-      group.user_id,
+      { type: 'digest', subscriptionId: subscription.id, count: matchIds.length, matchIds },
+      subscription.user_id,
     );
   }
 }
@@ -104,16 +104,16 @@ function memberDigestKey(memberId: number): string {
  * Группа в режиме `instant` ждать интервала не должна: у неё в очереди может
  * лежать только то, что накопилось за тихие часы, и это надо отдать сразу.
  */
-function isDue(group: SubscriptionRow): boolean {
-  if (group.delivery_mode === 'instant') return true;
-  const last = Number(getState(lastDigestKey(group.id)) ?? 0);
-  return nowSec() - last >= group.digest_interval_min * 60;
+function isDue(subscription: SubscriptionRow): boolean {
+  if (subscription.delivery_mode === 'instant') return true;
+  const last = Number(getState(lastDigestKey(subscription.id)) ?? 0);
+  return nowSec() - last >= subscription.digest_interval_min * 60;
 }
 
-function setLastDigestAt(groupId: number): void {
-  setState(lastDigestKey(groupId), String(nowSec()));
+function setLastDigestAt(subscriptionId: number): void {
+  setState(lastDigestKey(subscriptionId), String(nowSec()));
 }
 
-function lastDigestKey(groupId: number): string {
-  return `digest_last_at:${groupId}`;
+function lastDigestKey(subscriptionId: number): string {
+  return `digest_last_at:${subscriptionId}`;
 }

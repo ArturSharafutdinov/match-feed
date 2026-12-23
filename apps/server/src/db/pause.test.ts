@@ -26,7 +26,7 @@ afterAll(async () => {
 beforeEach(() => {
   const db = getDb();
   db.exec(
-    'DELETE FROM matches; DELETE FROM keywords; DELETE FROM group_sources; DELETE FROM sources; DELETE FROM subscriptions; DELETE FROM sessions; DELETE FROM users;',
+    'DELETE FROM matches; DELETE FROM keywords; DELETE FROM subscription_sources; DELETE FROM sources; DELETE FROM subscriptions; DELETE FROM sessions; DELETE FROM users;',
   );
   db.prepare(
     'INSERT INTO users (id, telegram_user_id, telegram_chat_id, created_at) VALUES (1, ?, ?, 0)',
@@ -51,7 +51,7 @@ function seedSource(subscriptionId: number, username: string): number {
       .run(`t.me/${username}`, username, username).lastInsertRowid,
   );
   db.prepare(
-    'INSERT INTO group_sources (subscription_id, source_id, created_at) VALUES (?, ?, 0)',
+    'INSERT INTO subscription_sources (subscription_id, source_id, created_at) VALUES (?, ?, 0)',
   ).run(subscriptionId, sourceId);
   return sourceId;
 }
@@ -93,7 +93,7 @@ describe('пауза подписки', () => {
 
     const db = getDb();
     expect(
-      db.prepare('SELECT count(*) c FROM group_sources WHERE subscription_id = ?').get(id),
+      db.prepare('SELECT count(*) c FROM subscription_sources WHERE subscription_id = ?').get(id),
     ).toEqual({ c: 1 });
     expect(db.prepare('SELECT count(*) c FROM keywords WHERE subscription_id = ?').get(id)).toEqual(
       { c: 1 },

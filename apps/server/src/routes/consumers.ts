@@ -113,7 +113,7 @@ function backfillProgress(subscriptionId: number): BackfillProgress {
   const rows = getDb()
     .prepare(
       `SELECT backfill_state AS state, COUNT(*) AS n
-         FROM group_sources
+         FROM subscription_sources
         WHERE subscription_id = ? AND backfill_state != 'none'
         GROUP BY backfill_state`,
     )

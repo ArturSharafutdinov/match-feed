@@ -81,14 +81,14 @@ export async function subscriptionRoutes(app: FastifyInstance): Promise<void> {
     const stats = unreadStats(user.id);
     const counts = memberCounts(user.id);
 
-    const own = listSubscriptions(user.id).map((group) => ({
-      ...ownView(group, counts.get(group.id) ?? 0),
-      unread: stats.unreadByGroup[group.id] ?? 0,
+    const own = listSubscriptions(user.id).map((subscription) => ({
+      ...ownView(subscription, counts.get(subscription.id) ?? 0),
+      unread: stats.unreadBySubscription[subscription.id] ?? 0,
     }));
     const shared = listMemberships(user.id).map(
       ({ subscription, member, owner_name }: Membership) => ({
         ...sharedView(subscription, member, owner_name),
-        unread: stats.unreadByGroup[subscription.id] ?? 0,
+        unread: stats.unreadBySubscription[subscription.id] ?? 0,
       }),
     );
     return [...own, ...shared];

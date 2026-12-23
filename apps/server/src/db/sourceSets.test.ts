@@ -31,7 +31,7 @@ afterAll(async () => {
 beforeEach(() => {
   const db = getDb();
   db.exec(
-    'DELETE FROM matches; DELETE FROM keywords; DELETE FROM subscription_source_sets; DELETE FROM source_set_items; DELETE FROM source_sets; DELETE FROM group_sources; DELETE FROM sources; DELETE FROM subscriptions; DELETE FROM sessions; DELETE FROM users;',
+    'DELETE FROM matches; DELETE FROM keywords; DELETE FROM subscription_source_sets; DELETE FROM source_set_items; DELETE FROM source_sets; DELETE FROM subscription_sources; DELETE FROM sources; DELETE FROM subscriptions; DELETE FROM sessions; DELETE FROM users;',
   );
   for (const id of [1, 2]) {
     db.prepare(
@@ -62,7 +62,7 @@ function seedSource(subscriptionId: number, username: string): number {
       .run(`t.me/${username}`, username, username).lastInsertRowid,
   );
   db.prepare(
-    'INSERT INTO group_sources (subscription_id, source_id, created_at) VALUES (?, ?, 0)',
+    'INSERT INTO subscription_sources (subscription_id, source_id, created_at) VALUES (?, ?, 0)',
   ).run(subscriptionId, sourceId);
   return sourceId;
 }
@@ -159,7 +159,7 @@ describe('наборы источников', () => {
     // Тот же самый источник пользователь уже добавил в подписку руками.
     getDb()
       .prepare(
-        'INSERT INTO group_sources (subscription_id, source_id, created_at) VALUES (?, ?, 0)',
+        'INSERT INTO subscription_sources (subscription_id, source_id, created_at) VALUES (?, ?, 0)',
       )
       .run(target, shared);
     getDb()
@@ -179,7 +179,9 @@ describe('наборы источников', () => {
     // Подключение набора не должно присваивать себе уже существующую связь.
     expect(
       getDb()
-        .prepare('SELECT from_source_set_id AS s FROM group_sources WHERE subscription_id = ?')
+        .prepare(
+          'SELECT from_source_set_id AS s FROM subscription_sources WHERE subscription_id = ?',
+        )
         .get(target),
     ).toEqual({ s: null });
 

@@ -13,7 +13,7 @@ import { Note } from './components/ui/Note';
 import { SkeletonRows } from './components/ui/Skeleton';
 import { Switch } from './components/ui/Switch';
 import { Tabs } from './components/ui/Tabs';
-import './components/group/group-page.css';
+import './components/subscription/subscription-page.css';
 
 const SOURCE_FORMS: [string, string, string] = ['источник', 'источника', 'источников'];
 const SET_FORMS: [string, string, string] = [
@@ -25,39 +25,39 @@ const SET_FORMS: [string, string, string] = [
 const MEMBER_GENITIVE_FORMS: [string, string, string] = ['человека', 'человек', 'человек'];
 
 /** Страница подписки: шапка с паузой, вкладки и содержимое выбранной вкладки. */
-export function GroupPage(): JSX.Element {
+export function SubscriptionPage(): JSX.Element {
   const { id, tab } = useParams<{ id: string; tab?: string }>();
-  const groupId = Number(id);
+  const subscriptionId = Number(id);
 
   const queryClient = useQueryClient();
   const {
-    data: groups,
+    data: subscriptions,
     isLoading,
     isError,
     isFetching,
     refetch,
-  } = useQuery({ queryKey: ['groups'], queryFn: api.groups });
-  const group = groups?.find((candidate) => candidate.id === groupId);
+  } = useQuery({ queryKey: ['subscriptions'], queryFn: api.subscriptions });
+  const subscription = subscriptions?.find((candidate) => candidate.id === subscriptionId);
 
   // Тот же запрос, что и во вкладке «Источники»: кэш общий, лишних обращений к серверу нет.
   const { data: sources } = useQuery({
-    queryKey: ['sources', groupId],
-    queryFn: () => api.sources(groupId),
+    queryKey: ['sources', subscriptionId],
+    queryFn: () => api.sources(subscriptionId),
   });
   const { data: sets } = useQuery({
-    queryKey: ['attached-sets', groupId],
-    queryFn: () => api.setsOfSubscription(groupId),
+    queryKey: ['attached-sets', subscriptionId],
+    queryFn: () => api.setsOfSubscription(subscriptionId),
   });
 
   const setEnabled = useMutation({
-    mutationFn: (enabled: boolean) => api.updateGroup(groupId, { enabled }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['groups'] }),
+    mutationFn: (enabled: boolean) => api.updateSubscription(subscriptionId, { enabled }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['subscriptions'] }),
   });
 
   if (isLoading) {
     return (
-      <div className="group">
-        <div className="group__bar">
+      <div className="subscription">
+        <div className="subscription__bar">
           <MenuButton />
         </div>
         <SkeletonRows label="Загружаю подписку…" count={4} />
@@ -67,15 +67,15 @@ export function GroupPage(): JSX.Element {
 
   if (isError) {
     return (
-      <div className="group">
-        <div className="group__bar">
+      <div className="subscription">
+        <div className="subscription__bar">
           <MenuButton />
         </div>
         <ErrorState
           title="Не удалось загрузить подписку."
           onRetry={() => void refetch()}
           retrying={isFetching}
-          className="group__error"
+          className="subscription__error"
         >
           Сервер не ответил. Проверьте соединение и повторите попытку.
         </ErrorState>
@@ -83,19 +83,19 @@ export function GroupPage(): JSX.Element {
     );
   }
 
-  if (!group) return <Navigate to="/" replace />;
+  if (!subscription) return <Navigate to="/" replace />;
 
-  const active = group.enabled === 1;
-  const own = group.is_own === 1;
-  const base = `/groups/${groupId}`;
+  const active = subscription.enabled === 1;
+  const own = subscription.is_own === 1;
+  const base = `/subscriptions/${subscriptionId}`;
 
   // Чужая подписка читается и настраивается только в части уведомлений: это единственный
   // сигнал «только чтение» в шапке, плашек на каждой вкладке нет.
   const parts: string[] = [];
-  if (!own) parts.push(`Ведёт ${group.owner_name ?? 'другой участник'}, только чтение`);
-  else if (group.member_count > 0)
+  if (!own) parts.push(`Ведёт ${subscription.owner_name ?? 'другой участник'}, только чтение`);
+  else if (subscription.member_count > 0)
     parts.push(
-      `Доступ у ${group.member_count} ${plural(group.member_count, MEMBER_GENITIVE_FORMS)}`,
+      `Доступ у ${subscription.member_count} ${plural(subscription.member_count, MEMBER_GENITIVE_FORMS)}`,
     );
   if (sources) {
     parts.push(
@@ -107,16 +107,16 @@ export function GroupPage(): JSX.Element {
   }
 
   return (
-    <div className="group">
-      <header className="group__head">
+    <div className="subscription">
+      <header className="subscription__head">
         <MenuButton />
-        <Avatar name={group.name} size="lg" muted={!active} />
-        <div className="group__who">
-          <h1 className="group__title">{group.name}</h1>
-          {parts.length > 0 && <p className="group__sub">{parts.join(', ')}</p>}
+        <Avatar name={subscription.name} size="lg" muted={!active} />
+        <div className="subscription__who">
+          <h1 className="subscription__title">{subscription.name}</h1>
+          {parts.length > 0 && <p className="subscription__sub">{parts.join(', ')}</p>}
         </div>
         <Switch
-          className="group__switch"
+          className="subscription__switch"
           checked={active}
           busy={setEnabled.isPending}
           disabled={setEnabled.isPending}
@@ -134,7 +134,7 @@ export function GroupPage(): JSX.Element {
       </header>
 
       <Tabs
-        className="group__tabs"
+        className="subscription__tabs"
         label="Разделы подписки"
         items={[
           { to: base, label: 'Совпадения', end: true },
@@ -145,46 +145,46 @@ export function GroupPage(): JSX.Element {
       />
 
       {own && !active && (
-        <Note className="group__paused">
+        <Note className="subscription__paused">
           Подписка на паузе — источники не опрашиваются. Включить её можно переключателем в шапке
           страницы.
         </Note>
       )}
 
-      {!own && group.paused_by_owner === 1 && (
-        <Note className="group__paused">
+      {!own && subscription.paused_by_owner === 1 && (
+        <Note className="subscription__paused">
           Владелец приостановил подписку, поэтому новых совпадений пока нет. Всё найденное раньше
           осталось в ленте.
         </Note>
       )}
 
       {!own && !active && (
-        <Note className="group__paused">
+        <Note className="subscription__paused">
           Подписка заглушена для вас: новое не копится и уведомления не приходят. Включить её можно
           переключателем в шапке страницы.
         </Note>
       )}
 
       {!tab ? (
-        <div className="group__body">
-          <MatchFeed groupId={groupId} />
+        <div className="subscription__body">
+          <MatchFeed subscriptionId={subscriptionId} />
         </div>
       ) : (
-        <div className="group__sheet">
-          <div className="group__column">
+        <div className="subscription__sheet">
+          <div className="subscription__column">
             {tab === 'sources' && (
               <SourcesTab
-                groupId={groupId}
-                readOnlyFor={own ? undefined : (group.owner_name ?? 'владелец')}
+                subscriptionId={subscriptionId}
+                readOnlyFor={own ? undefined : (subscription.owner_name ?? 'владелец')}
               />
             )}
             {tab === 'keywords' && (
               <KeywordsTab
-                groupId={groupId}
-                readOnlyFor={own ? undefined : (group.owner_name ?? 'владелец')}
+                subscriptionId={subscriptionId}
+                readOnlyFor={own ? undefined : (subscription.owner_name ?? 'владелец')}
               />
             )}
-            {tab === 'settings' && <SettingsTab group={group} />}
+            {tab === 'settings' && <SettingsTab subscription={subscription} />}
           </div>
         </div>
       )}

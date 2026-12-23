@@ -23,10 +23,13 @@ export function parseMatchAction(data: string): MatchAction | null {
   return { matchId: Number(match[2]), read: match[1] === 'read' };
 }
 
-export function newMatchMessage(match: MatchRow, groupName: string | undefined): MatchMessage {
+export function newMatchMessage(
+  match: MatchRow,
+  subscriptionName: string | undefined,
+): MatchMessage {
   const terms = (JSON.parse(match.matched_terms) as string[]).join(', ');
   const text = [
-    groupName ? `🔔 ${groupName}` : '🔔 Новое совпадение',
+    subscriptionName ? `🔔 ${subscriptionName}` : '🔔 Новое совпадение',
     terms ? `Сработало: ${terms}` : null,
     '',
     trim(match.text, 600),
@@ -39,9 +42,12 @@ export function newMatchMessage(match: MatchRow, groupName: string | undefined):
   return { text, button: { text: '✓ Просмотрено', data: `match:read:${match.id}` } };
 }
 
-export function viewedMatchMessage(match: MatchRow, groupName: string | undefined): MatchMessage {
+export function viewedMatchMessage(
+  match: MatchRow,
+  subscriptionName: string | undefined,
+): MatchMessage {
   return {
-    text: `✓ Просмотрено${groupName ? ` · ${groupName}` : ''}\n${match.link}`,
+    text: `✓ Просмотрено${subscriptionName ? ` · ${subscriptionName}` : ''}\n${match.link}`,
     button: { text: '↩️ Вернуть', data: `match:unread:${match.id}` },
   };
 }

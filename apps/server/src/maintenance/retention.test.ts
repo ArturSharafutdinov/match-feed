@@ -13,7 +13,7 @@ let counter = 0;
 beforeEach(() => {
   const db = getDb();
   db.exec(
-    `DELETE FROM consumers; DELETE FROM member_matches; DELETE FROM matches; DELETE FROM group_sources;
+    `DELETE FROM consumers; DELETE FROM member_matches; DELETE FROM matches; DELETE FROM subscription_sources;
      DELETE FROM sources; DELETE FROM subscriptions; DELETE FROM users;`,
   );
   db.prepare(

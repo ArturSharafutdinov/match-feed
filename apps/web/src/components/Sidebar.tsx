@@ -23,15 +23,18 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
   const { sideOpen, setSideOpen, composing: adding, setComposing: setAdding } = useShell();
   const location = useLocation();
 
-  const { data: groups } = useQuery({ queryKey: ['groups'], queryFn: api.groups });
+  const { data: subscriptions } = useQuery({
+    queryKey: ['subscriptions'],
+    queryFn: api.subscriptions,
+  });
   const { data: stats } = useQuery({ queryKey: ['stats'], queryFn: api.stats });
 
   const create = useMutation({
-    mutationFn: (value: string) => api.createGroup(value),
+    mutationFn: (value: string) => api.createSubscription(value),
     onSuccess: () => {
       setName('');
       setAdding(false);
-      void queryClient.invalidateQueries({ queryKey: ['groups'] });
+      void queryClient.invalidateQueries({ queryKey: ['subscriptions'] });
     },
   });
 
@@ -53,11 +56,15 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
   // Приостановленные уезжают вниз: нового они не приносят и в повседневном списке мешают.
   // Сортировка стабильная, порядок активных сохраняется. Для чужой подписки «не приносит нового»
   // значит и заглушенную мной, и остановленную владельцем.
-  const flowing = (group: Subscription): number =>
-    group.enabled === 1 && group.paused_by_owner === 0 ? 1 : 0;
+  const flowing = (subscription: Subscription): number =>
+    subscription.enabled === 1 && subscription.paused_by_owner === 0 ? 1 : 0;
   const byActivity = (a: Subscription, b: Subscription): number => flowing(b) - flowing(a);
-  const own = (groups ?? []).filter((group) => group.is_own === 1).sort(byActivity);
-  const shared = (groups ?? []).filter((group) => group.is_own === 0).sort(byActivity);
+  const own = (subscriptions ?? [])
+    .filter((subscription) => subscription.is_own === 1)
+    .sort(byActivity);
+  const shared = (subscriptions ?? [])
+    .filter((subscription) => subscription.is_own === 0)
+    .sort(byActivity);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -126,17 +133,17 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
 
         <p className="sidebar__heading">Подписки</p>
         <ul className="sidebar__list">
-          {own.map((group) => (
-            <li key={group.id}>
-              <NavLink to={`/groups/${group.id}`} className={itemClass}>
-                <Avatar name={group.name} size="sm" muted={group.enabled === 0} />
-                <span className={cx('sidebar__name', group.enabled === 0 && 'is-muted')}>
-                  {group.name}
+          {own.map((subscription) => (
+            <li key={subscription.id}>
+              <NavLink to={`/subscriptions/${subscription.id}`} className={itemClass}>
+                <Avatar name={subscription.name} size="sm" muted={subscription.enabled === 0} />
+                <span className={cx('sidebar__name', subscription.enabled === 0 && 'is-muted')}>
+                  {subscription.name}
                 </span>
-                {group.enabled === 0 ? (
+                {subscription.enabled === 0 ? (
                   <Pill variant="outline">пауза</Pill>
                 ) : (
-                  <Count value={group.unread} srSuffix="непрочитанных" />
+                  <Count value={subscription.unread} srSuffix="непрочитанных" />
                 )}
               </NavLink>
             </li>
@@ -148,26 +155,26 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
           <>
             <p className="sidebar__heading">Общие со мной</p>
             <ul className="sidebar__list">
-              {shared.map((group) => {
-                const idle = flowing(group) === 0;
+              {shared.map((subscription) => {
+                const idle = flowing(subscription) === 0;
                 return (
-                  <li key={group.id}>
-                    <NavLink to={`/groups/${group.id}`} className={itemClass}>
-                      <Avatar name={group.name} size="sm" muted={idle} />
+                  <li key={subscription.id}>
+                    <NavLink to={`/subscriptions/${subscription.id}`} className={itemClass}>
+                      <Avatar name={subscription.name} size="sm" muted={idle} />
                       <span className="sidebar__text">
                         <span className={cx('sidebar__name', idle && 'is-muted')}>
-                          {group.name}
+                          {subscription.name}
                         </span>
                         <span className="sidebar__caption">
-                          {group.owner_name ?? 'другой участник'}
+                          {subscription.owner_name ?? 'другой участник'}
                         </span>
                       </span>
-                      {group.enabled === 0 ? (
+                      {subscription.enabled === 0 ? (
                         <Pill variant="outline">заглушена</Pill>
-                      ) : group.paused_by_owner === 1 ? (
+                      ) : subscription.paused_by_owner === 1 ? (
                         <Pill variant="outline">пауза</Pill>
                       ) : (
-                        <Count value={group.unread} srSuffix="непрочитанных" />
+                        <Count value={subscription.unread} srSuffix="непрочитанных" />
                       )}
                     </NavLink>
                   </li>

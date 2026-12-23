@@ -27,7 +27,7 @@ afterAll(async () => {
 beforeEach(() => {
   const db = getDb();
   db.exec(
-    'DELETE FROM matches; DELETE FROM keywords; DELETE FROM subscription_source_sets; DELETE FROM source_set_items; DELETE FROM source_sets; DELETE FROM group_sources; DELETE FROM sources; DELETE FROM subscriptions; DELETE FROM sessions; DELETE FROM users;',
+    'DELETE FROM matches; DELETE FROM keywords; DELETE FROM subscription_source_sets; DELETE FROM source_set_items; DELETE FROM source_sets; DELETE FROM subscription_sources; DELETE FROM sources; DELETE FROM subscriptions; DELETE FROM sessions; DELETE FROM users;',
   );
   for (const id of [1, 2]) {
     db.prepare(
@@ -53,7 +53,7 @@ function seedSource(subscriptionId: number, username: string): number {
       .run(`t.me/${username}`, username, username).lastInsertRowid,
   );
   db.prepare(
-    'INSERT INTO group_sources (subscription_id, source_id, created_at) VALUES (?, ?, 0)',
+    'INSERT INTO subscription_sources (subscription_id, source_id, created_at) VALUES (?, ?, 0)',
   ).run(subscriptionId, sourceId);
   return sourceId;
 }

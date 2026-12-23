@@ -80,7 +80,7 @@ export interface SourceRow {
 }
 
 /** Связь источника с группой поиска и настройки, специфичные для этой пары. */
-interface GroupSourceRow {
+interface SubscriptionSourceRow {
   id: number;
   subscription_id: number;
   source_id: number;
@@ -101,7 +101,7 @@ interface GroupSourceRow {
 }
 
 /** Источник вместе с настройками его связи с конкретной группой поиска. */
-export interface BoundSource extends SourceRow, Omit<GroupSourceRow, 'id' | 'created_at'> {
+export interface BoundSource extends SourceRow, Omit<SubscriptionSourceRow, 'id' | 'created_at'> {
   /** id связи, а не источника — нужен для отвязки. */
   binding_id: number;
 }

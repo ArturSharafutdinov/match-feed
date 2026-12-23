@@ -1,12 +1,12 @@
 /* Страница подписки: шапка-полоса на фоне, вкладки, а под ними лента или белый лист с настройками. */
-.group {
+.subscription {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
 }
 
-.group__head {
+.subscription__head {
   display: flex;
   align-items: center;
   gap: var(--s-4);
@@ -14,16 +14,16 @@
 }
 
 /* Пока подписка грузится или не загрузилась, остаётся только кнопка меню. */
-.group__bar {
+.subscription__bar {
   padding: var(--s-3) var(--s-4) 0;
 }
 
-.group__who {
+.subscription__who {
   flex: 1;
   min-width: 0;
 }
 
-.group__title {
+.subscription__title {
   margin: 0;
   font-family: var(--font-display);
   font-size: var(--fs-22);
@@ -33,33 +33,33 @@
   overflow-wrap: anywhere;
 }
 
-.group__sub {
+.subscription__sub {
   margin: 2px 0 0;
   color: var(--ink-2);
 }
 
 /* Вкладки лежат на фоне, а не на белом листе: линия под ними не нужна, границу даёт сам лист. */
-.group__tabs.ui-tabs {
+.subscription__tabs.ui-tabs {
   padding: var(--s-1) var(--gap-sheet) var(--s-3) var(--s-4);
   border-bottom: 0;
 }
 
-.group__paused {
+.subscription__paused {
   margin: 0 var(--gap-sheet) var(--s-3) var(--s-5);
 }
 
-.group__error {
+.subscription__error {
   padding: var(--s-4) var(--s-5);
 }
 
-.group__body {
+.subscription__body {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
 }
 
-.group__sheet {
+.subscription__sheet {
   flex: 1;
   min-height: 0;
   margin: 0 var(--gap-sheet) var(--gap-sheet) 0;
@@ -70,45 +70,45 @@
 }
 
 /* Строка не длиннее ~80 знаков: на широком экране содержимое остаётся колонкой. */
-.group__column {
+.subscription__column {
   max-width: 880px;
 }
 
 @media (max-width: 1024px) {
-  .group__sheet {
+  .subscription__sheet {
     padding-inline: var(--s-6);
   }
 }
 
 @media (max-width: 1023px) {
-  .group__head {
+  .subscription__head {
     flex-wrap: wrap;
     gap: var(--s-3);
     padding: var(--s-3) var(--s-4) var(--s-2);
   }
 
-  .group__who {
+  .subscription__who {
     flex: 1 1 60%;
   }
 
-  .group__title {
+  .subscription__title {
     font-size: var(--fs-18);
   }
 
   /* Переключатель уходит на свою строку: рядом с длинным названием ему тесно. */
-  .group__switch {
+  .subscription__switch {
     flex: 1 1 100%;
   }
 
-  .group__tabs.ui-tabs {
+  .subscription__tabs.ui-tabs {
     padding: var(--s-1) var(--s-4) var(--s-3);
   }
 
-  .group__paused {
+  .subscription__paused {
     margin: 0 var(--s-4) var(--s-3);
   }
 
-  .group__sheet {
+  .subscription__sheet {
     margin: 0;
     padding: var(--s-4) var(--s-4) var(--s-9);
     border-radius: var(--r-sheet) var(--r-sheet) 0 0;

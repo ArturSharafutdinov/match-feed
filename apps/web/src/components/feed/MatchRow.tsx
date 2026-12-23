@@ -53,7 +53,7 @@ export function MatchRow({ match, selected, onSelect, onRead }: MatchRowProps): 
             )}
           </span>
           <span className="match-row__meta">
-            <Pill>{match.group_name}</Pill>
+            <Pill>{match.subscription_name}</Pill>
             {match.has_media === 1 && (
               <>
                 <IconMedia aria-hidden="true" />

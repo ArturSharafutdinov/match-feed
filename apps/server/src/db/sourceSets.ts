@@ -46,12 +46,12 @@ export function listSourceSets(userId: number): SourceSetView[] {
               (SELECT COUNT(*) FROM source_set_items i WHERE i.source_set_id = s.id)
                 AS source_count,
               (SELECT COUNT(*) FROM subscription_source_sets ss
-                 JOIN subscriptions g ON g.id = ss.subscription_id
-                WHERE ss.source_set_id = s.id AND g.user_id = ?)
+                 JOIN subscriptions sub ON sub.id = ss.subscription_id
+                WHERE ss.source_set_id = s.id AND sub.user_id = ?)
                 AS subscription_count,
               (SELECT COUNT(*) FROM subscription_source_sets ss
-                 JOIN subscriptions g ON g.id = ss.subscription_id
-                WHERE ss.source_set_id = s.id AND g.user_id <> s.user_id)
+                 JOIN subscriptions sub ON sub.id = ss.subscription_id
+                WHERE ss.source_set_id = s.id AND sub.user_id <> s.user_id)
                 AS used_by_others,
               (s.user_id = ?) AS is_own,
               u.display_name AS owner_name
@@ -115,15 +115,15 @@ export function setSourceSetShared(id: number, shared: boolean): void {
     const foreign = db
       .prepare(
         `SELECT ss.subscription_id AS id FROM subscription_source_sets ss
-           JOIN subscriptions g ON g.id = ss.subscription_id
+           JOIN subscriptions sub ON sub.id = ss.subscription_id
            JOIN source_sets s ON s.id = ss.source_set_id
-          WHERE ss.source_set_id = ? AND g.user_id <> s.user_id`,
+          WHERE ss.source_set_id = ? AND sub.user_id <> s.user_id`,
       )
       .all(id) as { id: number }[];
 
     for (const subscription of foreign) {
       db.prepare(
-        `UPDATE group_sources SET from_source_set_id = NULL
+        `UPDATE subscription_sources SET from_source_set_id = NULL
           WHERE subscription_id = ? AND from_source_set_id = ?`,
       ).run(subscription.id, id);
       db.prepare(
@@ -241,7 +241,7 @@ function syncSubscription(subscriptionId: number): void {
       // связь нельзя — она могла быть добавлена вручную, и тогда отключение
       // набора унесло бы её вместе с совпадениями и словами.
       db.prepare(
-        `INSERT INTO group_sources (subscription_id, source_id, from_source_set_id,
+        `INSERT INTO subscription_sources (subscription_id, source_id, from_source_set_id,
                                     backfill_pending, backfill_state, created_at)
          VALUES (?, ?, ?,
                  CASE WHEN ${DEEP_BACKFILL_SQL} THEN 0 ELSE 1 END,
@@ -255,7 +255,7 @@ function syncSubscription(subscriptionId: number): void {
     // совпадениями и локальными словами, как при обычной отвязке.
     const orphans = db
       .prepare(
-        `SELECT source_id FROM group_sources
+        `SELECT source_id FROM subscription_sources
           WHERE subscription_id = ? AND from_source_set_id IS NOT NULL`,
       )
       .all(subscriptionId) as { source_id: number }[];
@@ -270,10 +270,9 @@ function syncSubscription(subscriptionId: number): void {
         subscriptionId,
         orphan.source_id,
       );
-      db.prepare('DELETE FROM group_sources WHERE subscription_id = ? AND source_id = ?').run(
-        subscriptionId,
-        orphan.source_id,
-      );
+      db.prepare(
+        'DELETE FROM subscription_sources WHERE subscription_id = ? AND source_id = ?',
+      ).run(subscriptionId, orphan.source_id);
     }
   });
 

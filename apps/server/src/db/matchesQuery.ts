@@ -19,7 +19,7 @@ export interface MatchFilter {
 export interface MatchView extends MatchRow {
   source_title: string | null;
   source_username: string | null;
-  group_name: string;
+  subscription_name: string;
   duplicate_count: number;
 }
 
@@ -38,7 +38,7 @@ export interface MatchPage {
  * `member_matches`. Строки нет — значит, совпадение накопилось до его
  * подключения (или пока подписка была у него заглушена) и новым не считается.
  */
-const VIEWER_READ = 'CASE WHEN g.user_id = ? THEN m.is_read ELSE COALESCE(mm.is_read, 1) END';
+const VIEWER_READ = 'CASE WHEN sub.user_id = ? THEN m.is_read ELSE COALESCE(mm.is_read, 1) END';
 
 export function queryMatches(filter: MatchFilter): MatchPage {
   const limit = Math.min(filter.limit ?? DEFAULT_LIMIT, MAX_LIMIT);
@@ -46,7 +46,7 @@ export function queryMatches(filter: MatchFilter): MatchPage {
   // Порядок параметров повторяет порядок вхождения в SQL: сначала список
   // выбора и соединение, затем условия.
   const params: unknown[] = [filter.userId, filter.userId];
-  const where: string[] = ['m.dup_of_match_id IS NULL', '(g.user_id = ? OR sm.id IS NOT NULL)'];
+  const where: string[] = ['m.dup_of_match_id IS NULL', '(sub.user_id = ? OR sm.id IS NOT NULL)'];
   params.push(filter.userId);
 
   if (filter.subscriptionId !== undefined) {
@@ -86,13 +86,13 @@ export function queryMatches(filter: MatchFilter): MatchPage {
               (${VIEWER_READ}) AS viewer_read,
               s.title AS source_title,
               s.username AS source_username,
-              g.name AS group_name,
+              sub.name AS subscription_name,
               (SELECT COUNT(*) FROM matches d WHERE d.dup_of_match_id = m.id) AS duplicate_count
          FROM matches m
          JOIN sources s ON s.id = m.source_id
-         JOIN subscriptions g ON g.id = m.subscription_id
+         JOIN subscriptions sub ON sub.id = m.subscription_id
          LEFT JOIN subscription_members sm
-                ON sm.subscription_id = g.id AND sm.user_id = ?
+                ON sm.subscription_id = sub.id AND sm.user_id = ?
          LEFT JOIN member_matches mm
                 ON mm.member_id = sm.id AND mm.match_id = m.id
         WHERE ${where.join(' AND ')}
@@ -131,17 +131,17 @@ function ftsExpression(query: string | undefined): string | null {
 }
 
 /** Доступ к подписке на чтение: своя либо та, в которой пользователь участник. */
-const READABLE = `(g.user_id = ? OR EXISTS (
-  SELECT 1 FROM subscription_members sm WHERE sm.subscription_id = g.id AND sm.user_id = ?))`;
+const READABLE = `(sub.user_id = ? OR EXISTS (
+  SELECT 1 FROM subscription_members sm WHERE sm.subscription_id = sub.id AND sm.user_id = ?))`;
 
 export function duplicatesOf(matchId: number, userId: number): MatchView[] {
   return getDb()
     .prepare(
       `SELECT m.*, s.title AS source_title, s.username AS source_username,
-              g.name AS group_name, 0 AS duplicate_count
+              sub.name AS subscription_name, 0 AS duplicate_count
          FROM matches m
          JOIN sources s ON s.id = m.source_id
-         JOIN subscriptions g ON g.id = m.subscription_id
+         JOIN subscriptions sub ON sub.id = m.subscription_id
         WHERE m.dup_of_match_id = ? AND ${READABLE}
         ORDER BY m.created_at`,
     )
@@ -149,7 +149,7 @@ export function duplicatesOf(matchId: number, userId: number): MatchView[] {
 }
 
 export interface Stats {
-  unreadByGroup: Record<number, number>;
+  unreadBySubscription: Record<number, number>;
   unreadTotal: number;
 }
 
@@ -160,8 +160,8 @@ export function unreadStats(userId: number): Stats {
     .prepare(
       `SELECT m.subscription_id AS gid, COUNT(*) AS n
          FROM matches m
-         JOIN subscriptions g ON g.id = m.subscription_id
-        WHERE m.is_read = 0 AND m.dup_of_match_id IS NULL AND g.user_id = ?
+         JOIN subscriptions sub ON sub.id = m.subscription_id
+        WHERE m.is_read = 0 AND m.dup_of_match_id IS NULL AND sub.user_id = ?
         GROUP BY m.subscription_id`,
     )
     .all(userId) as { gid: number; n: number }[];
@@ -178,13 +178,13 @@ export function unreadStats(userId: number): Stats {
     )
     .all(userId) as { gid: number; n: number }[];
 
-  const unreadByGroup: Record<number, number> = {};
+  const unreadBySubscription: Record<number, number> = {};
   let unreadTotal = 0;
   for (const row of [...own, ...shared]) {
-    unreadByGroup[row.gid] = row.n;
+    unreadBySubscription[row.gid] = row.n;
     unreadTotal += row.n;
   }
-  return { unreadByGroup, unreadTotal };
+  return { unreadBySubscription, unreadTotal };
 }
 
 const OWNED = `subscription_id IN (SELECT id FROM subscriptions WHERE user_id = ?)`;
@@ -214,7 +214,7 @@ export function readableMatch(matchId: number, userId: number): MatchRow | undef
   return getDb()
     .prepare(
       `SELECT m.* FROM matches m
-         JOIN subscriptions g ON g.id = m.subscription_id
+         JOIN subscriptions sub ON sub.id = m.subscription_id
         WHERE m.id = ? AND ${READABLE}`,
     )
     .get(matchId, userId, userId) as MatchRow | undefined;

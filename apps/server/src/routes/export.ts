@@ -177,11 +177,11 @@ export async function exportRoutes(app: FastifyInstance): Promise<void> {
     const sources = db
       .prepare(
         `SELECT s.id, s.username, s.title, s.status, s.last_checked_at,
-                gs.backfill_state, gs.backfill_loaded, gs.backfill_reached, gs.backfill_error
-           FROM group_sources gs
-           JOIN sources s ON s.id = gs.source_id
-          WHERE gs.subscription_id = ? AND gs.enabled = 1
-          ORDER BY gs.id`,
+                bind.backfill_state, bind.backfill_loaded, bind.backfill_reached, bind.backfill_error
+           FROM subscription_sources bind
+           JOIN sources s ON s.id = bind.source_id
+          WHERE bind.subscription_id = ? AND bind.enabled = 1
+          ORDER BY bind.id`,
       )
       .all(consumer.subscription_id) as Array<{
       id: number;

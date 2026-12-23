@@ -17,27 +17,30 @@ const JOINED = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' 
  * но ничего общего менять не может.
  */
 export function MembersPanel({
-  groupId,
-  groupName,
+  subscriptionId,
+  subscriptionName,
 }: {
-  groupId: number;
-  groupName: string;
+  subscriptionId: number;
+  subscriptionName: string;
 }): JSX.Element {
   const queryClient = useQueryClient();
   const [chosen, setChosen] = useState('');
   const [removing, setRemoving] = useState<Member | null>(null);
 
-  const members = useQuery({ queryKey: ['members', groupId], queryFn: () => api.members(groupId) });
+  const members = useQuery({
+    queryKey: ['members', subscriptionId],
+    queryFn: () => api.members(subscriptionId),
+  });
   const directory = useQuery({ queryKey: ['users'], queryFn: api.users });
 
   const refresh = () => {
-    void queryClient.invalidateQueries({ queryKey: ['members', groupId] });
+    void queryClient.invalidateQueries({ queryKey: ['members', subscriptionId] });
     // Число участников показывается в шапке подписки и в предупреждении при удалении.
-    void queryClient.invalidateQueries({ queryKey: ['groups'] });
+    void queryClient.invalidateQueries({ queryKey: ['subscriptions'] });
   };
 
   const add = useMutation({
-    mutationFn: (userId: number) => api.addMember(groupId, userId),
+    mutationFn: (userId: number) => api.addMember(subscriptionId, userId),
     onSuccess: () => {
       setChosen('');
       refresh();
@@ -45,7 +48,7 @@ export function MembersPanel({
   });
 
   const remove = useMutation({
-    mutationFn: (userId: number) => api.removeMember(groupId, userId),
+    mutationFn: (userId: number) => api.removeMember(subscriptionId, userId),
     onSuccess: () => {
       setRemoving(null);
       refresh();
@@ -179,8 +182,8 @@ export function MembersPanel({
         onConfirm={() => removing && remove.mutate(removing.user_id)}
         onCancel={() => setRemoving(null)}
       >
-        {removing?.name ?? 'Участник'} перестанет получать подписку «{groupName}»: пропадут лента и
-        уведомления. Вернуть доступ можно, добавив человека снова, но непрочитанное для него
+        {removing?.name ?? 'Участник'} перестанет получать подписку «{subscriptionName}»: пропадут
+        лента и уведомления. Вернуть доступ можно, добавив человека снова, но непрочитанное для него
         начнётся с чистого листа.
       </ConfirmDialog>
     </section>

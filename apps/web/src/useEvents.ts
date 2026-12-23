@@ -24,7 +24,7 @@ export function useEvents(onNotify: (event: FeedEvent) => void): void {
       const event = JSON.parse(message.data) as FeedEvent;
 
       void queryClient.invalidateQueries({ queryKey: ['stats'] });
-      void queryClient.invalidateQueries({ queryKey: ['groups'] });
+      void queryClient.invalidateQueries({ queryKey: ['subscriptions'] });
       if (event.type === 'new-match' || event.type === 'digest' || event.type === 'read-changed') {
         void queryClient.invalidateQueries({ queryKey: ['matches'] });
       }

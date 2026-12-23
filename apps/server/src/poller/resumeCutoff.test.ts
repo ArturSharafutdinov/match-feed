@@ -41,7 +41,7 @@ afterAll(async () => {
 
 beforeEach(() => {
   getDb().exec(
-    'DELETE FROM matches; DELETE FROM keywords; DELETE FROM group_sources; DELETE FROM sources; DELETE FROM subscriptions; DELETE FROM sessions; DELETE FROM users;',
+    'DELETE FROM matches; DELETE FROM keywords; DELETE FROM subscription_sources; DELETE FROM sources; DELETE FROM subscriptions; DELETE FROM sessions; DELETE FROM users;',
   );
   getDb()
     .prepare(
@@ -72,7 +72,7 @@ async function seed(): Promise<{ id: number; source: SourceRow }> {
       .run().lastInsertRowid,
   );
   db.prepare(
-    'INSERT INTO group_sources (subscription_id, source_id, created_at) VALUES (?, ?, 0)',
+    'INSERT INTO subscription_sources (subscription_id, source_id, created_at) VALUES (?, ?, 0)',
   ).run(id, sourceId);
   db.prepare(
     'INSERT INTO keywords (subscription_id, source_id, term, kind, created_at) VALUES (?, NULL, ?, ?, 0)',
@@ -123,7 +123,7 @@ describe('отсечка после возобновления', () => {
     const { id, source } = await seed();
     getDb().prepare('UPDATE subscriptions SET resumed_at = 5000 WHERE id = ?').run(id);
     getDb()
-      .prepare('UPDATE group_sources SET backfill_pending = 1 WHERE subscription_id = ?')
+      .prepare('UPDATE subscription_sources SET backfill_pending = 1 WHERE subscription_id = ?')
       .run(id);
 
     posts.list = [post(1, 'старое ps5', 100)];

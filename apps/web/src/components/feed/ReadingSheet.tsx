@@ -116,7 +116,7 @@ function Selected({
           <h2>{name}</h2>
           {match.source_username && <p>@{match.source_username}</p>}
         </div>
-        <Pill>{match.group_name}</Pill>
+        <Pill>{match.subscription_name}</Pill>
         <div className="reading-sheet__nav">
           <IconButton
             label="Предыдущее сообщение"
@@ -150,8 +150,8 @@ function Selected({
           <KeywordPopup
             key={match.id}
             scope={textRef}
-            groupId={match.subscription_id}
-            groupName={match.group_name}
+            subscriptionId={match.subscription_id}
+            subscriptionName={match.subscription_name}
           />
         )}
 

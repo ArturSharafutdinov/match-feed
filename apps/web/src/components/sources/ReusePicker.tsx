@@ -11,12 +11,12 @@ import './reuse-picker.css';
  * того, в скольких группах источник используется.
  */
 export function ReusePicker({
-  groupId,
+  subscriptionId,
   linked,
   onChange,
   guard,
 }: {
-  groupId: number;
+  subscriptionId: number;
   linked: Source[];
   onChange: () => void;
   guard: (what: string, run: () => void) => void;
@@ -37,7 +37,7 @@ export function ReusePicker({
   });
 
   const link = useMutation({
-    mutationFn: (sourceId: number) => api.linkSource(groupId, sourceId),
+    mutationFn: (sourceId: number) => api.linkSource(subscriptionId, sourceId),
     onSuccess: onChange,
   });
 
@@ -95,8 +95,10 @@ export function ReusePicker({
                 <li key={source.id} className="reuse-picker__item">
                   <span className="reuse-picker__text">
                     <span className="reuse-picker__name">{name}</span>
-                    {source.group_names && (
-                      <span className="reuse-picker__where">уже в: {source.group_names}</span>
+                    {source.subscription_names && (
+                      <span className="reuse-picker__where">
+                        уже в: {source.subscription_names}
+                      </span>
                     )}
                   </span>
                   <Button

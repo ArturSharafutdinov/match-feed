@@ -27,28 +27,28 @@ export function getSubscription(id: number, db: DB = getDb()): SubscriptionRow |
 
 const BOUND_SOURCE_COLUMNS = `
   s.*,
-  gs.id AS binding_id,
-  gs.subscription_id AS subscription_id,
-  gs.source_id AS source_id,
-  gs.enabled AS enabled,
-  gs.use_own_keywords_only AS use_own_keywords_only,
-  gs.backfill_pending AS backfill_pending,
-  gs.backfill_state AS backfill_state,
-  gs.backfill_min_id AS backfill_min_id,
-  gs.backfill_upper_id AS backfill_upper_id,
-  gs.backfill_loaded AS backfill_loaded,
-  gs.backfill_reached AS backfill_reached,
-  gs.backfill_error AS backfill_error`;
+  bind.id AS binding_id,
+  bind.subscription_id AS subscription_id,
+  bind.source_id AS source_id,
+  bind.enabled AS enabled,
+  bind.use_own_keywords_only AS use_own_keywords_only,
+  bind.backfill_pending AS backfill_pending,
+  bind.backfill_state AS backfill_state,
+  bind.backfill_min_id AS backfill_min_id,
+  bind.backfill_upper_id AS backfill_upper_id,
+  bind.backfill_loaded AS backfill_loaded,
+  bind.backfill_reached AS backfill_reached,
+  bind.backfill_error AS backfill_error`;
 
 /** Источники, привязанные к группе поиска, вместе с настройками привязки. */
 export function listSources(subscriptionId: number, db: DB = getDb()): BoundSource[] {
   return db
     .prepare(
       `SELECT ${BOUND_SOURCE_COLUMNS}
-         FROM group_sources gs
-         JOIN sources s ON s.id = gs.source_id
-        WHERE gs.subscription_id = ?
-        ORDER BY gs.created_at`,
+         FROM subscription_sources bind
+         JOIN sources s ON s.id = bind.source_id
+        WHERE bind.subscription_id = ?
+        ORDER BY bind.created_at`,
     )
     .all(subscriptionId) as BoundSource[];
 }
@@ -62,28 +62,28 @@ export function listSources(subscriptionId: number, db: DB = getDb()): BoundSour
 export function listUserSources(
   userId: number,
   db: DB = getDb(),
-): (SourceRow & { group_names: string })[] {
+): (SourceRow & { subscription_names: string })[] {
   return db
     .prepare(
       `SELECT s.*,
-              COALESCE(GROUP_CONCAT(g.name, ', '), '') AS group_names
+              COALESCE(GROUP_CONCAT(sub.name, ', '), '') AS subscription_names
          FROM sources s
-         JOIN group_sources gs ON gs.source_id = s.id
-         JOIN subscriptions g ON g.id = gs.subscription_id
-        WHERE g.user_id = ?
+         JOIN subscription_sources bind ON bind.source_id = s.id
+         JOIN subscriptions sub ON sub.id = bind.subscription_id
+        WHERE sub.user_id = ?
         GROUP BY s.id
         ORDER BY s.created_at`,
     )
-    .all(userId) as (SourceRow & { group_names: string })[];
+    .all(userId) as (SourceRow & { subscription_names: string })[];
 }
 
 /** Источник виден пользователю, только если он есть хотя бы в одной его группе. */
 export function userCanUseSource(userId: number, sourceId: number, db: DB = getDb()): boolean {
   const row = db
     .prepare(
-      `SELECT 1 AS ok FROM group_sources gs
-         JOIN subscriptions g ON g.id = gs.subscription_id
-        WHERE gs.source_id = ? AND g.user_id = ?
+      `SELECT 1 AS ok FROM subscription_sources bind
+         JOIN subscriptions sub ON sub.id = bind.subscription_id
+        WHERE bind.source_id = ? AND sub.user_id = ?
         LIMIT 1`,
     )
     .get(sourceId, userId);
@@ -98,9 +98,9 @@ export function getBoundSource(bindingId: number, db: DB = getDb()): BoundSource
   return db
     .prepare(
       `SELECT ${BOUND_SOURCE_COLUMNS}
-         FROM group_sources gs
-         JOIN sources s ON s.id = gs.source_id
-        WHERE gs.id = ?`,
+         FROM subscription_sources bind
+         JOIN sources s ON s.id = bind.source_id
+        WHERE bind.id = ?`,
     )
     .get(bindingId) as BoundSource | undefined;
 }
@@ -110,10 +110,10 @@ export function activeBindings(sourceId: number, db: DB = getDb()): BoundSource[
   return db
     .prepare(
       `SELECT ${BOUND_SOURCE_COLUMNS}
-         FROM group_sources gs
-         JOIN sources s ON s.id = gs.source_id
-         JOIN subscriptions g ON g.id = gs.subscription_id
-        WHERE gs.source_id = ? AND gs.enabled = 1 AND g.enabled = 1`,
+         FROM subscription_sources bind
+         JOIN sources s ON s.id = bind.source_id
+         JOIN subscriptions sub ON sub.id = bind.subscription_id
+        WHERE bind.source_id = ? AND bind.enabled = 1 AND sub.enabled = 1`,
     )
     .all(sourceId) as BoundSource[];
 }
@@ -139,7 +139,7 @@ export function linkSource(
 ): number {
   const info = db
     .prepare(
-      `INSERT INTO group_sources (subscription_id, source_id, backfill_pending, backfill_state, created_at)
+      `INSERT INTO subscription_sources (subscription_id, source_id, backfill_pending, backfill_state, created_at)
        VALUES (?, ?,
                CASE WHEN ${DEEP_BACKFILL_SQL} THEN 0 ELSE ? END,
                CASE WHEN ${DEEP_BACKFILL_SQL} THEN 'pending' ELSE 'none' END,
@@ -158,7 +158,7 @@ export function linkSource(
   if (info.changes > 0) return Number(info.lastInsertRowid);
 
   const existing = db
-    .prepare('SELECT id FROM group_sources WHERE subscription_id = ? AND source_id = ?')
+    .prepare('SELECT id FROM subscription_sources WHERE subscription_id = ? AND source_id = ?')
     .get(subscriptionId, sourceId) as { id: number };
   return existing.id;
 }
@@ -174,7 +174,7 @@ export function queueBackfill(subscriptionId: number, db: DB = getDb()): number 
 
   return db
     .prepare(
-      `UPDATE group_sources
+      `UPDATE subscription_sources
           SET backfill_state = 'pending', backfill_pending = 0, backfill_error = NULL,
               backfill_min_id = 0, backfill_upper_id = 0, backfill_loaded = 0,
               backfill_reached = NULL
@@ -190,7 +190,7 @@ export function queueBackfill(subscriptionId: number, db: DB = getDb()): number 
  */
 export function unlinkSource(bindingId: number, db: DB = getDb()): void {
   const binding = db
-    .prepare('SELECT subscription_id, source_id FROM group_sources WHERE id = ?')
+    .prepare('SELECT subscription_id, source_id FROM subscription_sources WHERE id = ?')
     .get(bindingId) as { subscription_id: number; source_id: number } | undefined;
   if (!binding) return;
 
@@ -203,10 +203,10 @@ export function unlinkSource(bindingId: number, db: DB = getDb()): void {
       binding.subscription_id,
       binding.source_id,
     );
-    db.prepare('DELETE FROM group_sources WHERE id = ?').run(bindingId);
+    db.prepare('DELETE FROM subscription_sources WHERE id = ?').run(bindingId);
 
     const remaining = db
-      .prepare('SELECT COUNT(*) AS n FROM group_sources WHERE source_id = ?')
+      .prepare('SELECT COUNT(*) AS n FROM subscription_sources WHERE source_id = ?')
       .get(binding.source_id) as { n: number };
     if (remaining.n === 0) {
       db.prepare('DELETE FROM sources WHERE id = ?').run(binding.source_id);
@@ -217,7 +217,7 @@ export function unlinkSource(bindingId: number, db: DB = getDb()): void {
 }
 
 export function clearBackfill(bindingId: number, db: DB = getDb()): void {
-  db.prepare('UPDATE group_sources SET backfill_pending = 0 WHERE id = ?').run(bindingId);
+  db.prepare('UPDATE subscription_sources SET backfill_pending = 0 WHERE id = ?').run(bindingId);
 }
 
 /**
@@ -229,10 +229,10 @@ export function dueSources(db: DB = getDb()): SourceRow[] {
   return db
     .prepare(
       `SELECT DISTINCT s.* FROM sources s
-         JOIN group_sources gs ON gs.source_id = s.id
-         JOIN subscriptions g ON g.id = gs.subscription_id
-        WHERE gs.enabled = 1
-          AND g.enabled = 1
+         JOIN subscription_sources bind ON bind.source_id = s.id
+         JOIN subscriptions sub ON sub.id = bind.subscription_id
+        WHERE bind.enabled = 1
+          AND sub.enabled = 1
           AND s.status = 'ok'
           AND s.tg_peer_id IS NOT NULL
           AND s.next_check_at <= ?
@@ -249,10 +249,10 @@ export function dueSources(db: DB = getDb()): SourceRow[] {
 export function pollIntervalFor(sourceId: number, db: DB = getDb()): number | null {
   const row = db
     .prepare(
-      `SELECT MIN(g.poll_interval_sec) AS interval
-         FROM group_sources gs
-         JOIN subscriptions g ON g.id = gs.subscription_id
-        WHERE gs.source_id = ? AND gs.enabled = 1 AND g.enabled = 1`,
+      `SELECT MIN(sub.poll_interval_sec) AS interval
+         FROM subscription_sources bind
+         JOIN subscriptions sub ON sub.id = bind.subscription_id
+        WHERE bind.source_id = ? AND bind.enabled = 1 AND sub.enabled = 1`,
     )
     .get(sourceId) as { interval: number | null };
   return row.interval;

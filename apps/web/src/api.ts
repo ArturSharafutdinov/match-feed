@@ -75,7 +75,7 @@ export interface KnownSource {
   username: string | null;
   title: string | null;
   status: SourceStatus;
-  group_names: string;
+  subscription_names: string;
 }
 
 export interface Keyword {
@@ -107,7 +107,7 @@ export interface Match {
   is_read: number;
   source_title: string | null;
   source_username: string | null;
-  group_name: string;
+  subscription_name: string;
   duplicate_count: number;
 }
 
@@ -117,7 +117,7 @@ export interface MatchPage {
 }
 
 export interface Stats {
-  unreadByGroup: Record<number, number>;
+  unreadBySubscription: Record<number, number>;
   unreadTotal: number;
   floodWaitUntil: number | null;
   hasSession: boolean;
@@ -239,51 +239,62 @@ export const api = {
   createInvite: () => request<Invite>('/api/invites', { method: 'POST' }),
   revokeInvite: (code: string) => request<void>(`/api/invites/${code}`, { method: 'DELETE' }),
 
-  groups: () => request<Subscription[]>('/api/subscriptions'),
-  createGroup: (name: string) =>
+  subscriptions: () => request<Subscription[]>('/api/subscriptions'),
+  createSubscription: (name: string) =>
     request<Subscription>('/api/subscriptions', { method: 'POST', ...json({ name }) }),
-  updateGroup: (id: number, patch: SubscriptionPatch) =>
+  updateSubscription: (id: number, patch: SubscriptionPatch) =>
     request<Subscription>(`/api/subscriptions/${id}`, { method: 'PATCH', ...json(patch) }),
-  deleteGroup: (id: number) => request<void>(`/api/subscriptions/${id}`, { method: 'DELETE' }),
+  deleteSubscription: (id: number) =>
+    request<void>(`/api/subscriptions/${id}`, { method: 'DELETE' }),
 
-  members: (groupId: number) => request<Member[]>(`/api/subscriptions/${groupId}/members`),
-  addMember: (groupId: number, userId: number) =>
-    request<{ user_id: number; name: string | null }>(`/api/subscriptions/${groupId}/members`, {
-      method: 'POST',
-      ...json({ user_id: userId }),
-    }),
-  removeMember: (groupId: number, userId: number) =>
-    request<void>(`/api/subscriptions/${groupId}/members/${userId}`, { method: 'DELETE' }),
+  members: (subscriptionId: number) =>
+    request<Member[]>(`/api/subscriptions/${subscriptionId}/members`),
+  addMember: (subscriptionId: number, userId: number) =>
+    request<{ user_id: number; name: string | null }>(
+      `/api/subscriptions/${subscriptionId}/members`,
+      {
+        method: 'POST',
+        ...json({ user_id: userId }),
+      },
+    ),
+  removeMember: (subscriptionId: number, userId: number) =>
+    request<void>(`/api/subscriptions/${subscriptionId}/members/${userId}`, { method: 'DELETE' }),
   /** Участник отключается от чужой подписки сам. */
-  leaveGroup: (groupId: number) =>
-    request<void>(`/api/subscriptions/${groupId}/membership`, { method: 'DELETE' }),
+  leaveSubscription: (subscriptionId: number) =>
+    request<void>(`/api/subscriptions/${subscriptionId}/membership`, { method: 'DELETE' }),
   users: () => request<DirectoryUser[]>('/api/users'),
 
-  consumers: (groupId: number) =>
+  consumers: (subscriptionId: number) =>
     request<{ consumers: Consumer[]; backfill: BackfillProgress }>(
-      `/api/subscriptions/${groupId}/consumers`,
+      `/api/subscriptions/${subscriptionId}/consumers`,
     ),
   /** Токен приходит один раз: потом сервер хранит только его хэш. */
-  createConsumer: (groupId: number, name: string) =>
-    request<{ consumer: Consumer; token: string }>(`/api/subscriptions/${groupId}/consumers`, {
-      method: 'POST',
-      ...json({ name }),
-    }),
+  createConsumer: (subscriptionId: number, name: string) =>
+    request<{ consumer: Consumer; token: string }>(
+      `/api/subscriptions/${subscriptionId}/consumers`,
+      {
+        method: 'POST',
+        ...json({ name }),
+      },
+    ),
   revokeConsumer: (id: number) => request<void>(`/api/consumers/${id}/revoke`, { method: 'POST' }),
   deleteConsumer: (id: number) => request<void>(`/api/consumers/${id}`, { method: 'DELETE' }),
-  retryBackfill: (groupId: number) =>
-    request<{ queued: number }>(`/api/subscriptions/${groupId}/backfill`, { method: 'POST' }),
+  retryBackfill: (subscriptionId: number) =>
+    request<{ queued: number }>(`/api/subscriptions/${subscriptionId}/backfill`, {
+      method: 'POST',
+    }),
 
-  sources: (groupId: number) => request<Source[]>(`/api/subscriptions/${groupId}/sources`),
+  sources: (subscriptionId: number) =>
+    request<Source[]>(`/api/subscriptions/${subscriptionId}/sources`),
   allSources: () => request<KnownSource[]>('/api/sources'),
-  addSource: (groupId: number, input: string) =>
-    request<Source>(`/api/subscriptions/${groupId}/sources`, {
+  addSource: (subscriptionId: number, input: string) =>
+    request<Source>(`/api/subscriptions/${subscriptionId}/sources`, {
       method: 'POST',
       ...json({ input }),
     }),
   /** Привязывает к подписке источник, уже заведённый в другой подписке. */
-  linkSource: (groupId: number, sourceId: number) =>
-    request<Source>(`/api/subscriptions/${groupId}/sources`, {
+  linkSource: (subscriptionId: number, sourceId: number) =>
+    request<Source>(`/api/subscriptions/${subscriptionId}/sources`, {
       method: 'POST',
       ...json({ source_id: sourceId }),
     }),
@@ -298,14 +309,18 @@ export const api = {
     request<{ hits: TestHit[] }>(`/api/bindings/${bindingId}/test`, { method: 'POST' }),
   checkNow: (id: number) => request<unknown>(`/api/sources/${id}/check-now`, { method: 'POST' }),
 
-  keywords: (groupId: number) => request<Keyword[]>(`/api/subscriptions/${groupId}/keywords`),
+  keywords: (subscriptionId: number) =>
+    request<Keyword[]>(`/api/subscriptions/${subscriptionId}/keywords`),
   addKeyword: (
-    groupId: number,
+    subscriptionId: number,
     body: { term: string; kind: KeywordKind; source_id?: number | null },
   ) =>
-    request<Keyword>(`/api/subscriptions/${groupId}/keywords`, { method: 'POST', ...json(body) }),
-  addKeywordsBulk: (groupId: number, lists: Record<KeywordKind, string[]>) =>
-    request<BulkKeywordsResult>(`/api/subscriptions/${groupId}/keywords/bulk`, {
+    request<Keyword>(`/api/subscriptions/${subscriptionId}/keywords`, {
+      method: 'POST',
+      ...json(body),
+    }),
+  addKeywordsBulk: (subscriptionId: number, lists: Record<KeywordKind, string[]>) =>
+    request<BulkKeywordsResult>(`/api/subscriptions/${subscriptionId}/keywords/bulk`, {
       method: 'POST',
       ...json(lists),
     }),
@@ -346,9 +361,12 @@ export const api = {
   },
   duplicates: (matchId: number) => request<Match[]>(`/api/matches/${matchId}/duplicates`),
   markRead: (id: number) => request<void>(`/api/matches/${id}/read`, { method: 'POST' }),
-  readAll: (groupId?: number) =>
-    request<{ updated: number }>(`/api/matches/read-all${groupId ? `?groupId=${groupId}` : ''}`, {
-      method: 'POST',
-    }),
+  readAll: (subscriptionId?: number) =>
+    request<{ updated: number }>(
+      `/api/matches/read-all${subscriptionId ? `?subscriptionId=${subscriptionId}` : ''}`,
+      {
+        method: 'POST',
+      },
+    ),
   stats: () => request<Stats>('/api/stats'),
 };

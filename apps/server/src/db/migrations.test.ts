@@ -27,7 +27,7 @@ describe('список миграций', () => {
     const parents = (table: string) =>
       (db.pragma(`foreign_key_list(${table})`) as { table: string }[]).map((fk) => fk.table);
 
-    for (const child of ['group_sources', 'keywords', 'matches']) {
+    for (const child of ['subscription_sources', 'keywords', 'matches']) {
       expect(parents(child)).toContain('subscriptions');
       expect(parents(child)).not.toContain('search_groups');
     }
@@ -57,7 +57,9 @@ describe('список миграций', () => {
     });
     expect(db.prepare('SELECT subscription_id AS s FROM keywords').all()).toEqual([{ s: 7 }]);
     expect(db.prepare('SELECT subscription_id AS s FROM matches').all()).toEqual([{ s: 7 }]);
-    expect(db.prepare('SELECT subscription_id AS s FROM group_sources').all()).toEqual([{ s: 7 }]);
+    expect(db.prepare('SELECT subscription_id AS s FROM subscription_sources').all()).toEqual([
+      { s: 7 },
+    ]);
     expect(db.pragma('foreign_key_check')).toEqual([]);
   });
 
@@ -72,7 +74,13 @@ describe('список миграций', () => {
     ).map((row) => row.name);
 
     expect(tables).toEqual(
-      expect.arrayContaining(['subscriptions', 'sources', 'group_sources', 'keywords', 'matches']),
+      expect.arrayContaining([
+        'subscriptions',
+        'sources',
+        'subscription_sources',
+        'keywords',
+        'matches',
+      ]),
     );
   });
 
@@ -97,7 +105,7 @@ describe('список миграций', () => {
       (db.prepare(`PRAGMA table_info(${name})`).all() as { name: string }[]).map((c) => c.name);
 
     expect(columns('sources')).not.toContain('subscription_id');
-    expect(columns('group_sources')).toEqual(
+    expect(columns('subscription_sources')).toEqual(
       expect.arrayContaining(['subscription_id', 'source_id', 'enabled', 'use_own_keywords_only']),
     );
   });
@@ -148,9 +156,9 @@ describe('список миграций', () => {
     expect(db.prepare('SELECT username FROM sources WHERE id = 1').get()).toEqual({
       username: 'baraholka',
     });
-    expect(db.prepare('SELECT subscription_id, source_id FROM group_sources').all()).toEqual([
-      { subscription_id: 1, source_id: 1 },
-    ]);
+    expect(db.prepare('SELECT subscription_id, source_id FROM subscription_sources').all()).toEqual(
+      [{ subscription_id: 1, source_id: 1 }],
+    );
     // Полнотекстовый индекс пересобран и продолжает искать.
     expect(
       db.prepare("SELECT COUNT(*) AS n FROM matches_fts WHERE matches_fts MATCH 'ps5'").get(),

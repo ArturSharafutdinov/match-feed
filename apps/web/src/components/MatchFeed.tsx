@@ -15,13 +15,13 @@ import { SkeletonRows } from './ui/Skeleton';
 import './feed/feed.css';
 
 interface Props {
-  groupId?: number;
+  subscriptionId?: number;
   /** Заголовок экрана. Без него лента встроена в страницу подписки, где заголовок уже есть. */
   title?: string;
 }
 
 /** Лента: колонка списка и лист чтения. На телефоне — стек из двух экранов. */
-export function MatchFeed({ groupId, title }: Props): JSX.Element {
+export function MatchFeed({ subscriptionId, title }: Props): JSX.Element {
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [from, setFrom] = useState('');
@@ -48,7 +48,7 @@ export function MatchFeed({ groupId, title }: Props): JSX.Element {
   };
 
   const params = {
-    groupId,
+    subscriptionId,
     q: query || undefined,
     unread: unreadOnly ? '1' : undefined,
     from: from ? Math.floor(new Date(from).getTime() / 1000) : undefined,
@@ -59,24 +59,30 @@ export function MatchFeed({ groupId, title }: Props): JSX.Element {
     queryKey: ['matches', params],
     queryFn: () => api.matches(params),
   });
-  const { data: groups } = useQuery({ queryKey: ['groups'], queryFn: api.groups });
+  const { data: subscriptions } = useQuery({
+    queryKey: ['subscriptions'],
+    queryFn: api.subscriptions,
+  });
   const { data: stats } = useQuery({ queryKey: ['stats'], queryFn: api.stats });
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ['matches'] });
     void queryClient.invalidateQueries({ queryKey: ['stats'] });
-    void queryClient.invalidateQueries({ queryKey: ['groups'] });
+    void queryClient.invalidateQueries({ queryKey: ['subscriptions'] });
   };
 
   const read = useMutation({ mutationFn: (id: number) => api.markRead(id), onSuccess: refresh });
-  const readAll = useMutation({ mutationFn: () => api.readAll(groupId), onSuccess: refresh });
+  const readAll = useMutation({
+    mutationFn: () => api.readAll(subscriptionId),
+    onSuccess: refresh,
+  });
 
   const items = data?.items ?? [];
 
   // Чужую подписку можно читать, но не править: слова из текста сообщения и пустая лента с
   // призывом добавить источники имеют смысл только у владельца.
   const canEdit = (subscriptionId: number): boolean =>
-    groups?.find((group) => group.id === subscriptionId)?.is_own === 1;
+    subscriptions?.find((subscription) => subscription.id === subscriptionId)?.is_own === 1;
 
   // Выбранное сообщение живёт в адресе (?m=ID). На широком экране без выбора берётся первое,
   // на телефоне лист открывается только по явному выбору.
@@ -156,7 +162,9 @@ export function MatchFeed({ groupId, title }: Props): JSX.Element {
   }, [selected?.id]);
 
   const unreadCount =
-    groupId !== undefined ? (stats?.unreadByGroup[groupId] ?? 0) : (stats?.unreadTotal ?? 0);
+    subscriptionId !== undefined
+      ? (stats?.unreadBySubscription[subscriptionId] ?? 0)
+      : (stats?.unreadTotal ?? 0);
   const filtering = Boolean(query || from || to);
 
   const resetSearch = () => {
@@ -205,9 +213,9 @@ export function MatchFeed({ groupId, title }: Props): JSX.Element {
               filtering={filtering}
               query={query}
               unreadOnly={unreadOnly}
-              noSubscriptions={groups !== undefined && groups.length === 0}
-              groupId={groupId}
-              canEdit={groupId === undefined || canEdit(groupId)}
+              noSubscriptions={subscriptions !== undefined && subscriptions.length === 0}
+              subscriptionId={subscriptionId}
+              canEdit={subscriptionId === undefined || canEdit(subscriptionId)}
               onShowAll={() => setUnreadOnly(false)}
               onResetSearch={resetSearch}
             />

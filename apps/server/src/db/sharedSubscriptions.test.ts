@@ -40,7 +40,7 @@ beforeEach(() => {
   db.exec(
     `DELETE FROM member_matches; DELETE FROM subscription_members;
      DELETE FROM matches; DELETE FROM keywords; DELETE FROM subscription_source_sets;
-     DELETE FROM source_set_items; DELETE FROM source_sets; DELETE FROM group_sources;
+     DELETE FROM source_set_items; DELETE FROM source_sets; DELETE FROM subscription_sources;
      DELETE FROM sources; DELETE FROM subscriptions; DELETE FROM sessions;
      DELETE FROM app_state; DELETE FROM users;`,
   );
@@ -70,7 +70,7 @@ function seedSource(subscriptionId: number, username = 'alpha'): number {
       .run(`t.me/${username}`, username, username).lastInsertRowid,
   );
   db.prepare(
-    'INSERT INTO group_sources (subscription_id, source_id, created_at) VALUES (?, ?, 0)',
+    'INSERT INTO subscription_sources (subscription_id, source_id, created_at) VALUES (?, ?, 0)',
   ).run(subscriptionId, sourceId);
   return sourceId;
 }
@@ -100,10 +100,10 @@ function addMatch(subscriptionId: number, sourceId: number, text = 'продам
     dupOfMatchId: null,
   });
   if (id === null) throw new Error('совпадение не вставилось');
-  const group = getSubscription(subscriptionId);
+  const subscription = getSubscription(subscriptionId);
   const match = getMatch(id);
-  if (!group || !match) throw new Error('нет подписки или совпадения');
-  dispatchMatch(group, match);
+  if (!subscription || !match) throw new Error('нет подписки или совпадения');
+  dispatchMatch(subscription, match);
   return id;
 }
 
@@ -121,7 +121,7 @@ const feed = async (userId: number, query = '') =>
 const stats = async (userId: number) =>
   (await as(userId)({ method: 'GET', url: '/api/stats' })).json() as {
     unreadTotal: number;
-    unreadByGroup: Record<number, number>;
+    unreadBySubscription: Record<number, number>;
   };
 
 const listOf = async (userId: number) =>
@@ -272,7 +272,7 @@ describe('участник не может править', () => {
       })
     ).json().id as number;
     const binding = getDb()
-      .prepare('SELECT id FROM group_sources WHERE subscription_id = ?')
+      .prepare('SELECT id FROM subscription_sources WHERE subscription_id = ?')
       .get(id) as { id: number };
     await share(id);
     return { id, sourceId, keyword, binding: binding.id };
@@ -421,7 +421,7 @@ describe('«прочитано» у каждого своё', () => {
 
     expect((await stats(OWNER)).unreadTotal).toBe(2);
     expect((await stats(MEMBER)).unreadTotal).toBe(2);
-    expect((await stats(MEMBER)).unreadByGroup[id]).toBe(2);
+    expect((await stats(MEMBER)).unreadBySubscription[id]).toBe(2);
 
     await as(MEMBER)({ method: 'POST', url: `/api/matches/${first}/read` });
 
@@ -458,7 +458,7 @@ describe('«прочитано» у каждого своё', () => {
     expect((await stats(MEMBER)).unreadTotal).toBe(0);
     expect((await stats(OWNER)).unreadTotal).toBe(2);
 
-    await as(OWNER)({ method: 'POST', url: `/api/matches/read-all?groupId=${id}` });
+    await as(OWNER)({ method: 'POST', url: `/api/matches/read-all?subscriptionId=${id}` });
     expect((await stats(OWNER)).unreadTotal).toBe(0);
   });
 

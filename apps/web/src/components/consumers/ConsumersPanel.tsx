@@ -32,7 +32,7 @@ interface Issued {
  * работает с ними у себя; читать подписку он может, менять — нет. Токен
  * показывается один раз: на сервере хранится только его хэш.
  */
-export function ConsumersPanel({ group }: { group: Subscription }): JSX.Element {
+export function ConsumersPanel({ subscription }: { subscription: Subscription }): JSX.Element {
   const queryClient = useQueryClient();
   const [name, setName] = useState('');
   const [issued, setIssued] = useState<Issued | null>(null);
@@ -42,18 +42,18 @@ export function ConsumersPanel({ group }: { group: Subscription }): JSX.Element 
   const tokenRef = useRef<HTMLElement>(null);
 
   const consumers = useQuery({
-    queryKey: ['consumers', group.id],
-    queryFn: () => api.consumers(group.id),
+    queryKey: ['consumers', subscription.id],
+    queryFn: () => api.consumers(subscription.id),
     // Отставание меняется, пока сервис работает; пока идёт подтягивание истории, смотрим чаще.
     refetchInterval: (query) => (query.state.data?.backfill.active ? 10_000 : 30_000),
   });
 
   const refresh = () => {
-    void queryClient.invalidateQueries({ queryKey: ['consumers', group.id] });
+    void queryClient.invalidateQueries({ queryKey: ['consumers', subscription.id] });
   };
 
   const create = useMutation({
-    mutationFn: (title: string) => api.createConsumer(group.id, title),
+    mutationFn: (title: string) => api.createConsumer(subscription.id, title),
     onSuccess: ({ token, consumer }) => {
       setIssued({ name: consumer.name, token });
       setCopy('idle');
@@ -76,17 +76,20 @@ export function ConsumersPanel({ group }: { group: Subscription }): JSX.Element 
     onSuccess: refresh,
   });
 
-  const retry = useMutation({ mutationFn: () => api.retryBackfill(group.id), onSuccess: refresh });
+  const retry = useMutation({
+    mutationFn: () => api.retryBackfill(subscription.id),
+    onSuccess: refresh,
+  });
 
   const update = useMutation({
     mutationFn: (patch: { backfill_days: number } | { delivery_mode: 'silent' }) =>
-      api.updateGroup(group.id, patch),
+      api.updateSubscription(subscription.id, patch),
     onSuccess: (_result, patch) => {
       if ('backfill_days' in patch) {
         setDepthSaved(true);
         window.setTimeout(() => setDepthSaved(false), COPIED_FOR_MS);
       }
-      void queryClient.invalidateQueries({ queryKey: ['groups'] });
+      void queryClient.invalidateQueries({ queryKey: ['subscriptions'] });
       refresh();
     },
   });
@@ -97,9 +100,9 @@ export function ConsumersPanel({ group }: { group: Subscription }): JSX.Element 
   );
   const live = list.filter((consumer) => consumer.revoked_at === null);
   const progress = consumers.data?.backfill;
-  const depths = DEPTHS.includes(group.backfill_days)
+  const depths = DEPTHS.includes(subscription.backfill_days)
     ? DEPTHS
-    : [...DEPTHS, group.backfill_days].sort((a, b) => a - b);
+    : [...DEPTHS, subscription.backfill_days].sort((a, b) => a - b);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -142,7 +145,7 @@ export function ConsumersPanel({ group }: { group: Subscription }): JSX.Element 
       <Select
         className="settings__field consumers__depth"
         label="Подтянуть историю"
-        value={group.backfill_days}
+        value={subscription.backfill_days}
         disabled={update.isPending}
         hint={
           <>
@@ -246,7 +249,7 @@ export function ConsumersPanel({ group }: { group: Subscription }): JSX.Element 
         </ul>
       )}
 
-      {live.length > 0 && group.delivery_mode !== 'silent' && (
+      {live.length > 0 && subscription.delivery_mode !== 'silent' && (
         <Note
           className="consumers__note"
           actions={

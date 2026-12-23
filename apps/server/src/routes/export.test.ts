@@ -40,7 +40,7 @@ afterAll(async () => {
 beforeEach(() => {
   const db = getDb();
   db.exec(
-    `DELETE FROM consumers; DELETE FROM matches; DELETE FROM keywords; DELETE FROM group_sources;
+    `DELETE FROM consumers; DELETE FROM matches; DELETE FROM keywords; DELETE FROM subscription_sources;
      DELETE FROM sources; DELETE FROM subscriptions; DELETE FROM sessions; DELETE FROM users;`,
   );
   for (const id of [OWNER, STRANGER]) {
@@ -67,7 +67,7 @@ function seedSource(subscriptionId: number, username = 'jobs', status = 'ok'): n
       .run(`t.me/${username}`, username, `Канал ${username}`, status).lastInsertRowid,
   );
   db.prepare(
-    'INSERT INTO group_sources (subscription_id, source_id, created_at) VALUES (?, ?, 0)',
+    'INSERT INTO subscription_sources (subscription_id, source_id, created_at) VALUES (?, ?, 0)',
   ).run(subscriptionId, sourceId);
   return sourceId;
 }
@@ -521,7 +521,7 @@ describe('GET /status', () => {
     const sourceId = seedSource(id);
     getDb().prepare('UPDATE subscriptions SET backfill_days = 30 WHERE id = ?').run(id);
     getDb()
-      .prepare("UPDATE group_sources SET backfill_state = 'running' WHERE source_id = ?")
+      .prepare("UPDATE subscription_sources SET backfill_state = 'running' WHERE source_id = ?")
       .run(sourceId);
     const { token } = await createConsumer(id);
 
@@ -537,7 +537,9 @@ describe('GET /status', () => {
     const closed = seedSource(id, 'closed', 'needs_join');
     const broken = seedSource(id, 'broken', 'error');
     getDb()
-      .prepare("UPDATE group_sources SET backfill_state = 'pending' WHERE source_id IN (?, ?)")
+      .prepare(
+        "UPDATE subscription_sources SET backfill_state = 'pending' WHERE source_id IN (?, ?)",
+      )
       .run(closed, broken);
     const { token } = await createConsumer(id);
 
@@ -550,7 +552,7 @@ describe('GET /status', () => {
     const sourceId = seedSource(id);
     getDb()
       .prepare(
-        "UPDATE group_sources SET backfill_state = 'failed', backfill_error = 'нет доступа' WHERE source_id = ?",
+        "UPDATE subscription_sources SET backfill_state = 'failed', backfill_error = 'нет доступа' WHERE source_id = ?",
       )
       .run(sourceId);
     const { token } = await createConsumer(id);
@@ -565,7 +567,7 @@ describe('стартовая выгрузка: постановка в очер�
     (
       getDb()
         .prepare(
-          'SELECT backfill_state s, backfill_pending p FROM group_sources WHERE subscription_id = ?',
+          'SELECT backfill_state s, backfill_pending p FROM subscription_sources WHERE subscription_id = ?',
         )
         .all(subscriptionId) as { s: string; p: number }[]
     ).map((row) => `${row.s}/${row.p}`);
@@ -596,10 +598,10 @@ describe('стартовая выгрузка: постановка в очер�
     const failed = seedSource(id, 'failed');
     getDb().prepare('UPDATE subscriptions SET backfill_days = 30 WHERE id = ?').run(id);
     getDb()
-      .prepare("UPDATE group_sources SET backfill_state = 'done' WHERE source_id = ?")
+      .prepare("UPDATE subscription_sources SET backfill_state = 'done' WHERE source_id = ?")
       .run(done);
     getDb()
-      .prepare("UPDATE group_sources SET backfill_state = 'failed' WHERE source_id = ?")
+      .prepare("UPDATE subscription_sources SET backfill_state = 'failed' WHERE source_id = ?")
       .run(failed);
 
     await createConsumer(id);
@@ -692,7 +694,7 @@ describe('стартовая выгрузка: постановка в очер�
     getDb().prepare('UPDATE subscriptions SET backfill_days = 7 WHERE id = ?').run(id);
     getDb()
       .prepare(
-        "UPDATE group_sources SET backfill_state = 'failed', backfill_error = 'x' WHERE source_id = ?",
+        "UPDATE subscription_sources SET backfill_state = 'failed', backfill_error = 'x' WHERE source_id = ?",
       )
       .run(a);
 
@@ -702,7 +704,7 @@ describe('стартовая выгрузка: постановка в очер�
     expect(response.json()).toEqual({ queued: 2 });
     expect(states(id)).toEqual(['pending/0', 'pending/0']);
     const error = getDb()
-      .prepare('SELECT backfill_error e FROM group_sources WHERE source_id = ?')
+      .prepare('SELECT backfill_error e FROM subscription_sources WHERE source_id = ?')
       .get(a) as { e: string | null };
     expect(error.e).toBeNull();
   });
@@ -716,7 +718,7 @@ describe('список потребителей', () => {
     addMatch(id, sourceId);
     const { consumer } = await createConsumer(id);
     getDb()
-      .prepare("UPDATE group_sources SET backfill_state = 'done' WHERE source_id = ?")
+      .prepare("UPDATE subscription_sources SET backfill_state = 'done' WHERE source_id = ?")
       .run(sourceId);
 
     const body = (

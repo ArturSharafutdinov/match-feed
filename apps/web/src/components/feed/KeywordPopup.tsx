@@ -11,8 +11,8 @@ export interface KeywordPopupProps {
   /** Текст сообщения: выделение работает только внутри него. */
   scope: RefObject<HTMLElement>;
   /** Подписка, в которую попадёт слово: общее для всех её источников. */
-  groupId: number;
-  groupName: string;
+  subscriptionId: number;
+  subscriptionName: string;
 }
 
 type Outcome =
@@ -84,7 +84,11 @@ function place(popup: HTMLElement, range: Range, bounds: HTMLElement | null): vo
  * подписки. Слово общее для всех источников. Уже найденные сообщения не пересматриваются:
  * ключевые слова работают на новые.
  */
-export function KeywordPopup({ scope, groupId, groupName }: KeywordPopupProps): JSX.Element {
+export function KeywordPopup({
+  scope,
+  subscriptionId,
+  subscriptionName,
+}: KeywordPopupProps): JSX.Element {
   const queryClient = useQueryClient();
   const popupRef = useRef<HTMLDivElement>(null);
   const selection = useTextSelection(scope, popupRef);
@@ -103,11 +107,11 @@ export function KeywordPopup({ scope, groupId, groupName }: KeywordPopupProps): 
     if (fresh) setOutcome(null);
   }, [fresh]);
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ['keywords', groupId] });
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['keywords', subscriptionId] });
 
   const add = useMutation({
     mutationFn: ({ kind, selection: chosen }: { kind: KeywordKind; selection: TextSelection }) =>
-      api.addKeyword(groupId, { term: chosen.term, kind, source_id: null }),
+      api.addKeyword(subscriptionId, { term: chosen.term, kind, source_id: null }),
     onSuccess: (keyword, { kind, selection: chosen }) => {
       void refresh();
       setDismissed(chosen);
@@ -243,7 +247,7 @@ export function KeywordPopup({ scope, groupId, groupName }: KeywordPopupProps): 
                 </b>
                 <span>
                   {outcome.status === 'added'
-                    ? `Подписка «${groupName}»: только новые сообщения`
+                    ? `Подписка «${subscriptionName}»: только новые сообщения`
                     : outcome.message}
                 </span>
               </p>

@@ -22,7 +22,7 @@ import {
   spendRequests,
   type Pause,
 } from '../telegram/backfillPace.js';
-import { applyToGroup } from './processSource.js';
+import { applyToSubscription } from './processSource.js';
 import { userMessage } from '../telegram/errors.js';
 
 /**
@@ -143,7 +143,7 @@ export async function backfillStep(binding: BoundSource): Promise<void> {
 
   const page = await fetchHistoryPage(source, binding.backfill_min_id);
   const posts = page.posts.filter((post) => post.messageId <= binding.backfill_upper_id);
-  const { matched } = applyToGroup(binding, posts, false, 'backfill');
+  const { matched } = applyToSubscription(binding, posts, false, 'backfill');
 
   const reached = posts.length > 0 ? (posts[posts.length - 1]?.date ?? null) : null;
   advanceBackfill(binding.binding_id, { minId: page.lastId, loaded: matched, reached });

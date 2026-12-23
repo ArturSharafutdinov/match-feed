@@ -35,13 +35,13 @@ const BULK_KINDS: BulkKind[] = ['require', 'include', 'exclude'];
  * они попадают в `skipped` с причиной. Дубль считается по нормализованному виду
  * («Vue.js» и «vue js» — одно и то же слово для матчера), в пределах вида и общих слов.
  */
-function addKeywordsBulk(groupId: number, lists: z.infer<typeof bulkBody>) {
+function addKeywordsBulk(subscriptionId: number, lists: z.infer<typeof bulkBody>) {
   const db = getDb();
   const known = new Set(
     (
       db
         .prepare('SELECT term, kind FROM keywords WHERE subscription_id = ? AND source_id IS NULL')
-        .all(groupId) as Array<{
+        .all(subscriptionId) as Array<{
         term: string;
         kind: string;
       }>
@@ -74,7 +74,7 @@ function addKeywordsBulk(groupId: number, lists: z.infer<typeof bulkBody>) {
         }
 
         known.add(key);
-        const info = insert.run(groupId, term, kind, nowSec());
+        const info = insert.run(subscriptionId, term, kind, nowSec());
         added.push(load.get(Number(info.lastInsertRowid)) as KeywordRow);
       }
     }
@@ -85,20 +85,32 @@ function addKeywordsBulk(groupId: number, lists: z.infer<typeof bulkBody>) {
 
 export async function keywordRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Params: { id: string } }>('/api/subscriptions/:id/keywords', async (request, reply) => {
-    const groupId = Number(request.params.id);
+    const subscriptionId = Number(request.params.id);
     if (
-      !readableSubscription(reply, groupId, currentUser(request).id, 'Группа поиска не найдена')
+      !readableSubscription(
+        reply,
+        subscriptionId,
+        currentUser(request).id,
+        'Группа поиска не найдена',
+      )
     ) {
       return reply;
     }
-    return listKeywords(groupId);
+    return listKeywords(subscriptionId);
   });
 
   app.post<{ Params: { id: string } }>(
     '/api/subscriptions/:id/keywords',
     async (request, reply) => {
-      const groupId = Number(request.params.id);
-      if (!ownedSubscription(reply, groupId, currentUser(request).id, 'Группа поиска не найдена')) {
+      const subscriptionId = Number(request.params.id);
+      if (
+        !ownedSubscription(
+          reply,
+          subscriptionId,
+          currentUser(request).id,
+          'Группа поиска не найдена',
+        )
+      ) {
         return reply;
       }
 
@@ -116,8 +128,10 @@ export async function keywordRoutes(app: FastifyInstance): Promise<void> {
         // Источник теперь общий, поэтому проверяем не его владельца, а факт
         // привязки именно к этой группе поиска.
         const bound = getDb()
-          .prepare('SELECT id FROM group_sources WHERE subscription_id = ? AND source_id = ?')
-          .get(groupId, sourceId);
+          .prepare(
+            'SELECT id FROM subscription_sources WHERE subscription_id = ? AND source_id = ?',
+          )
+          .get(subscriptionId, sourceId);
         if (!bound) {
           return reply.code(400).send({ error: 'Источник не привязан к этой группе поиска' });
         }
@@ -129,14 +143,14 @@ export async function keywordRoutes(app: FastifyInstance): Promise<void> {
           WHERE subscription_id = ? AND kind = ? AND term = ?
             AND source_id IS ?`,
         )
-        .get(groupId, body.kind, body.term, sourceId);
+        .get(subscriptionId, body.kind, body.term, sourceId);
       if (duplicate) return reply.code(409).send({ error: 'Такое ключевое слово уже есть' });
 
       const info = getDb()
         .prepare(
           'INSERT INTO keywords (subscription_id, source_id, term, kind, created_at) VALUES (?, ?, ?, ?, ?)',
         )
-        .run(groupId, sourceId, body.term, body.kind, nowSec());
+        .run(subscriptionId, sourceId, body.term, body.kind, nowSec());
 
       reply.code(201);
       return getDb()
@@ -148,8 +162,15 @@ export async function keywordRoutes(app: FastifyInstance): Promise<void> {
   app.post<{ Params: { id: string } }>(
     '/api/subscriptions/:id/keywords/bulk',
     async (request, reply) => {
-      const groupId = Number(request.params.id);
-      if (!ownedSubscription(reply, groupId, currentUser(request).id, 'Группа поиска не найдена')) {
+      const subscriptionId = Number(request.params.id);
+      if (
+        !ownedSubscription(
+          reply,
+          subscriptionId,
+          currentUser(request).id,
+          'Группа поиска не найдена',
+        )
+      ) {
         return reply;
       }
 
@@ -161,7 +182,7 @@ export async function keywordRoutes(app: FastifyInstance): Promise<void> {
           .send({ error: `За один раз можно добавить не больше ${BULK_LIMIT} слов` });
       }
 
-      return addKeywordsBulk(groupId, lists);
+      return addKeywordsBulk(subscriptionId, lists);
     },
   );
 

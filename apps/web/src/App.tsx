@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Layout } from './components/Layout';
 import { BootScreen } from './components/shell/BootScreen';
 import { MatchFeed } from './components/MatchFeed';
-import { GroupPage } from './GroupPage';
+import { SubscriptionPage } from './SubscriptionPage';
 import { InvitesPage } from './components/InvitesPage';
 import { SourceSetsPage } from './components/SourceSetsPage';
 import { GuidePage } from './components/GuidePage';
@@ -38,8 +38,10 @@ function Workspace({ isAdmin }: { isAdmin: boolean }): JSX.Element {
   const handleEvent = useCallback(
     (event: FeedEvent) => {
       if (event.type !== 'throttled') return;
-      const groups = queryClient.getQueryData<Subscription[]>(['groups']) ?? [];
-      const name = groups.find((group) => group.id === event.subscriptionId)?.name;
+      const subscriptions = queryClient.getQueryData<Subscription[]>(['subscriptions']) ?? [];
+      const name = subscriptions.find(
+        (subscription) => subscription.id === event.subscriptionId,
+      )?.name;
       if (name) setThrottled((current) => (current.includes(name) ? current : [...current, name]));
     },
     [queryClient],
@@ -51,8 +53,8 @@ function Workspace({ isAdmin }: { isAdmin: boolean }): JSX.Element {
     <Layout isAdmin={isAdmin} throttled={throttled}>
       <Routes>
         <Route path="/" element={<MatchFeed title="Все новые" />} />
-        <Route path="/groups/:id" element={<GroupPage />} />
-        <Route path="/groups/:id/:tab" element={<GroupPage />} />
+        <Route path="/subscriptions/:id" element={<SubscriptionPage />} />
+        <Route path="/subscriptions/:id/:tab" element={<SubscriptionPage />} />
         <Route path="/source-sets" element={<SourceSetsPage />} />
         <Route path="/access" element={<InvitesPage />} />
         <Route path="/guide" element={<GuidePage />} />

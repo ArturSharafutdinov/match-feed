@@ -78,7 +78,7 @@ const post = (
 
 beforeEach(() => {
   getDb().exec(
-    `DELETE FROM matches; DELETE FROM keywords; DELETE FROM group_sources;
+    `DELETE FROM matches; DELETE FROM keywords; DELETE FROM subscription_sources;
      DELETE FROM sources; DELETE FROM subscriptions; DELETE FROM users;`,
   );
   getDb()
@@ -139,7 +139,7 @@ function seed(
   const bindingId = Number(
     db
       .prepare(
-        `INSERT INTO group_sources (subscription_id, source_id, backfill_state, created_at)
+        `INSERT INTO subscription_sources (subscription_id, source_id, backfill_state, created_at)
          VALUES (?, ?, 'pending', 0)`,
       )
       .run(subscriptionId, sourceId).lastInsertRowid,
@@ -155,7 +155,7 @@ const stored = (subscriptionId: number) =>
     .all(subscriptionId) as { id: number; origin: string; isRead: number; dup: number | null }[];
 
 const binding = (bindingId: number) =>
-  getDb().prepare('SELECT * FROM group_sources WHERE id = ?').get(bindingId) as {
+  getDb().prepare('SELECT * FROM subscription_sources WHERE id = ?').get(bindingId) as {
     backfill_state: string;
     backfill_min_id: number;
     backfill_upper_id: number;
@@ -421,7 +421,7 @@ describe('устойчивость', () => {
     // Второй источник уже начат, хотя связь у него новее.
     getDb()
       .prepare(
-        "UPDATE group_sources SET backfill_state = 'running', backfill_min_id = 3, backfill_upper_id = 6 WHERE id = ?",
+        "UPDATE subscription_sources SET backfill_state = 'running', backfill_min_id = 3, backfill_upper_id = 6 WHERE id = ?",
       )
       .run(second.bindingId);
 
@@ -441,14 +441,16 @@ describe('устойчивость', () => {
       username: 'disabled',
       subscriptionId: closed.subscriptionId,
     });
-    getDb().prepare('UPDATE group_sources SET enabled = 0 WHERE id = ?').run(disabled.bindingId);
+    getDb()
+      .prepare('UPDATE subscription_sources SET enabled = 0 WHERE id = ?')
+      .run(disabled.bindingId);
 
     expect(nextBackfillBindingId()).toBeUndefined();
 
     getDb().prepare('UPDATE subscriptions SET enabled = 0 WHERE id = ?').run(closed.subscriptionId);
     getDb().prepare("UPDATE sources SET status = 'ok'").run();
     getDb().prepare('UPDATE sources SET tg_peer_id = 1').run();
-    getDb().prepare('UPDATE group_sources SET enabled = 1').run();
+    getDb().prepare('UPDATE subscription_sources SET enabled = 1').run();
     // Подписка на паузе — выгрузка ждёт.
     expect(nextBackfillBindingId()).toBeUndefined();
   });

@@ -29,13 +29,13 @@ export function runRetention(): number {
   const db = getDb();
   let removed = 0;
 
-  for (const group of listAllSubscriptions()) {
-    if (group.retention_days <= 0) continue;
-    const cutoff = nowSec() - group.retention_days * 24 * 3600;
+  for (const subscription of listAllSubscriptions()) {
+    if (subscription.retention_days <= 0) continue;
+    const cutoff = nowSec() - subscription.retention_days * 24 * 3600;
 
-    const floor = slowestActiveCursor(group.id);
+    const floor = slowestActiveCursor(subscription.id);
     const consumed = floor === null ? 'is_read = 1' : 'id <= ?';
-    const params = floor === null ? [group.id, cutoff] : [group.id, cutoff, floor];
+    const params = floor === null ? [subscription.id, cutoff] : [subscription.id, cutoff, floor];
 
     // Дубли удалятся каскадом вместе с оригиналом.
     const where = `subscription_id = ? AND dup_of_match_id IS NULL AND created_at < ?
@@ -53,7 +53,7 @@ export function runRetention(): number {
       if (result.changes > 0 && top.id !== null) {
         db.prepare(
           'UPDATE subscriptions SET purged_through_id = MAX(purged_through_id, ?) WHERE id = ?',
-        ).run(top.id, group.id);
+        ).run(top.id, subscription.id);
       }
       return result.changes;
     })();

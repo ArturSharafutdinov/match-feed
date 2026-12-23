@@ -35,13 +35,18 @@ const updateBody = z.object({
 
 export async function sourceRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Params: { id: string } }>('/api/subscriptions/:id/sources', async (request, reply) => {
-    const groupId = Number(request.params.id);
+    const subscriptionId = Number(request.params.id);
     if (
-      !readableSubscription(reply, groupId, currentUser(request).id, 'Группа поиска не найдена')
+      !readableSubscription(
+        reply,
+        subscriptionId,
+        currentUser(request).id,
+        'Группа поиска не найдена',
+      )
     ) {
       return reply;
     }
-    return listSources(groupId);
+    return listSources(subscriptionId);
   });
 
   /**
@@ -51,9 +56,10 @@ export async function sourceRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/sources', async (request) => listUserSources(currentUser(request).id));
 
   app.post<{ Params: { id: string } }>('/api/subscriptions/:id/sources', async (request, reply) => {
-    const groupId = Number(request.params.id);
+    const subscriptionId = Number(request.params.id);
     const user = currentUser(request);
-    if (!ownedSubscription(reply, groupId, user.id, 'Группа поиска не найдена')) return reply;
+    if (!ownedSubscription(reply, subscriptionId, user.id, 'Группа поиска не найдена'))
+      return reply;
 
     const body = createBody.parse(request.body);
 
@@ -63,7 +69,7 @@ export async function sourceRoutes(app: FastifyInstance): Promise<void> {
       if (!userCanUseSource(user.id, body.source_id)) {
         return reply.code(404).send({ error: 'Источник не найден' });
       }
-      return link(reply, groupId, body.source_id);
+      return link(reply, subscriptionId, body.source_id);
     }
 
     if (!body.input) {
@@ -84,7 +90,7 @@ export async function sourceRoutes(app: FastifyInstance): Promise<void> {
     // Тот же канал уже заведён в другой группе — переиспользуем запись, а не
     // создаём вторую: иначе Telegram опрашивался бы дважды за тик.
     const known = findSourceByUsername(username);
-    if (known) return link(reply, groupId, known.id);
+    if (known) return link(reply, subscriptionId, known.id);
 
     const info = getDb()
       .prepare('INSERT INTO sources (input, username, created_at) VALUES (?, ?, ?)')
@@ -92,7 +98,7 @@ export async function sourceRoutes(app: FastifyInstance): Promise<void> {
 
     const sourceId = Number(info.lastInsertRowid);
     // Первое подключение само прогонит свежую историю, отдельный backfill не нужен.
-    const bindingId = linkSource(groupId, sourceId, { backfill: false });
+    const bindingId = linkSource(subscriptionId, sourceId, { backfill: false });
 
     const source = getSource(sourceId);
     if (!source) return reply.code(500).send({ error: 'Не удалось создать источник' });
@@ -134,7 +140,7 @@ export async function sourceRoutes(app: FastifyInstance): Promise<void> {
       }
       if (fields.length > 0) {
         getDb()
-          .prepare(`UPDATE group_sources SET ${fields.join(', ')} WHERE id = ?`)
+          .prepare(`UPDATE subscription_sources SET ${fields.join(', ')} WHERE id = ?`)
           .run(...values, bindingId);
       }
       return getBoundSource(bindingId);
@@ -204,12 +210,12 @@ export async function sourceRoutes(app: FastifyInstance): Promise<void> {
  * Новой группе нужна свежая история: общий курсор источника давно ушёл вперёд,
  * и без разовой догонки группа молчала бы до следующего поста.
  */
-function link(reply: FastifyReply, groupId: number, sourceId: number) {
+function link(reply: FastifyReply, subscriptionId: number, sourceId: number) {
   const already = getDb()
-    .prepare('SELECT id FROM group_sources WHERE subscription_id = ? AND source_id = ?')
-    .get(groupId, sourceId);
+    .prepare('SELECT id FROM subscription_sources WHERE subscription_id = ? AND source_id = ?')
+    .get(subscriptionId, sourceId);
 
-  const bindingId = linkSource(groupId, sourceId, { backfill: true });
+  const bindingId = linkSource(subscriptionId, sourceId, { backfill: true });
   reply.code(already ? 200 : 201);
   return getBoundSource(bindingId);
 }

@@ -42,7 +42,7 @@ afterAll(async () => {
 beforeEach(() => {
   const db = getDb();
   db.exec(
-    'DELETE FROM matches; DELETE FROM keywords; DELETE FROM group_sources; DELETE FROM sources; DELETE FROM subscriptions; DELETE FROM sessions; DELETE FROM login_codes; DELETE FROM invites; DELETE FROM users;',
+    'DELETE FROM matches; DELETE FROM keywords; DELETE FROM subscription_sources; DELETE FROM sources; DELETE FROM subscriptions; DELETE FROM sessions; DELETE FROM login_codes; DELETE FROM invites; DELETE FROM users;',
   );
   for (const id of [1, 2]) {
     db.prepare(
@@ -53,7 +53,7 @@ beforeEach(() => {
   }
 });
 
-async function groupOf(userId: number, name: string): Promise<number> {
+async function newSubscription(userId: number, name: string): Promise<number> {
   const response = await as(userId)({
     method: 'POST',
     url: '/api/subscriptions',
@@ -62,7 +62,7 @@ async function groupOf(userId: number, name: string): Promise<number> {
   return response.json().id as number;
 }
 
-function seedSource(groupId: number, username: string): number {
+function seedSource(subscriptionId: number, username: string): number {
   const db = getDb();
   const sourceId = Number(
     db
@@ -73,8 +73,8 @@ function seedSource(groupId: number, username: string): number {
       .run(`t.me/${username}`, username, username).lastInsertRowid,
   );
   db.prepare(
-    'INSERT INTO group_sources (subscription_id, source_id, created_at) VALUES (?, ?, 0)',
-  ).run(groupId, sourceId);
+    'INSERT INTO subscription_sources (subscription_id, source_id, created_at) VALUES (?, ?, 0)',
+  ).run(subscriptionId, sourceId);
   return sourceId;
 }
 
@@ -106,8 +106,8 @@ describe('доступ без сессии', () => {
 
 describe('изоляция групп поиска', () => {
   it('в списке видны только свои', async () => {
-    await groupOf(1, 'Моя');
-    await groupOf(2, 'Чужая');
+    await newSubscription(1, 'Моя');
+    await newSubscription(2, 'Чужая');
 
     const mine = await as(1)({ method: 'GET', url: '/api/subscriptions' });
     expect(mine.json()).toHaveLength(1);
@@ -115,7 +115,7 @@ describe('изоляция групп поиска', () => {
   });
 
   it('чужая группа недоступна по прямому id', async () => {
-    const foreign = await groupOf(2, 'Чужая');
+    const foreign = await newSubscription(2, 'Чужая');
 
     for (const url of [
       `/api/subscriptions/${foreign}/sources`,
@@ -126,7 +126,7 @@ describe('изоляция групп поиска', () => {
   });
 
   it('чужую группу нельзя изменить или удалить', async () => {
-    const foreign = await groupOf(2, 'Чужая');
+    const foreign = await newSubscription(2, 'Чужая');
 
     const patched = await as(1)({
       method: 'PATCH',
@@ -143,7 +143,7 @@ describe('изоляция групп поиска', () => {
   });
 
   it('в чужую группу нельзя добавить ключевое слово', async () => {
-    const foreign = await groupOf(2, 'Чужая');
+    const foreign = await newSubscription(2, 'Чужая');
     const response = await as(1)({
       method: 'POST',
       url: `/api/subscriptions/${foreign}/keywords`,
@@ -155,8 +155,8 @@ describe('изоляция групп поиска', () => {
 
 describe('изоляция источников', () => {
   it('список показывает только свои источники', async () => {
-    const mine = await groupOf(1, 'Моя');
-    const foreign = await groupOf(2, 'Чужая');
+    const mine = await newSubscription(1, 'Моя');
+    const foreign = await newSubscription(2, 'Чужая');
     seedSource(mine, 'alpha');
     seedSource(foreign, 'beta');
 
@@ -166,8 +166,8 @@ describe('изоляция источников', () => {
   });
 
   it('чужой источник нельзя привязать к своей группе по id', async () => {
-    const mine = await groupOf(1, 'Моя');
-    const foreign = await groupOf(2, 'Чужая');
+    const mine = await newSubscription(1, 'Моя');
+    const foreign = await newSubscription(2, 'Чужая');
     const foreignSource = seedSource(foreign, 'beta');
 
     const response = await as(1)({
@@ -179,9 +179,11 @@ describe('изоляция источников', () => {
   });
 
   it('чужую привязку нельзя изменить или удалить', async () => {
-    const foreign = await groupOf(2, 'Чужая');
+    const foreign = await newSubscription(2, 'Чужая');
     seedSource(foreign, 'beta');
-    const bindingId = (getDb().prepare('SELECT id FROM group_sources').get() as { id: number }).id;
+    const bindingId = (
+      getDb().prepare('SELECT id FROM subscription_sources').get() as { id: number }
+    ).id;
 
     expect(
       (
@@ -195,16 +197,18 @@ describe('изоляция источников', () => {
     expect((await as(1)({ method: 'DELETE', url: `/api/bindings/${bindingId}` })).statusCode).toBe(
       404,
     );
-    expect(getDb().prepare('SELECT COUNT(*) AS n FROM group_sources').get()).toEqual({ n: 1 });
+    expect(getDb().prepare('SELECT COUNT(*) AS n FROM subscription_sources').get()).toEqual({
+      n: 1,
+    });
   });
 
   it('один и тот же канал у двух пользователей — одна запись и один опрос', async () => {
-    const mine = await groupOf(1, 'Моя');
-    const foreign = await groupOf(2, 'Чужая');
+    const mine = await newSubscription(1, 'Моя');
+    const foreign = await newSubscription(2, 'Чужая');
     const sourceId = seedSource(mine, 'shared');
     getDb()
       .prepare(
-        'INSERT INTO group_sources (subscription_id, source_id, created_at) VALUES (?, ?, 0)',
+        'INSERT INTO subscription_sources (subscription_id, source_id, created_at) VALUES (?, ?, 0)',
       )
       .run(foreign, sourceId);
 
@@ -213,19 +217,19 @@ describe('изоляция источников', () => {
 });
 
 describe('изоляция ленты', () => {
-  function addMatch(groupId: number, sourceId: number, text: string): void {
+  function addMatch(subscriptionId: number, sourceId: number, text: string): void {
     getDb()
       .prepare(
         `INSERT INTO matches (subscription_id, source_id, tg_message_id, text, text_hash,
                               message_date, link, created_at)
          VALUES (?, ?, 1, ?, ?, 0, 'https://t.me/x/1', 0)`,
       )
-      .run(groupId, sourceId, text, text);
+      .run(subscriptionId, sourceId, text, text);
   }
 
   it('чужие совпадения не попадают ни в ленту, ни в поиск, ни в счётчики', async () => {
-    const mine = await groupOf(1, 'Моя');
-    const foreign = await groupOf(2, 'Чужая');
+    const mine = await newSubscription(1, 'Моя');
+    const foreign = await newSubscription(2, 'Чужая');
     addMatch(mine, seedSource(mine, 'alpha'), 'моя находка про PS5');
     addMatch(foreign, seedSource(foreign, 'beta'), 'чужая находка про PS5');
 
@@ -241,8 +245,8 @@ describe('изоляция ленты', () => {
   });
 
   it('«прочитать всё» не трогает чужие совпадения', async () => {
-    const mine = await groupOf(1, 'Моя');
-    const foreign = await groupOf(2, 'Чужая');
+    const mine = await newSubscription(1, 'Моя');
+    const foreign = await newSubscription(2, 'Чужая');
     addMatch(mine, seedSource(mine, 'alpha'), 'моя');
     addMatch(foreign, seedSource(foreign, 'beta'), 'чужая');
 

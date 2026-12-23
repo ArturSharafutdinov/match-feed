@@ -51,7 +51,7 @@ export const KEYWORD_CHIP: Record<
 };
 
 interface Props {
-  groupId: number;
+  subscriptionId: number;
   /** null — слова для всей подписки, число — только для этого источника. */
   sourceId: number | null;
   section: KeywordSectionInfo;
@@ -64,7 +64,7 @@ interface Props {
 
 /** Блок слов одного вида: правило, список чипов и поле добавления. */
 export function KeywordSection({
-  groupId,
+  subscriptionId,
   sourceId,
   section,
   keywords,
@@ -79,7 +79,7 @@ export function KeywordSection({
 
   const add = useMutation({
     mutationFn: (value: string) =>
-      api.addKeyword(groupId, { term: value, kind: section.kind, source_id: sourceId }),
+      api.addKeyword(subscriptionId, { term: value, kind: section.kind, source_id: sourceId }),
     onSuccess: () => {
       setTerm('');
       setError(null);

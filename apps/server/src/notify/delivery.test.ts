@@ -11,12 +11,12 @@ import { subscribe, type FeedEvent } from './feed.js';
 function reset(): void {
   const db = getDb();
   db.exec(
-    'DELETE FROM matches; DELETE FROM keywords; DELETE FROM group_sources; DELETE FROM sources; DELETE FROM subscriptions; DELETE FROM app_state;',
+    'DELETE FROM matches; DELETE FROM keywords; DELETE FROM subscription_sources; DELETE FROM sources; DELETE FROM subscriptions; DELETE FROM app_state;',
   );
   db.prepare('INSERT INTO users (id, created_at) VALUES (1, 0) ON CONFLICT (id) DO NOTHING').run();
 }
 
-function makeGroup(overrides: Partial<SubscriptionRow> = {}): SubscriptionRow {
+function makeSubscription(overrides: Partial<SubscriptionRow> = {}): SubscriptionRow {
   const db = getDb();
   const info = db
     .prepare(
@@ -37,7 +37,7 @@ function makeGroup(overrides: Partial<SubscriptionRow> = {}): SubscriptionRow {
     .get(Number(info.lastInsertRowid)) as SubscriptionRow;
 }
 
-function makeSource(groupId: number, username: string): number {
+function makeSource(subscriptionId: number, username: string): number {
   const info = getDb()
     .prepare(
       `INSERT INTO sources (input, username, tg_peer_id, access_hash, status, created_at)
@@ -46,16 +46,23 @@ function makeSource(groupId: number, username: string): number {
     .run(`t.me/${username}`, username, nowSec());
   const sourceId = Number(info.lastInsertRowid);
   getDb()
-    .prepare('INSERT INTO group_sources (subscription_id, source_id, created_at) VALUES (?, ?, ?)')
-    .run(groupId, sourceId, nowSec());
+    .prepare(
+      'INSERT INTO subscription_sources (subscription_id, source_id, created_at) VALUES (?, ?, ?)',
+    )
+    .run(subscriptionId, sourceId, nowSec());
   return sourceId;
 }
 
-function addMatch(groupId: number, sourceId: number, messageId: number, text: string): number {
+function addMatch(
+  subscriptionId: number,
+  sourceId: number,
+  messageId: number,
+  text: string,
+): number {
   const hash = textHash(text);
-  const original = findCrossPostOriginal(groupId, hash, 24);
+  const original = findCrossPostOriginal(subscriptionId, hash, 24);
   const id = insertMatch({
-    subscriptionId: groupId,
+    subscriptionId: subscriptionId,
     sourceId,
     tgMessageId: messageId,
     text,
@@ -105,58 +112,60 @@ describe('тихие часы', () => {
 
 describe('дедупликация кросс-постинга', () => {
   it('второй канал с тем же постом даёт дубль, а не новую карточку', () => {
-    const group = makeGroup();
-    const first = makeSource(group.id, 'alpha');
-    const second = makeSource(group.id, 'beta');
+    const subscription = makeSubscription();
+    const first = makeSource(subscription.id, 'alpha');
+    const second = makeSource(subscription.id, 'beta');
 
-    const originalId = addMatch(group.id, first, 1, 'ЦБ поднял ключевую ставку до 20%');
-    const dupId = addMatch(group.id, second, 7, 'ЦБ поднял ключевую ставку до 20%!!!');
+    const originalId = addMatch(subscription.id, first, 1, 'ЦБ поднял ключевую ставку до 20%');
+    const dupId = addMatch(subscription.id, second, 7, 'ЦБ поднял ключевую ставку до 20%!!!');
 
     expect(getMatch(originalId)?.dup_of_match_id).toBeNull();
     expect(getMatch(dupId)?.dup_of_match_id).toBe(originalId);
   });
 
   it('повторное чтение того же сообщения ничего не вставляет', () => {
-    const group = makeGroup();
-    const source = makeSource(group.id, 'alpha');
+    const subscription = makeSubscription();
+    const source = makeSource(subscription.id, 'alpha');
 
-    expect(addMatch(group.id, source, 1, 'продам PS5')).toBeGreaterThan(0);
-    expect(addMatch(group.id, source, 1, 'продам PS5')).toBe(-1);
+    expect(addMatch(subscription.id, source, 1, 'продам PS5')).toBeGreaterThan(0);
+    expect(addMatch(subscription.id, source, 1, 'продам PS5')).toBe(-1);
   });
 
   it('за пределами окна схлопывания пост считается новым', () => {
-    const group = makeGroup({ dedup_window_hours: 24 });
-    const source = makeSource(group.id, 'alpha');
-    const id = addMatch(group.id, source, 1, 'одна и та же новость');
+    const subscription = makeSubscription({ dedup_window_hours: 24 });
+    const source = makeSource(subscription.id, 'alpha');
+    const id = addMatch(subscription.id, source, 1, 'одна и та же новость');
 
     getDb()
       .prepare('UPDATE matches SET created_at = ? WHERE id = ?')
       .run(nowSec() - 48 * 3600, id);
 
-    expect(findCrossPostOriginal(group.id, textHash('одна и та же новость'), 24)).toBeUndefined();
+    expect(
+      findCrossPostOriginal(subscription.id, textHash('одна и та же новость'), 24),
+    ).toBeUndefined();
   });
 
   it('нулевое окно отключает схлопывание', () => {
-    const group = makeGroup({ dedup_window_hours: 0 });
-    const source = makeSource(group.id, 'alpha');
-    addMatch(group.id, source, 1, 'повтор');
-    expect(findCrossPostOriginal(group.id, textHash('повтор'), 0)).toBeUndefined();
+    const subscription = makeSubscription({ dedup_window_hours: 0 });
+    const source = makeSource(subscription.id, 'alpha');
+    addMatch(subscription.id, source, 1, 'повтор');
+    expect(findCrossPostOriginal(subscription.id, textHash('повтор'), 0)).toBeUndefined();
   });
 });
 
 describe('режимы доставки', () => {
   it('instant уведомляет сразу', () => {
-    const group = makeGroup({ delivery_mode: 'instant' });
-    const source = makeSource(group.id, 'alpha');
-    const match = getMatch(addMatch(group.id, source, 1, 'продам PS5'))!;
+    const subscription = makeSubscription({ delivery_mode: 'instant' });
+    const source = makeSource(subscription.id, 'alpha');
+    const match = getMatch(addMatch(subscription.id, source, 1, 'продам PS5'))!;
 
     const { events, stop } = capture();
-    dispatchMatch(group, match);
+    dispatchMatch(subscription, match);
     stop();
 
     expect(events).toContainEqual({
       type: 'new-match',
-      subscriptionId: group.id,
+      subscriptionId: subscription.id,
       matchId: match.id,
       notify: true,
     });
@@ -164,74 +173,79 @@ describe('режимы доставки', () => {
   });
 
   it('digest копит до сводки и отдаёт одним событием', () => {
-    const group = makeGroup({ delivery_mode: 'digest', digest_interval_min: 0 });
-    const source = makeSource(group.id, 'alpha');
+    const subscription = makeSubscription({ delivery_mode: 'digest', digest_interval_min: 0 });
+    const source = makeSource(subscription.id, 'alpha');
 
     for (let i = 1; i <= 3; i++) {
-      dispatchMatch(group, getMatch(addMatch(group.id, source, i, `новость номер ${i}`))!);
+      dispatchMatch(
+        subscription,
+        getMatch(addMatch(subscription.id, source, i, `новость номер ${i}`))!,
+      );
     }
 
-    expect(pendingMatches(group.id)).toHaveLength(3);
+    expect(pendingMatches(subscription.id)).toHaveLength(3);
 
     const { events, stop } = capture();
     runDigestTick();
     stop();
 
     expect(events).toHaveLength(1);
-    expect(events[0]).toMatchObject({ type: 'digest', subscriptionId: group.id, count: 3 });
-    expect(pendingMatches(group.id)).toHaveLength(0);
+    expect(events[0]).toMatchObject({ type: 'digest', subscriptionId: subscription.id, count: 3 });
+    expect(pendingMatches(subscription.id)).toHaveLength(0);
   });
 
   it('silent не уведомляет вовсе', () => {
-    const group = makeGroup({ delivery_mode: 'silent' });
-    const source = makeSource(group.id, 'alpha');
-    const match = getMatch(addMatch(group.id, source, 1, 'тихий пост'))!;
+    const subscription = makeSubscription({ delivery_mode: 'silent' });
+    const source = makeSource(subscription.id, 'alpha');
+    const match = getMatch(addMatch(subscription.id, source, 1, 'тихий пост'))!;
 
     const { events, stop } = capture();
-    dispatchMatch(group, match);
+    dispatchMatch(subscription, match);
     stop();
 
     expect(events.every((event) => event.type !== 'digest')).toBe(true);
     expect(events[0]).toMatchObject({ type: 'new-match', notify: false });
-    expect(pendingMatches(group.id)).toHaveLength(0);
+    expect(pendingMatches(subscription.id)).toHaveLength(0);
   });
 
   it('накопленное за тихие часы уходит первой же сводкой', () => {
     const hour = new Date().getHours();
-    const group = makeGroup({
+    const subscription = makeSubscription({
       delivery_mode: 'instant',
       quiet_hours: JSON.stringify({ from: hour, to: (hour + 1) % 24 }),
     });
-    const source = makeSource(group.id, 'alpha');
+    const source = makeSource(subscription.id, 'alpha');
 
-    dispatchMatch(group, getMatch(addMatch(group.id, source, 1, 'ночная новость'))!);
-    expect(pendingMatches(group.id)).toHaveLength(1);
+    dispatchMatch(subscription, getMatch(addMatch(subscription.id, source, 1, 'ночная новость'))!);
+    expect(pendingMatches(subscription.id)).toHaveLength(1);
 
     // Окно тишины закончилось — сводка забирает накопленное.
-    getDb().prepare('UPDATE subscriptions SET quiet_hours = NULL WHERE id = ?').run(group.id);
+    getDb()
+      .prepare('UPDATE subscriptions SET quiet_hours = NULL WHERE id = ?')
+      .run(subscription.id);
     runDigestTick();
-    expect(pendingMatches(group.id)).toHaveLength(0);
+    expect(pendingMatches(subscription.id)).toHaveLength(0);
   });
 
   it('слишком широкие слова переводят группу на дайджест', () => {
-    const group = makeGroup({ delivery_mode: 'instant' });
-    const source = makeSource(group.id, 'alpha');
+    const subscription = makeSubscription({ delivery_mode: 'instant' });
+    const source = makeSource(subscription.id, 'alpha');
 
     for (let i = 1; i <= THROTTLE_PER_HOUR + 1; i++) {
-      addMatch(group.id, source, i, `совпадение ${i}`);
+      addMatch(subscription.id, source, i, `совпадение ${i}`);
     }
-    const last = getMatch(addMatch(group.id, source, 9999, 'последнее совпадение'))!;
+    const last = getMatch(addMatch(subscription.id, source, 9999, 'последнее совпадение'))!;
 
     const { events, stop } = capture();
-    dispatchMatch(group, last);
+    dispatchMatch(subscription, last);
     stop();
 
-    expect(events).toContainEqual({ type: 'throttled', subscriptionId: group.id });
+    expect(events).toContainEqual({ type: 'throttled', subscriptionId: subscription.id });
     expect(
       (
         getDb()
           .prepare('SELECT delivery_mode AS m FROM subscriptions WHERE id = ?')
-          .get(group.id) as {
+          .get(subscription.id) as {
           m: string;
         }
       ).m,
@@ -242,23 +256,27 @@ describe('режимы доставки', () => {
 describe('поиск по архиву', () => {
   it('находит старые совпадения по слову, а не только непрочитанные', async () => {
     const { queryMatches } = await import('../db/matchesQuery.js');
-    const group = makeGroup();
-    const source = makeSource(group.id, 'alpha');
-    addMatch(group.id, source, 1, 'Продам PlayStation 5 с двумя джойстиками');
-    addMatch(group.id, source, 2, 'Продам велосипед');
+    const subscription = makeSubscription();
+    const source = makeSource(subscription.id, 'alpha');
+    addMatch(subscription.id, source, 1, 'Продам PlayStation 5 с двумя джойстиками');
+    addMatch(subscription.id, source, 2, 'Продам велосипед');
 
     getDb().prepare('UPDATE matches SET is_read = 1').run();
 
-    const found = queryMatches({ userId: 1, subscriptionId: group.id, query: 'playstation' });
+    const found = queryMatches({
+      userId: 1,
+      subscriptionId: subscription.id,
+      query: 'playstation',
+    });
     expect(found.items).toHaveLength(1);
     expect(found.items[0]?.tg_message_id).toBe(1);
   });
 
   it('не падает на кавычках и спецсимволах в запросе', async () => {
     const { queryMatches } = await import('../db/matchesQuery.js');
-    const group = makeGroup();
-    const source = makeSource(group.id, 'alpha');
-    addMatch(group.id, source, 1, 'ставка ЦБ');
+    const subscription = makeSubscription();
+    const source = makeSource(subscription.id, 'alpha');
+    addMatch(subscription.id, source, 1, 'ставка ЦБ');
 
     expect(() => queryMatches({ userId: 1, query: '"ставка* (ЦБ)' })).not.toThrow();
     expect(queryMatches({ userId: 1, query: '"ставка* (ЦБ)' }).items).toHaveLength(1);
@@ -266,13 +284,13 @@ describe('поиск по архиву', () => {
 
   it('дубли не засоряют ленту, но считаются в карточке оригинала', async () => {
     const { queryMatches } = await import('../db/matchesQuery.js');
-    const group = makeGroup();
-    const first = makeSource(group.id, 'alpha');
-    const second = makeSource(group.id, 'beta');
-    addMatch(group.id, first, 1, 'одна новость на два канала');
-    addMatch(group.id, second, 1, 'одна новость на два канала');
+    const subscription = makeSubscription();
+    const first = makeSource(subscription.id, 'alpha');
+    const second = makeSource(subscription.id, 'beta');
+    addMatch(subscription.id, first, 1, 'одна новость на два канала');
+    addMatch(subscription.id, second, 1, 'одна новость на два канала');
 
-    const page = queryMatches({ userId: 1, subscriptionId: group.id });
+    const page = queryMatches({ userId: 1, subscriptionId: subscription.id });
     expect(page.items).toHaveLength(1);
     expect(page.items[0]?.duplicate_count).toBe(1);
   });

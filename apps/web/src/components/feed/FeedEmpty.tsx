@@ -10,7 +10,7 @@ export interface FeedEmptyProps {
   /** У пользователя вообще нет подписок. */
   noSubscriptions: boolean;
   /** Лента одной подписки; без него — общая. */
-  groupId?: number;
+  subscriptionId?: number;
   /** Подписка своя: только тогда лента зовёт добавить источники и слова. */
   canEdit?: boolean;
   onShowAll: () => void;
@@ -26,7 +26,7 @@ export function FeedEmpty({
   query,
   unreadOnly,
   noSubscriptions,
-  groupId,
+  subscriptionId,
   canEdit = true,
   onShowAll,
   onResetSearch,
@@ -70,8 +70,8 @@ export function FeedEmpty({
             <Button variant="accent" onClick={onShowAll}>
               Показать все совпадения
             </Button>
-            {groupId !== undefined && canEdit && (
-              <Button variant="text" to={`/groups/${groupId}/keywords`}>
+            {subscriptionId !== undefined && canEdit && (
+              <Button variant="text" to={`/subscriptions/${subscriptionId}/keywords`}>
                 Настроить слова
               </Button>
             )}
@@ -119,13 +119,13 @@ export function FeedEmpty({
     <EmptyState
       title="Пока пусто."
       actions={
-        groupId !== undefined &&
+        subscriptionId !== undefined &&
         canEdit && (
           <>
-            <Button variant="accent" to={`/groups/${groupId}/sources`}>
+            <Button variant="accent" to={`/subscriptions/${subscriptionId}/sources`}>
               Добавить источники
             </Button>
-            <Button variant="text" to={`/groups/${groupId}/keywords`}>
+            <Button variant="text" to={`/subscriptions/${subscriptionId}/keywords`}>
               Задать слова
             </Button>
           </>

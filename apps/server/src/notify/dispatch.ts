@@ -15,15 +15,15 @@ import { isQuietNow, parseQuietHours } from './quietHours.js';
 /** Порог, после которого группа поиска сама переезжает на дайджест. */
 export const THROTTLE_PER_HOUR = 50;
 
-export function dispatchMatch(group: SubscriptionRow, match: MatchRow): void {
-  dispatchToOwner(group, match);
-  dispatchToMembers(group, match);
+export function dispatchMatch(subscription: SubscriptionRow, match: MatchRow): void {
+  dispatchToOwner(subscription, match);
+  dispatchToMembers(subscription, match);
 }
 
-function dispatchToOwner(group: SubscriptionRow, match: MatchRow): void {
-  const owner = group.user_id;
+function dispatchToOwner(subscription: SubscriptionRow, match: MatchRow): void {
+  const owner = subscription.user_id;
 
-  const effective = applyThrottle(group);
+  const effective = applyThrottle(subscription);
 
   if (effective.delivery_mode === 'silent') {
     markNotified([match.id]);
@@ -51,14 +51,16 @@ function dispatchToOwner(group: SubscriptionRow, match: MatchRow): void {
  * THROTTLE_PER_HOUR совпадений в час, переводим её на дайджест и говорим об этом
  * в интерфейсе. Иначе десяток новостных каналов превращает приложение в мусорку.
  */
-function applyThrottle(group: SubscriptionRow): SubscriptionRow {
-  if (group.delivery_mode !== 'instant') return group;
-  if (recentMatchCount(group.id) <= THROTTLE_PER_HOUR) return group;
+function applyThrottle(subscription: SubscriptionRow): SubscriptionRow {
+  if (subscription.delivery_mode !== 'instant') return subscription;
+  if (recentMatchCount(subscription.id) <= THROTTLE_PER_HOUR) return subscription;
 
-  getDb().prepare("UPDATE subscriptions SET delivery_mode = 'digest' WHERE id = ?").run(group.id);
-  publish({ type: 'throttled', subscriptionId: group.id }, group.user_id);
+  getDb()
+    .prepare("UPDATE subscriptions SET delivery_mode = 'digest' WHERE id = ?")
+    .run(subscription.id);
+  publish({ type: 'throttled', subscriptionId: subscription.id }, subscription.user_id);
 
-  return { ...group, delivery_mode: 'digest' };
+  return { ...subscription, delivery_mode: 'digest' };
 }
 
 /** Сколько оригинальных совпадений подписка дала за последний час. */
@@ -110,9 +112,9 @@ export function pendingMatches(subscriptionId: number): MatchRow[] {
  * Результат записывается в `member_matches` — это и есть его личное «прочитано»
  * и «уже отправлено».
  */
-function dispatchToMembers(group: SubscriptionRow, match: MatchRow): void {
-  for (const member of listMemberRows(group.id)) {
-    const effective = applyMemberThrottle(member, group);
+function dispatchToMembers(subscription: SubscriptionRow, match: MatchRow): void {
+  for (const member of listMemberRows(subscription.id)) {
+    const effective = applyMemberThrottle(member, subscription);
 
     // Заглушенная подписка ничего не копит ни в уведомлениях, ни в непрочитанном:
     // при включении участник начнёт с чистого листа, как после паузы у владельца.
@@ -143,14 +145,14 @@ function dispatchToMembers(group: SubscriptionRow, match: MatchRow): void {
 }
 
 /** Та же защита от потока, что и у владельца, но на настройках самого участника. */
-function applyMemberThrottle(member: MemberRow, group: SubscriptionRow): MemberRow {
+function applyMemberThrottle(member: MemberRow, subscription: SubscriptionRow): MemberRow {
   if (member.delivery_mode !== 'instant') return member;
-  if (recentMatchCount(group.id) <= THROTTLE_PER_HOUR) return member;
+  if (recentMatchCount(subscription.id) <= THROTTLE_PER_HOUR) return member;
 
   getDb()
     .prepare("UPDATE subscription_members SET delivery_mode = 'digest' WHERE id = ?")
     .run(member.id);
-  publish({ type: 'throttled', subscriptionId: group.id }, member.user_id);
+  publish({ type: 'throttled', subscriptionId: subscription.id }, member.user_id);
 
   return { ...member, delivery_mode: 'digest' };
 }

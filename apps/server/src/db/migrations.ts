@@ -501,4 +501,16 @@ export const migrations: Migration[] = [
   ALTER TABLE login_codes ADD COLUMN browser_hash TEXT;
   `,
   },
+
+  // 011. The table that links sources to subscriptions gets the current name.
+  {
+    legacyRename: false,
+    sql: `
+  ALTER TABLE group_sources RENAME TO subscription_sources;
+  DROP INDEX IF EXISTS idx_group_sources_group;
+  DROP INDEX IF EXISTS idx_group_sources_source;
+  CREATE INDEX idx_subscription_sources_subscription ON subscription_sources(subscription_id);
+  CREATE INDEX idx_subscription_sources_source ON subscription_sources(source_id);
+  `,
+  },
 ];
