@@ -1,7 +1,7 @@
-# Версия pnpm берётся из поля packageManager в package.json — corepack иначе
-# поставит последнюю, а лок-файл собран другой.
+# The pnpm version comes from the packageManager field of package.json:
+# corepack would otherwise take the latest, which did not write the lockfile.
 
-# --- Сборка фронта -----------------------------------------------------------
+# --- Web build -----------------------------------------------------------------
 FROM node:24-slim AS web
 WORKDIR /app
 RUN corepack enable
@@ -9,11 +9,10 @@ RUN corepack enable
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY apps/web/package.json apps/web/
 
-# pnpm по умолчанию отклоняет пакеты, опубликованные меньше суток назад. Это
-# защита на этапе разрешения зависимостей, а здесь его нет: --frozen-lockfile
-# ставит ровно то, что записано в лок-файле, вместе с хэшами целостности. Без
-# этого сборка ломалась бы всякий раз, когда любая зависимость обновилась
-# накануне. Локально политика продолжает работать.
+# A minimum release age (on by default in newer pnpm) guards dependency
+# resolution. --frozen-lockfile resolves nothing: it installs exactly what the
+# lockfile records, with integrity hashes. Without switching the age check off,
+# the build could fail whenever a dependency was updated the day before.
 RUN printf 'minimum-release-age=0\n' > .npmrc \
     && pnpm install --filter web --frozen-lockfile \
     && rm .npmrc
@@ -21,9 +20,9 @@ RUN printf 'minimum-release-age=0\n' > .npmrc \
 COPY apps/web apps/web
 RUN pnpm --filter web build
 
-# --- Зависимости сервера -----------------------------------------------------
-# better-sqlite3 собирается из исходников, поэтому компилятор нужен здесь —
-# в финальный образ он не попадёт.
+# --- Server dependencies -------------------------------------------------------
+# better-sqlite3 is compiled from source, so the compiler is needed here; it does
+# not reach the final image.
 FROM node:24-slim AS deps
 WORKDIR /app
 RUN corepack enable \
@@ -34,24 +33,24 @@ RUN corepack enable \
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY apps/server/package.json apps/server/
 
-# Плоский node_modules без симлинков — иначе дерево не перенести в другой слой.
+# A flat node_modules without symlinks, or the tree cannot be copied to another stage.
 RUN printf 'minimum-release-age=0\n' > .npmrc \
     && pnpm install --filter server --prod --frozen-lockfile --node-linker=hoisted \
     && rm .npmrc
 
-# --- Итоговый образ ----------------------------------------------------------
+# --- Final image ---------------------------------------------------------------
 FROM node:24-slim
 WORKDIR /app
-# 0.0.0.0 обязателен: на петле проброшенный наружу порт недоступен.
+# 0.0.0.0 is required: a published port cannot reach the loopback interface.
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3001 DB_PATH=/data/app.db
 
-# Из слоя зависимостей приезжают только node_modules и манифесты — исходников
-# сервера там нет, поэтому следующий COPY их не перетрёт.
+# The dependency stage brings node_modules and manifests only, no server sources,
+# so the next COPY overwrites nothing.
 COPY --from=deps /app ./
 COPY apps/server apps/server
 COPY --from=web /app/apps/web/dist apps/web/dist
 
-# Сервер пишет только в каталог с базой, он же единственный том.
+# The server writes only to the database directory, which is the only volume.
 RUN mkdir -p /data && chown -R node:node /data /app
 USER node
 

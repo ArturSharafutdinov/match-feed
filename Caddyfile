@@ -1,8 +1,8 @@
-# Caddy получает и продлевает сертификат Let's Encrypt сам — от вас нужен
-# только домен, A-запись которого указывает на сервер.
+# Caddy obtains and renews the Let’s Encrypt certificate by itself. All it needs
+# is a domain whose A record points at the server.
 {$DOMAIN} {
 	reverse_proxy match-feed:3001 {
-		# Лента совпадений приходит через SSE: буферизация ответа её сломает.
+		# The feed is updated over SSE: buffering the response would break it.
 		flush_interval -1
 	}
 }

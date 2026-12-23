@@ -1,33 +1,40 @@
-name: Проверки
+name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
-    name: Типы, тесты, сборка
+    name: Lint, types, tests, build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version-file: .nvmrc
 
-      # Версия pnpm берётся из поля packageManager в package.json.
+      # The pnpm version comes from the packageManager field of package.json.
       - run: corepack enable
 
-      # pnpm по умолчанию отклоняет пакеты, опубликованные меньше суток назад.
-      # Это защита этапа разрешения зависимостей, которого при --frozen-lockfile
-      # нет: ставится ровно то, что записано в лок-файле, с хэшами целостности.
-      # Без этого сборка падала бы всякий раз, когда зависимость обновилась
-      # накануне.
+      # A minimum release age (on by default in newer pnpm) guards dependency
+      # resolution. --frozen-lockfile resolves nothing: it installs exactly what
+      # the lockfile records, with integrity hashes. Without switching the age
+      # check off, the build could fail whenever a dependency was updated the day
+      # before.
       - run: printf 'minimum-release-age=0\n' > .npmrc
 
-      - name: Кэш хранилища pnpm
-        uses: actions/cache@v4
+      - name: Cache the pnpm store
+        uses: actions/cache@v6
         with:
           path: ~/.local/share/pnpm/store
           key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
@@ -35,8 +42,29 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - name: Тесты
-        run: pnpm test
+      - run: pnpm lint
+      - run: pnpm format:check
+      # The build type-checks both apps.
+      - run: pnpm build
+      - run: pnpm test
 
-      - name: Сборка сервера и фронта
-        run: pnpm build
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - run: docker build --tag match-feed:ci .
+
+      # Without a Telegram session the server starts with polling off, which is
+      # enough to show that the image runs.
+      - name: Start the container and check its health
+        run: |
+          docker run --detach --name match-feed --publish 3001:3001 \
+            --env TG_API_ID=1 --env TG_API_HASH=ci match-feed:ci
+          for attempt in $(seq 1 30); do
+            curl --fail --silent http://localhost:3001/api/health && exit 0
+            sleep 1
+          done
+          docker logs match-feed
+          exit 1

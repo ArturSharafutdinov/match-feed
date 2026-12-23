@@ -2,25 +2,25 @@ services:
   match-feed:
     build: .
     container_name: match-feed
-    # Поднимается сам после перезагрузки Mac и после падения процесса.
+    # Comes back after a reboot of the host and after a crash.
     restart: unless-stopped
     # Loopback only: the outside world reaches the app through Caddy.
     ports:
       - '127.0.0.1:3001:3001'
-    # Ключи Telegram и строка сессии берутся из .env рядом с этим файлом.
+    # Telegram keys and the session string come from .env next to this file.
     env_file: .env
     environment:
       DB_PATH: /data/app.db
-      # Приложению хватает ~80 МБ. Потолок кучи не даёт V8 разрастаться просто
-      # потому, что память есть: он собирает мусор раньше, а не по факту нехватки.
+      # The app needs about 80 MB. A heap ceiling makes V8 collect garbage early
+      # instead of growing just because the memory is there.
       NODE_OPTIONS: --max-old-space-size=192
 
-    # Жёсткий предел на случай утечки: лучше перезапуск, чем съеденная машина.
+    # A hard limit in case of a leak: better a restart than a starved host.
     mem_limit: 320m
     memswap_limit: 320m
     volumes:
-      # Каталог с базой, а не безымянный том: данные остаются видимыми на диске
-      # и переживают пересборку образа.
+      # A directory rather than a named volume: the data stays visible on disk and
+      # survives a rebuild of the image.
       - ./data:/data
     healthcheck:
       test:
@@ -35,8 +35,8 @@ services:
       start_period: 20s
       retries: 3
 
-  # Публикация наружу с автоматическим HTTPS. Локально не нужна, поэтому
-  # поднимается отдельным профилем:
+  # Public access with automatic HTTPS. Not needed locally, hence a separate
+  # profile:
   #   docker compose --profile public up -d
   caddy:
     image: caddy:2-alpine
@@ -47,7 +47,7 @@ services:
       - '80:80'
       - '443:443'
     environment:
-      # Пустое значение допустимо: без профиля `public` этот сервис не поднимается.
+      # Empty is fine: without the `public` profile this service does not start.
       DOMAIN: ${DOMAIN:-}
     mem_limit: 128m
     volumes:
