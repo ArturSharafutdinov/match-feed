@@ -172,3 +172,45 @@ function applyAll(): Database.Database {
   runMigrations(db);
   return db;
 }
+
+describe('source ids', () => {
+  const add = (db: Database.Database, input: string) =>
+    Number(
+      db.prepare('INSERT INTO sources (input, created_at) VALUES (?, 0)').run(input)
+        .lastInsertRowid,
+    );
+
+  // Consumers of the export API tell posts apart by (source id, message id).
+  it('are never given out twice', () => {
+    const db = applyAll();
+    add(db, 'first');
+    const second = add(db, 'second');
+
+    db.prepare('DELETE FROM sources WHERE id = ?').run(second);
+
+    expect(add(db, 'third')).toBeGreaterThan(second);
+  });
+
+  it('survive the upgrade together with everything that refers to them', () => {
+    const db = new Database(':memory:');
+    db.pragma('foreign_keys = ON');
+    runMigrations(db, 12);
+    db.exec(`
+      INSERT INTO users (id, created_at) VALUES (9, 0);
+      INSERT INTO subscriptions (id, user_id, name, created_at) VALUES (1, 9, 'Jobs', 0);
+      INSERT INTO sources (id, input, username, created_at) VALUES (7, 't.me/a', 'a', 0);
+      INSERT INTO subscription_sources (subscription_id, source_id, created_at) VALUES (1, 7, 0);
+    `);
+
+    runMigrations(db);
+
+    expect(db.pragma('foreign_key_check')).toEqual([]);
+    expect(db.prepare('SELECT id, username FROM sources').all()).toEqual([
+      { id: 7, username: 'a' },
+    ]);
+    expect(db.prepare('SELECT source_id FROM subscription_sources').all()).toEqual([
+      { source_id: 7 },
+    ]);
+    expect(add(db, 'next')).toBe(8);
+  });
+});

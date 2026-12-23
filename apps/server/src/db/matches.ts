@@ -101,3 +101,34 @@ export function findCrossPostOriginal(
 export function getMatch(id: number, db: DB = getDb()): MatchRow | undefined {
   return db.prepare('SELECT * FROM matches WHERE id = ?').get(id) as MatchRow | undefined;
 }
+
+/**
+ * Deletes the matches a subscription got from a source, for when the source is
+ * removed from it. The highest id among them is remembered like a retention
+ * purge, so that a consumer which had not read that far is told about the gap.
+ */
+export function deleteSourceMatches(
+  subscriptionId: number,
+  sourceId: number,
+  db: DB = getDb(),
+): void {
+  // Duplicates from other sources go by cascade with their original.
+  const { highest } = db
+    .prepare(
+      `SELECT MAX(id) AS highest FROM matches
+        WHERE subscription_id = ?
+          AND (source_id = ?
+               OR dup_of_match_id IN
+                  (SELECT id FROM matches WHERE subscription_id = ? AND source_id = ?))`,
+    )
+    .get(subscriptionId, sourceId, subscriptionId, sourceId) as { highest: number | null };
+  if (highest === null) return;
+
+  db.prepare('DELETE FROM matches WHERE subscription_id = ? AND source_id = ?').run(
+    subscriptionId,
+    sourceId,
+  );
+  db.prepare(
+    'UPDATE subscriptions SET purged_through_id = MAX(purged_through_id, ?) WHERE id = ?',
+  ).run(highest, subscriptionId);
+}

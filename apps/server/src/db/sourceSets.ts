@@ -1,4 +1,5 @@
 import { getDb } from './index.js';
+import { deleteSourceMatches } from './matches.js';
 import { DEEP_BACKFILL_SQL } from './sources.js';
 import { nowSec } from './types.js';
 import type { SourceRow } from './types.js';
@@ -260,10 +261,7 @@ function syncSubscription(subscriptionId: number): void {
 
     for (const orphan of orphans) {
       if (expectedIds.has(orphan.source_id)) continue;
-      db.prepare('DELETE FROM matches WHERE subscription_id = ? AND source_id = ?').run(
-        subscriptionId,
-        orphan.source_id,
-      );
+      deleteSourceMatches(subscriptionId, orphan.source_id, db);
       db.prepare('DELETE FROM keywords WHERE subscription_id = ? AND source_id = ?').run(
         subscriptionId,
         orphan.source_id,

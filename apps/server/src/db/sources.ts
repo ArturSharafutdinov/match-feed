@@ -1,4 +1,5 @@
 import { getDb, type DB } from './index.js';
+import { deleteSourceMatches } from './matches.js';
 import { nowSec, type BoundSource, type SourceRow } from './types.js';
 
 /** Sources and their links to subscriptions. */
@@ -153,10 +154,7 @@ export function unlinkSource(bindingId: number, db: DB = getDb()): void {
   if (!binding) return;
 
   const run = db.transaction(() => {
-    db.prepare('DELETE FROM matches WHERE subscription_id = ? AND source_id = ?').run(
-      binding.subscription_id,
-      binding.source_id,
-    );
+    deleteSourceMatches(binding.subscription_id, binding.source_id, db);
     db.prepare('DELETE FROM keywords WHERE subscription_id = ? AND source_id = ?').run(
       binding.subscription_id,
       binding.source_id,

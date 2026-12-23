@@ -58,11 +58,10 @@ What it does not promise:
   was read.
 - That posts survive changes of the subscription. **Removing a source, detaching a
   source set, or removing a source from an attached set deletes that source's posts,
-  including unacknowledged ones, and `gap` does not report it.**
-- A `source.id` that stays unique for ever. When a source is removed from every
-  subscription its record is deleted, and a source added later can get the same id.
-  Adding the removed channel again may also give it a different id. If your store
-  outlives such changes, compare `source.username` too.
+  including unacknowledged ones.** `/posts` reports the loss with `gap` (section 7.1).
+- That a channel keeps its `source.id` for ever. An id is never given to another
+  source, but a channel removed from every subscription and added again gets a new
+  one. If your store outlives such changes, compare `source.username` too.
 
 ## 4. Access model
 
@@ -155,10 +154,11 @@ Response `200`:
 - `next_cursor` is the `id` of the last post of the page; for an empty page it equals
   `after`.
 - `has_more: true` means there is more, ask for the next page right away.
-- `gap: true` means `after` is below the highest post removed by cleanup, so some
-  posts after it may be gone (section 10). An active consumer reading from its own
-  cursor does not see it. It shows up for one that was away too long, for `after=0`
-  and for a new consumer of a subscription that has already been cleaned up.
+- `gap: true` means `after` is below the highest post that was deleted, so some posts
+  after it are gone. Cleanup (section 10) never deletes what an active consumer has
+  not acknowledged, but removing a source does. It also shows up for a consumer that
+  was away too long, for `after=0` and for a new consumer of a subscription that has
+  already lost posts.
 - The request **does not move** the cursor. Repeat it as often as you like.
 
 ### 7.2 `POST /ack`: acknowledge
@@ -174,10 +174,8 @@ Response `200`: `{ "cursor": 48230 }`.
 - Acknowledge **after** the page is safely stored on your side.
 - The cursor only grows. A value below the acknowledged one is not an error: the
   current cursor is returned.
-- A value greater than the highest `id` **stored** for the subscription gets
-  `400 cursor_ahead`. This can also happen when you repeat an old acknowledgement
-  after the newest posts were deleted (by cleanup or by removing a source). Treat it
-  as "nothing to do": read `/status` and continue from its `cursor`.
+- A value greater than any `id` the subscription has had gets `400 cursor_ahead`.
+  Acknowledging posts that were deleted after you received them is not an error.
 
 ### 7.3 `GET /status`: state
 
@@ -204,7 +202,8 @@ Response `200`: `{ "cursor": 48230 }`.
   deletions it can be lower than `cursor`.
 - `lag` is the number of posts newer than the cursor (a count, not a difference of
   ids).
-- `purged_through_id` is the highest `id` removed by cleanup, 0 if none.
+- `purged_through_id` is the highest `id` deleted by cleanup or with a removed
+  source, 0 if none.
 - `sources` lists the sources switched on in the subscription.
 - `sources[].status` is `pending`, `ok`, `needs_join` or `error`. A source that is
   `pending`, `needs_join` or `error` yields no posts until it is resolved or fixed in
@@ -291,8 +290,8 @@ An **active consumer** is one that is not revoked and has made a request in the 
 days (or was created within them). An abandoned one no longer holds cleanup back,
 otherwise one forgotten token would stop it for ever.
 
-`purged_through_id` records the highest `id` removed by cleanup, and `/posts` sets
-`gap: true` for a reader below it.
+`purged_through_id` records the highest deleted `id`, and `/posts` sets `gap: true`
+for a reader below it.
 
 ## 11. Errors
 
@@ -305,7 +304,7 @@ Errors of the export API have the format of the rest of the API plus a machine c
 | HTTP | `code` | When |
 |---|---|---|
 | 400 | `bad_request` | Invalid `after` or `limit`, or no valid `cursor` in `/ack`. |
-| 400 | `cursor_ahead` | Acknowledging more than the highest stored `id`. |
+| 400 | `cursor_ahead` | Acknowledging more than any `id` the subscription has had. |
 | 401 | `unauthorized` | No token, a wrong one, or the consumer or subscription was deleted. |
 | 403 | `revoked` | The token is revoked. |
 | 429 | `rate_limited` | Too many requests; see `Retry-After`. |

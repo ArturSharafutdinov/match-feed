@@ -55,7 +55,7 @@ export interface SubscriptionRow {
   resumed_at: number | null;
   /** How far back to load history for new sources, in days; 0 turns it off. */
   backfill_days: number;
-  /** Highest id removed by retention: it tells a consumer that posts were lost. */
+  /** Highest id deleted by retention or with a removed source: what a consumer may have lost. */
   purged_through_id: number;
   created_at: number;
 }

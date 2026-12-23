@@ -735,3 +735,51 @@ describe('list of consumers', () => {
     expect(nowSec() - body.consumers[0].created_at).toBeLessThan(5);
   });
 });
+
+describe('after posts are deleted', () => {
+  async function setup() {
+    const id = await createSubscription();
+    const kept = seedSource(id, 'kept');
+    const removed = seedSource(id, 'removed');
+    const { token } = await createConsumer(id);
+    const binding = getDb()
+      .prepare('SELECT id FROM subscription_sources WHERE source_id = ?')
+      .get(removed) as { id: number };
+    const removeSource = () => as(OWNER)({ method: 'DELETE', url: `/api/bindings/${binding.id}` });
+    const call = withToken(token);
+    const ack = (cursor: number) =>
+      call({ method: 'POST', url: '/api/export/v1/ack', payload: { cursor } });
+    return { id, kept, removed, call, ack, removeSource };
+  }
+
+  it('accepts a repeated acknowledgement once the newest posts are gone', async () => {
+    const { id, kept, ack } = await setup();
+    const newest = addMatch(id, kept);
+    expect((await ack(newest)).statusCode).toBe(200);
+
+    getDb().prepare('DELETE FROM matches').run();
+
+    expect((await ack(newest)).json()).toEqual({ cursor: newest });
+  });
+
+  it('accepts an acknowledgement of posts removed with their source', async () => {
+    const { id, kept, removed, ack, removeSource } = await setup();
+    addMatch(id, kept);
+    const delivered = addMatch(id, removed);
+
+    await removeSource();
+
+    expect((await ack(delivered)).json()).toEqual({ cursor: delivered });
+  });
+
+  it('reports a gap to a consumer that had not read the removed posts', async () => {
+    const { id, removed, call, removeSource } = await setup();
+    addMatch(id, removed);
+
+    await removeSource();
+
+    expect((await call({ method: 'GET', url: '/api/export/v1/posts?after=0' })).json().gap).toBe(
+      true,
+    );
+  });
+});

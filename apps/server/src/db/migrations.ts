@@ -523,4 +523,37 @@ export const migrations: Migration[] = [
   UPDATE users SET locale = 'ru' WHERE telegram_user_id IS NOT NULL;
   `,
   },
+
+  // 013. Source ids are never reused. Consumers of the export API tell posts apart
+  // by (source id, message id), so the id of a deleted source must not go to the
+  // next one added.
+  {
+    legacyRename: true,
+    sql: `
+  CREATE TABLE sources_v3 (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    input            TEXT    NOT NULL,
+    username         TEXT,
+    tg_peer_id       TEXT,
+    access_hash      TEXT,
+    title            TEXT,
+    kind             TEXT,
+    status           TEXT    NOT NULL DEFAULT 'pending',
+    last_error       TEXT,
+    last_seen_msg_id INTEGER NOT NULL DEFAULT 0,
+    last_checked_at  INTEGER,
+    next_check_at    INTEGER NOT NULL DEFAULT 0,
+    created_at       INTEGER NOT NULL
+  );
+  INSERT INTO sources_v3
+    (id, input, username, tg_peer_id, access_hash, title, kind, status, last_error,
+     last_seen_msg_id, last_checked_at, next_check_at, created_at)
+  SELECT id, input, username, tg_peer_id, access_hash, title, kind, status, last_error,
+         last_seen_msg_id, last_checked_at, next_check_at, created_at
+    FROM sources;
+  DROP TABLE sources;
+  ALTER TABLE sources_v3 RENAME TO sources;
+  CREATE INDEX idx_sources_due ON sources(next_check_at);
+  `,
+  },
 ];

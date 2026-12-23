@@ -166,7 +166,14 @@ export async function exportRoutes(app: FastifyInstance): Promise<void> {
         'A cursor field is required: an integer, 0 or greater',
       );
     }
-    if (parsed.data.cursor > latestMatchId(consumer.subscription_id)) {
+    // The newest posts may have been deleted since they were delivered, and an
+    // acknowledgement of them is still a fair one.
+    const highestIssued = Math.max(
+      latestMatchId(consumer.subscription_id),
+      getSubscription(consumer.subscription_id)?.purged_through_id ?? 0,
+      consumer.cursor,
+    );
+    if (parsed.data.cursor > highestIssued) {
       return fail(reply, 400, 'cursor_ahead', 'The cursor is past the last id of the subscription');
     }
 
