@@ -34,7 +34,7 @@ export async function processSource(source: SourceRow): Promise<ProcessResult> {
   const bindings = activeBindings(source.id);
   if (bindings.length === 0) return empty();
 
-  const { posts, hasMore } = await fetchNewPosts(source);
+  const { posts, lastId, hasMore } = await fetchNewPosts(source);
 
   let matched = 0;
   let duplicates = 0;
@@ -55,13 +55,9 @@ export async function processSource(source: SourceRow): Promise<ProcessResult> {
     if (binding.backfill_pending) clearBackfill(binding.binding_id);
   }
 
-  const highestId = posts.reduce(
-    (max, post) => Math.max(max, post.messageId),
-    source.last_seen_msg_id,
-  );
-  // Move the cursor even when nothing matched, or the same messages would be
-  // read again on every tick.
-  if (highestId > source.last_seen_msg_id) advanceLastSeen(source.id, highestId);
+  // Move the cursor past everything read, matched or not, or the same messages
+  // would be requested again on every tick.
+  if (lastId > source.last_seen_msg_id) advanceLastSeen(source.id, lastId);
 
   return { scanned: posts.length, matched, duplicates, hasMore };
 }

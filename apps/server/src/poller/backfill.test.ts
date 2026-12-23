@@ -24,7 +24,7 @@ vi.mock('../telegram/fetch.js', () => ({
   INITIAL_SCAN: 50,
   MAX_PER_TICK: 200,
   HISTORY_PAGE: PAGE,
-  fetchNewPosts: async () => ({ posts: [], hasMore: false }),
+  fetchNewPosts: async () => ({ posts: [], lastId: 0, hasMore: false }),
   fetchRecentPosts: async () => [],
   latestMessageId: async () => tg.history[tg.history.length - 1]?.messageId ?? 0,
   // The newest message older than the window, as the real offsetDate gives.

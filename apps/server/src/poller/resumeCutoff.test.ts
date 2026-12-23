@@ -5,7 +5,7 @@ const posts = vi.hoisted(() => ({ list: [] as unknown[] }));
 vi.mock('../telegram/fetch.js', () => ({
   INITIAL_SCAN: 50,
   MAX_PER_TICK: 200,
-  fetchNewPosts: async () => ({ posts: posts.list, hasMore: false }),
+  fetchNewPosts: async () => ({ posts: posts.list, lastId: 0, hasMore: false }),
   fetchRecentPosts: async () => posts.list,
 }));
 

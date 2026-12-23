@@ -26,6 +26,11 @@ export const HISTORY_PAGE = 100;
 
 export interface FetchResult {
   posts: FetchedPost[];
+  /**
+   * Highest id read, which may be above that of the last post: messages without
+   * text make no post but have been read all the same.
+   */
+  lastId: number;
   /** The limit was hit: the source has more unread. */
   hasMore: boolean;
 }
@@ -37,7 +42,11 @@ export async function fetchNewPosts(source: SourceRow): Promise<FetchResult> {
         await getLatest(source, INITIAL_SCAN)
       : await getSince(source, source.last_seen_msg_id, MAX_PER_TICK);
 
-  return { posts: collapseAlbums(raw, source), hasMore: raw.length >= MAX_PER_TICK };
+  return {
+    posts: collapseAlbums(raw, source),
+    lastId: highestId(raw, source.last_seen_msg_id),
+    hasMore: raw.length >= MAX_PER_TICK,
+  };
 }
 
 export async function fetchRecentPosts(source: SourceRow, limit: number): Promise<FetchedPost[]> {
@@ -95,8 +104,16 @@ export async function fetchHistoryPage(
   limit: number = HISTORY_PAGE,
 ): Promise<HistoryPage> {
   const raw = await getSince(source, afterId, limit);
-  const lastId = raw.reduce((max, message) => Math.max(max, message.id), afterId);
-  return { posts: collapseAlbums(raw, source), lastId, rawCount: raw.length };
+  return {
+    posts: collapseAlbums(raw, source),
+    lastId: highestId(raw, afterId),
+    rawCount: raw.length,
+  };
+}
+
+/** The highest message id in a page, or `floor` if the page holds nothing newer. */
+function highestId(messages: Api.Message[], floor: number): number {
+  return messages.reduce((max, message) => Math.max(max, message.id), floor);
 }
 
 /**
