@@ -19,6 +19,7 @@ import {
   type FetchedPost,
 } from '../telegram/fetch.js';
 import { dispatchMatch } from '../notify/dispatch.js';
+import { userMessage } from '../telegram/errors.js';
 
 export interface ProcessResult {
   scanned: number;
@@ -173,7 +174,7 @@ export async function testSource(
 }
 
 export function recordSourceFailure(source: SourceRow, error: unknown): void {
-  markSourceError(source.id, (error as Error).message);
+  markSourceError(source.id, userMessage(error));
 }
 
 function empty(): ProcessResult {

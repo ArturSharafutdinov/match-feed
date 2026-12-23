@@ -16,6 +16,7 @@ import { ownedBinding, ownedSubscription, readableSubscription } from '../auth/a
 import { nowSec } from '../db/types.js';
 import { parseSourceInput, UnsupportedSourceError } from '../telegram/link.js';
 import { resolveSource } from '../telegram/resolve.js';
+import { userMessage } from '../telegram/errors.js';
 import { testSource } from '../poller/processSource.js';
 import { publish } from '../notify/feed.js';
 import { FloodWaitPause } from '../telegram/queue.js';
@@ -164,7 +165,7 @@ export async function sourceRoutes(app: FastifyInstance): Promise<void> {
           .code(429)
           .send({ error: `Telegram просит подождать ${Math.ceil(error.seconds / 60)} мин` });
       }
-      return reply.code(502).send({ error: (error as Error).message });
+      return reply.code(502).send({ error: userMessage(error) });
     }
   });
 

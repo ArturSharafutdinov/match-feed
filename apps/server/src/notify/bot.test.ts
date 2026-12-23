@@ -641,3 +641,26 @@ describe('login confirmation', () => {
     expect(callsTo('sendMessage').at(-1)?.payload.text).toContain('Слишком много неверных кодов');
   });
 });
+
+describe('/start in a group chat', () => {
+  it('does not let anyone claim a fresh install', async () => {
+    getDb().exec('DELETE FROM users');
+    getDb().prepare('INSERT INTO users (id, created_at) VALUES (1, 0)').run();
+
+    await sendText('/start', UNREGISTERED_TELEGRAM_ID, 'group');
+
+    expect(getDb().prepare('SELECT telegram_user_id FROM users WHERE id = 1').get()).toEqual({
+      telegram_user_id: null,
+    });
+    expect(calls).toHaveLength(0);
+  });
+
+  it('keeps notifications of a registered user in their private chat', async () => {
+    await sendText('/start', telegramId(OWNER), 'group');
+
+    expect(getDb().prepare('SELECT telegram_chat_id FROM users WHERE id = ?').get(OWNER)).toEqual({
+      telegram_chat_id: String(telegramId(OWNER)),
+    });
+    expect(calls).toHaveLength(0);
+  });
+});

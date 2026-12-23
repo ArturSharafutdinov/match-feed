@@ -4,8 +4,9 @@ services:
     container_name: match-feed
     # Поднимается сам после перезагрузки Mac и после падения процесса.
     restart: unless-stopped
+    # Loopback only: the outside world reaches the app through Caddy.
     ports:
-      - '3001:3001'
+      - '127.0.0.1:3001:3001'
     # Ключи Telegram и строка сессии берутся из .env рядом с этим файлом.
     env_file: .env
     environment:

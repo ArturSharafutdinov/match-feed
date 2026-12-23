@@ -1,6 +1,7 @@
 import { TelegramClient } from 'telegram';
 import { StringSession } from 'telegram/sessions/index.js';
 import { getConfig } from '../config.js';
+import { UserError } from './errors.js';
 
 let client: TelegramClient | null = null;
 
@@ -14,7 +15,7 @@ export function createClient(session: string): TelegramClient {
   });
 }
 
-export class NoSessionError extends Error {
+export class NoSessionError extends UserError {
   constructor() {
     super(
       'Нет сессии Telegram. Выполните `pnpm tg:login` в корне проекта — понадобится номер ' +
@@ -34,7 +35,7 @@ export async function getClient(): Promise<TelegramClient> {
   await created.connect();
 
   if (!(await created.isUserAuthorized())) {
-    throw new Error('Сессия Telegram недействительна или отозвана. Выполните `pnpm tg:login` заново.');
+    throw new UserError('Сессия Telegram недействительна или отозвана. Выполните `pnpm tg:login` заново.');
   }
 
   client = created;

@@ -2,6 +2,7 @@ import { errors } from 'telegram';
 import { getState, setState, deleteState } from '../db/index.js';
 import { nowSec } from '../db/types.js';
 import { holdAfterFlood } from './backfillPace.js';
+import { UserError } from './errors.js';
 
 /**
  * Единственная точка вызовов MTProto.
@@ -31,7 +32,7 @@ const pending: QueueItem[] = [];
 let running = false;
 let lastCallAt = 0;
 
-export class FloodWaitPause extends Error {
+export class FloodWaitPause extends UserError {
   constructor(public readonly seconds: number) {
     super(`Telegram просит подождать ${seconds} с`);
     this.name = 'FloodWaitPause';

@@ -4,6 +4,7 @@ import { getClient } from './client.js';
 import { enqueue, floodWaitSeconds } from './queue.js';
 import { describeEntity } from './peer.js';
 import { parseSourceInput } from './link.js';
+import { userMessage } from './errors.js';
 
 export interface ResolveOutcome {
   status: SourceStatus;
@@ -41,7 +42,7 @@ export async function resolveSource(source: SourceRow): Promise<ResolveOutcome> 
     const message =
       seconds !== null
         ? `Telegram просит подождать ${Math.ceil(seconds / 60)} мин. Нажмите «Повторить» позже.`
-        : (error as Error).message;
+        : userMessage(error);
     return finish(source.id, 'error', message);
   }
 }
@@ -72,7 +73,7 @@ async function probeAccess(source: SourceRow): Promise<ResolveOutcome> {
       // Резолв уже прошёл и сохранён — источник рабочий, просто сейчас пауза.
       return finish(source.id, 'ok', null);
     }
-    return finish(source.id, 'needs_join', (error as Error).message);
+    return finish(source.id, 'needs_join', userMessage(error));
   }
 }
 

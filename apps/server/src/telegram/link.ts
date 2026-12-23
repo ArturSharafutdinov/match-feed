@@ -1,8 +1,10 @@
+import { UserError } from './errors.js';
+
 export interface ParsedSource {
   username: string;
 }
 
-export class UnsupportedSourceError extends Error {
+export class UnsupportedSourceError extends UserError {
   constructor(message: string) {
     super(message);
     this.name = 'UnsupportedSourceError';

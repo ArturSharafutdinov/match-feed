@@ -108,6 +108,8 @@ export function registerHandlers(bot: Bot): void {
    * пользователи делят один аккаунт-парсер и его лимиты.
    */
   bot.command('start', async (ctx) => {
+    // In a group the sender's notifications would be re-pointed at that group.
+    if (!isPrivate(ctx)) return;
     const identity = identityOf(ctx);
     if (!identity) return;
 
@@ -219,7 +221,7 @@ function registeredUser(ctx: Context): UserRow | undefined {
   return ctx.from ? findByTelegramId(String(ctx.from.id)) : undefined;
 }
 
-/** Подписками управляют только в личном чате: в группе кнопки нажмёт кто угодно, а ответ увидят все. */
+/** Вход и подписки только в личном чате: в группе кнопки нажмёт кто угодно, а ответ увидят все. */
 const isPrivate = (ctx: Context): boolean => ctx.chat?.type === 'private';
 
 async function showSubscriptions(ctx: Context): Promise<void> {

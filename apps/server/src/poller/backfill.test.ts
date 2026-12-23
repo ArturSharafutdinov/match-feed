@@ -330,12 +330,14 @@ describe('устойчивость', () => {
     const broken = seed({ lastSeen: 3, username: 'broken' });
     const healthy = seed({ lastSeen: 3, username: 'healthy', subscriptionId: broken.subscriptionId });
     tg.history = [post(1, 3), post(2, 2), post(3, 1)];
-    tg.failWith = new Error('CHANNEL_PRIVATE');
+    tg.failWith = Object.assign(new Error('400: CHANNEL_PRIVATE'), { errorMessage: 'CHANNEL_PRIVATE' });
 
     await runBackfill(5000);
 
     expect(binding(broken.bindingId).backfill_state).toBe('failed');
-    expect(binding(broken.bindingId).backfill_error).toBe('CHANNEL_PRIVATE');
+    expect(binding(broken.bindingId).backfill_error).toBe(
+      'Группа или канал закрыты для аккаунта парсера.',
+    );
     expect(binding(healthy.bindingId).backfill_state).toBe('failed');
 
     // Ошибка исправлена — повтор ставит их в очередь и выгрузка завершается.
