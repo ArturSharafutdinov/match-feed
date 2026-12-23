@@ -267,9 +267,12 @@ async function handleLoginButton(ctx: Context): Promise<void> {
     }
 
     await edit(ctx, '✓ Вход подтверждён.');
-    await ctx.reply(`Подтверждено. Возвращайтесь в браузер — вход выполнен. ${SUBSCRIPTIONS_HINT}`, {
-      reply_markup: subscriptionsKeyboard,
-    });
+    await ctx.reply(
+      `Подтверждено. Возвращайтесь в браузер — вход выполнен. ${SUBSCRIPTIONS_HINT}`,
+      {
+        reply_markup: subscriptionsKeyboard,
+      },
+    );
   } finally {
     await ctx.answerCallbackQuery({ text: toast }).catch(() => undefined);
   }

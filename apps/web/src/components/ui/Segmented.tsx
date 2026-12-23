@@ -16,7 +16,13 @@ export interface SegmentedProps<T extends string> {
 }
 
 /** Выбор одного из нескольких вариантов, например «Новые | Все». */
-export function Segmented<T extends string>({ options, value, onChange, label, className }: SegmentedProps<T>): JSX.Element {
+export function Segmented<T extends string>({
+  options,
+  value,
+  onChange,
+  label,
+  className,
+}: SegmentedProps<T>): JSX.Element {
   return (
     <div role="group" aria-label={label} className={cx('ui-segmented', className)}>
       {options.map((option) => (

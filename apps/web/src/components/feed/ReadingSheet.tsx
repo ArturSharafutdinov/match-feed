@@ -37,7 +37,19 @@ export interface ReadingSheetProps {
 const DUPLICATE_FORMS: [string, string, string] = ['источнике', 'источниках', 'источниках'];
 
 /** Лист чтения: пост пузырём сообщения, найденные слова, дубли и действия. */
-export function ReadingSheet({ match, open, loading = false, canAddKeywords = false, onRead, readPending, onBack, onPrev, onNext, hasPrev, hasNext }: ReadingSheetProps): JSX.Element {
+export function ReadingSheet({
+  match,
+  open,
+  loading = false,
+  canAddKeywords = false,
+  onRead,
+  readPending,
+  onBack,
+  onPrev,
+  onNext,
+  hasPrev,
+  hasNext,
+}: ReadingSheetProps): JSX.Element {
   if (!match) {
     return (
       <section className={cx('reading-sheet', open && 'is-open')} aria-label="Выбранное сообщение">
@@ -47,7 +59,8 @@ export function ReadingSheet({ match, open, loading = false, canAddKeywords = fa
           <div className="reading-sheet__none">
             <h2>Ничего не выбрано.</h2>
             <p>
-              Выберите сообщение в списке: <kbd aria-hidden="true">j</kbd> <kbd aria-hidden="true">k</kbd>
+              Выберите сообщение в списке: <kbd aria-hidden="true">j</kbd>{' '}
+              <kbd aria-hidden="true">k</kbd>
             </p>
           </div>
         )}
@@ -55,10 +68,34 @@ export function ReadingSheet({ match, open, loading = false, canAddKeywords = fa
     );
   }
 
-  return <Selected match={match} open={open} canAddKeywords={canAddKeywords} onRead={onRead} readPending={readPending} onBack={onBack} onPrev={onPrev} onNext={onNext} hasPrev={hasPrev} hasNext={hasNext} />;
+  return (
+    <Selected
+      match={match}
+      open={open}
+      canAddKeywords={canAddKeywords}
+      onRead={onRead}
+      readPending={readPending}
+      onBack={onBack}
+      onPrev={onPrev}
+      onNext={onNext}
+      hasPrev={hasPrev}
+      hasNext={hasNext}
+    />
+  );
 }
 
-function Selected({ match, open, canAddKeywords, onRead, readPending, onBack, onPrev, onNext, hasPrev, hasNext }: Omit<ReadingSheetProps, 'match'> & { match: Match }): JSX.Element {
+function Selected({
+  match,
+  open,
+  canAddKeywords,
+  onRead,
+  readPending,
+  onBack,
+  onPrev,
+  onNext,
+  hasPrev,
+  hasNext,
+}: Omit<ReadingSheetProps, 'match'> & { match: Match }): JSX.Element {
   const name = sourceName(match);
   const terms = termsOf(match);
   const unread = match.is_read === 0;
@@ -67,7 +104,12 @@ function Selected({ match, open, canAddKeywords, onRead, readPending, onBack, on
   return (
     <section className={cx('reading-sheet', open && 'is-open')} aria-label="Выбранное сообщение">
       <header className="reading-sheet__head">
-        <IconButton label="Назад к списку" size="lg" className="reading-sheet__back" onClick={onBack}>
+        <IconButton
+          label="Назад к списку"
+          size="lg"
+          className="reading-sheet__back"
+          onClick={onBack}
+        >
           <IconArrowLeft />
         </IconButton>
         <div className="reading-sheet__who">
@@ -76,18 +118,42 @@ function Selected({ match, open, canAddKeywords, onRead, readPending, onBack, on
         </div>
         <Pill>{match.group_name}</Pill>
         <div className="reading-sheet__nav">
-          <IconButton label="Предыдущее сообщение" aria-keyshortcuts="k" disabled={!hasPrev} onClick={onPrev}>
+          <IconButton
+            label="Предыдущее сообщение"
+            aria-keyshortcuts="k"
+            disabled={!hasPrev}
+            onClick={onPrev}
+          >
             <IconArrowUp />
           </IconButton>
-          <IconButton label="Следующее сообщение" aria-keyshortcuts="j" disabled={!hasNext} onClick={onNext}>
+          <IconButton
+            label="Следующее сообщение"
+            aria-keyshortcuts="j"
+            disabled={!hasNext}
+            onClick={onNext}
+          >
             <IconArrowDown />
           </IconButton>
         </div>
       </header>
 
       <div className="reading-sheet__body">
-        <MessageBubble name={name} text={match.text} terms={terms} timestamp={match.message_date} hasMedia={match.has_media === 1} textRef={textRef} />
-        {canAddKeywords && <KeywordPopup key={match.id} scope={textRef} groupId={match.subscription_id} groupName={match.group_name} />}
+        <MessageBubble
+          name={name}
+          text={match.text}
+          terms={terms}
+          timestamp={match.message_date}
+          hasMedia={match.has_media === 1}
+          textRef={textRef}
+        />
+        {canAddKeywords && (
+          <KeywordPopup
+            key={match.id}
+            scope={textRef}
+            groupId={match.subscription_id}
+            groupName={match.group_name}
+          />
+        )}
 
         {terms.length > 0 && (
           <div className="reading-sheet__block">
@@ -106,11 +172,24 @@ function Selected({ match, open, canAddKeywords, onRead, readPending, onBack, on
       </div>
 
       <footer className="reading-sheet__actions">
-        <Button variant="accent" keyHint="o" href={match.link} target="_blank" rel="noreferrer" aria-keyshortcuts="o">
+        <Button
+          variant="accent"
+          keyHint="o"
+          href={match.link}
+          target="_blank"
+          rel="noreferrer"
+          aria-keyshortcuts="o"
+        >
           Открыть в Telegram
         </Button>
         {unread ? (
-          <Button keyHint="e" onClick={onRead} disabled={readPending} aria-busy={readPending || undefined} aria-keyshortcuts="e">
+          <Button
+            keyHint="e"
+            onClick={onRead}
+            disabled={readPending}
+            aria-busy={readPending || undefined}
+            aria-keyshortcuts="e"
+          >
             Прочитано
           </Button>
         ) : (
@@ -123,7 +202,10 @@ function Selected({ match, open, canAddKeywords, onRead, readPending, onBack, on
 
 function Duplicates({ match }: { match: Match }): JSX.Element {
   const [open, setOpen] = useState(false);
-  const { data } = useQuery({ queryKey: ['duplicates', match.id], queryFn: () => api.duplicates(match.id) });
+  const { data } = useQuery({
+    queryKey: ['duplicates', match.id],
+    queryFn: () => api.duplicates(match.id),
+  });
 
   const count = match.duplicate_count;
   const list = data ?? [];
@@ -131,7 +213,13 @@ function Duplicates({ match }: { match: Match }): JSX.Element {
   return (
     <div className="reading-sheet__block">
       <h3>Дубли</h3>
-      <button type="button" className="reading-sheet__dups-toggle" aria-expanded={open} aria-controls={`dups-${match.id}`} onClick={() => setOpen((current) => !current)}>
+      <button
+        type="button"
+        className="reading-sheet__dups-toggle"
+        aria-expanded={open}
+        aria-controls={`dups-${match.id}`}
+        onClick={() => setOpen((current) => !current)}
+      >
         <span className="reading-sheet__stack" aria-hidden="true">
           {list.slice(0, 3).map((duplicate) => (
             <Avatar key={duplicate.id} name={sourceName(duplicate)} size="xs" />

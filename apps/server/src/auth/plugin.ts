@@ -35,7 +35,8 @@ export function registerAuth(app: FastifyInstance): void {
     // выше, и оно ограничено одним префиксом. Путь проверяется и как пришёл, и
     // после схлопывания `..`: адрес вроде `/api/export/v1/../subscriptions`
     // не должен обойти вход, даже если роутер когда-нибудь начнёт его сводить.
-    if (url.startsWith(EXPORT_PREFIX) && normalizedPath(request.url).startsWith(EXPORT_PREFIX)) return;
+    if (url.startsWith(EXPORT_PREFIX) && normalizedPath(request.url).startsWith(EXPORT_PREFIX))
+      return;
 
     request.user = userForToken(request.cookies[SESSION_COOKIE]) ?? undefined;
 

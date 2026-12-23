@@ -23,7 +23,11 @@ export interface SkeletonRowsProps {
 }
 
 /** Плоские ряды-призраки для загружающегося списка. Без мерцания. */
-export function SkeletonRows({ count = 6, label = 'Загружаю ленту…', className }: SkeletonRowsProps): JSX.Element {
+export function SkeletonRows({
+  count = 6,
+  label = 'Загружаю ленту…',
+  className,
+}: SkeletonRowsProps): JSX.Element {
   return (
     <div className={cx('ui-skeleton', className)} aria-busy="true">
       <p className="ui-skeleton__label" role="status">
@@ -33,7 +37,9 @@ export function SkeletonRows({ count = 6, label = 'Загружаю ленту�
         <div key={index} className="ui-skeleton__row" aria-hidden="true">
           <span className="ui-skeleton__avatar" />
           <span className="ui-skeleton__lines">
-            {(PATTERNS[index % PATTERNS.length] ?? []).map((width, lineIndex) => line(width, lineIndex))}
+            {(PATTERNS[index % PATTERNS.length] ?? []).map((width, lineIndex) =>
+              line(width, lineIndex),
+            )}
           </span>
         </div>
       ))}

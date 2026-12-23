@@ -97,7 +97,10 @@ export function rejectLogin(code: string, userId: number): boolean {
  * Браузер обменивает подтверждённый код на сессию.
  * Код одноразовый — после обмена он удаляется.
  */
-export function redeemLoginCode(code: string, secret: string): { token: string; user: UserRow } | null {
+export function redeemLoginCode(
+  code: string,
+  secret: string,
+): { token: string; user: UserRow } | null {
   const db = getDb();
   const row = db
     .prepare('SELECT user_id, browser_hash FROM login_codes WHERE code = ? AND expires_at > ?')
@@ -106,8 +109,7 @@ export function redeemLoginCode(code: string, secret: string): { token: string; 
   if (!row?.user_id || row.browser_hash !== hash(secret)) return null;
 
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(row.user_id) as
-    | UserRow
-    | undefined;
+    UserRow | undefined;
   if (!user) return null;
 
   db.prepare('DELETE FROM login_codes WHERE code = ?').run(code);

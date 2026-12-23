@@ -228,9 +228,13 @@ describe('режимы доставки', () => {
 
     expect(events).toContainEqual({ type: 'throttled', subscriptionId: group.id });
     expect(
-      (getDb().prepare('SELECT delivery_mode AS m FROM subscriptions WHERE id = ?').get(group.id) as {
-        m: string;
-      }).m,
+      (
+        getDb()
+          .prepare('SELECT delivery_mode AS m FROM subscriptions WHERE id = ?')
+          .get(group.id) as {
+          m: string;
+        }
+      ).m,
     ).toBe('digest');
   });
 });

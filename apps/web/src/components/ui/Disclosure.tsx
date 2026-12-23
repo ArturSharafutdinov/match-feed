@@ -42,7 +42,13 @@ export function Disclosure({
   return (
     <div className={cx('ui-disclosure', className)}>
       <div className="ui-disclosure__head">
-        <button type="button" className="ui-disclosure__toggle" aria-expanded={open} aria-controls={panelId} onClick={toggle}>
+        <button
+          type="button"
+          className="ui-disclosure__toggle"
+          aria-expanded={open}
+          aria-controls={panelId}
+          onClick={toggle}
+        >
           <span className="ui-disclosure__header">{header}</span>
           <IconChevronDown className="ui-disclosure__chevron" />
         </button>

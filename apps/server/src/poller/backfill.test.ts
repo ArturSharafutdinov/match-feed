@@ -56,11 +56,17 @@ const { backfillStep, runBackfill } = await import('./backfill.js');
 const { nextBackfillBindingId } = await import('../db/backfill.js');
 const { getBoundSource, queueBackfill } = await import('../db/repo.js');
 const { FloodWaitPause } = await import('../telegram/queue.js');
-const { configureBackfillPace, holdAfterFlood, resetBackfillPace } = await import('../telegram/backfillPace.js');
+const { configureBackfillPace, holdAfterFlood, resetBackfillPace } =
+  await import('../telegram/backfillPace.js');
 
 const now = nowSec();
 /** Сообщение, опубликованное `daysAgo` суток назад (плюс смещение в секундах). */
-const post = (messageId: number, daysAgo: number, text = `вакансия ${messageId}`, offset = 0): TestPost => ({
+const post = (
+  messageId: number,
+  daysAgo: number,
+  text = `вакансия ${messageId}`,
+  offset = 0,
+): TestPost => ({
   messageId,
   text,
   date: now - Math.round(daysAgo * DAY) + offset,
@@ -76,7 +82,9 @@ beforeEach(() => {
      DELETE FROM sources; DELETE FROM subscriptions; DELETE FROM users;`,
   );
   getDb()
-    .prepare('INSERT INTO users (id, telegram_user_id, telegram_chat_id, created_at) VALUES (1, ?, ?, 0)')
+    .prepare(
+      'INSERT INTO users (id, telegram_user_id, telegram_chat_id, created_at) VALUES (1, ?, ?, 0)',
+    )
     .run('tg1', 'chat1');
   tg.history = [];
   tg.failWith = null;
@@ -121,8 +129,12 @@ function seed(
         `INSERT INTO sources (input, username, tg_peer_id, access_hash, title, status, last_seen_msg_id, created_at)
          VALUES (?, ?, '1', '1', 'Канал', ?, ?, 0)`,
       )
-      .run(`t.me/${options.username ?? 'jobs'}`, options.username ?? 'jobs', options.sourceStatus ?? 'ok', options.lastSeen ?? 0)
-      .lastInsertRowid,
+      .run(
+        `t.me/${options.username ?? 'jobs'}`,
+        options.username ?? 'jobs',
+        options.sourceStatus ?? 'ok',
+        options.lastSeen ?? 0,
+      ).lastInsertRowid,
   );
   const bindingId = Number(
     db
@@ -157,8 +169,15 @@ describe('стартовая выгрузка', () => {
     const { subscriptionId, bindingId } = seed({ lastSeen: 9 });
     // Три поста старше 30 суток, шесть — внутри окна.
     tg.history = [
-      post(1, 60), post(2, 50), post(3, 40),
-      post(4, 20), post(5, 15), post(6, 10), post(7, 5), post(8, 2), post(9, 1),
+      post(1, 60),
+      post(2, 50),
+      post(3, 40),
+      post(4, 20),
+      post(5, 15),
+      post(6, 10),
+      post(7, 5),
+      post(8, 2),
+      post(9, 1),
     ];
 
     await runBackfill(5000);
@@ -198,7 +217,15 @@ describe('стартовая выгрузка', () => {
 
   it('выше курсора источника не читает: там работает обычный опрос', async () => {
     const { subscriptionId } = seed({ lastSeen: 5 });
-    tg.history = [post(1, 9), post(2, 8), post(3, 7), post(4, 6), post(5, 5), post(6, 4), post(7, 3)];
+    tg.history = [
+      post(1, 9),
+      post(2, 8),
+      post(3, 7),
+      post(4, 6),
+      post(5, 5),
+      post(6, 4),
+      post(7, 3),
+    ];
 
     await runBackfill(5000);
 
@@ -248,9 +275,15 @@ describe('стартовая выгрузка', () => {
   it('применяет ключевые слова подписки', async () => {
     const { subscriptionId } = seed({ lastSeen: 3 });
     getDb()
-      .prepare("INSERT INTO keywords (subscription_id, source_id, term, kind, created_at) VALUES (?, NULL, 'backend', 'include', 0)")
+      .prepare(
+        "INSERT INTO keywords (subscription_id, source_id, term, kind, created_at) VALUES (?, NULL, 'backend', 'include', 0)",
+      )
       .run(subscriptionId);
-    tg.history = [post(1, 3, 'нужен backend'), post(2, 2, 'нужен дизайнер'), post(3, 1, 'ещё backend')];
+    tg.history = [
+      post(1, 3, 'нужен backend'),
+      post(2, 2, 'нужен дизайнер'),
+      post(3, 1, 'ещё backend'),
+    ];
 
     await runBackfill(5000);
 
@@ -259,7 +292,9 @@ describe('стартовая выгрузка', () => {
 
   it('паузу подписки в прошлом не применяет: архив — не новости', async () => {
     const { subscriptionId } = seed({ lastSeen: 2 });
-    getDb().prepare('UPDATE subscriptions SET resumed_at = ? WHERE id = ?').run(now, subscriptionId);
+    getDb()
+      .prepare('UPDATE subscriptions SET resumed_at = ? WHERE id = ?')
+      .run(now, subscriptionId);
     tg.history = [post(1, 3), post(2, 2)];
 
     await runBackfill(5000);
@@ -293,7 +328,16 @@ describe('дубли в выгрузке считаются по дате пуб
 describe('устойчивость', () => {
   it('после перезапуска продолжает с последнего прочитанного id', async () => {
     const { subscriptionId, bindingId } = seed({ lastSeen: 8 });
-    tg.history = [post(1, 8), post(2, 7), post(3, 6), post(4, 5), post(5, 4), post(6, 3), post(7, 2), post(8, 1)];
+    tg.history = [
+      post(1, 8),
+      post(2, 7),
+      post(3, 6),
+      post(4, 5),
+      post(5, 4),
+      post(6, 3),
+      post(7, 2),
+      post(8, 1),
+    ];
 
     // Подготовка окна и первая страница, затем «процесс упал».
     await backfillStep(getBoundSource(bindingId) as never);
@@ -328,9 +372,15 @@ describe('устойчивость', () => {
 
   it('ошибка чтения помечает связь failed, остальные продолжают', async () => {
     const broken = seed({ lastSeen: 3, username: 'broken' });
-    const healthy = seed({ lastSeen: 3, username: 'healthy', subscriptionId: broken.subscriptionId });
+    const healthy = seed({
+      lastSeen: 3,
+      username: 'healthy',
+      subscriptionId: broken.subscriptionId,
+    });
     tg.history = [post(1, 3), post(2, 2), post(3, 1)];
-    tg.failWith = Object.assign(new Error('400: CHANNEL_PRIVATE'), { errorMessage: 'CHANNEL_PRIVATE' });
+    tg.failWith = Object.assign(new Error('400: CHANNEL_PRIVATE'), {
+      errorMessage: 'CHANNEL_PRIVATE',
+    });
 
     await runBackfill(5000);
 
@@ -369,16 +419,28 @@ describe('устойчивость', () => {
     tg.history = [post(1, 6), post(2, 5), post(3, 4), post(4, 3), post(5, 2), post(6, 1)];
 
     // Второй источник уже начат, хотя связь у него новее.
-    getDb().prepare("UPDATE group_sources SET backfill_state = 'running', backfill_min_id = 3, backfill_upper_id = 6 WHERE id = ?").run(second.bindingId);
+    getDb()
+      .prepare(
+        "UPDATE group_sources SET backfill_state = 'running', backfill_min_id = 3, backfill_upper_id = 6 WHERE id = ?",
+      )
+      .run(second.bindingId);
 
     expect(nextBackfillBindingId()).toBe(second.bindingId);
   });
 
   it('не берёт связи, которые читать нечем или не нужно', async () => {
     const closed = seed({ lastSeen: 3, username: 'closed', sourceStatus: 'needs_join' });
-    const unresolved = seed({ lastSeen: 3, username: 'unresolved', subscriptionId: closed.subscriptionId });
+    const unresolved = seed({
+      lastSeen: 3,
+      username: 'unresolved',
+      subscriptionId: closed.subscriptionId,
+    });
     getDb().prepare('UPDATE sources SET tg_peer_id = NULL WHERE id = ?').run(unresolved.sourceId);
-    const disabled = seed({ lastSeen: 3, username: 'disabled', subscriptionId: closed.subscriptionId });
+    const disabled = seed({
+      lastSeen: 3,
+      username: 'disabled',
+      subscriptionId: closed.subscriptionId,
+    });
     getDb().prepare('UPDATE group_sources SET enabled = 0 WHERE id = ?').run(disabled.bindingId);
 
     expect(nextBackfillBindingId()).toBeUndefined();
@@ -490,4 +552,3 @@ describe('темп выгрузки', () => {
     expect(binding(bindingId).backfill_state).not.toBe('failed');
   });
 });
-

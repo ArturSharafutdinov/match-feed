@@ -42,16 +42,14 @@ export function resumedAtOnEnable(wasEnabled: number, enable: boolean): number |
  * группе активные выше остановленных. Порядок внутри группы сохраняется.
  */
 export function listStatuses(userId: number): SubscriptionStatus[] {
-  const own = listSubscriptions(userId).map(
-    (subscription): SubscriptionStatus => ({
-      id: subscription.id,
-      name: subscription.name,
-      active: subscription.enabled === 1,
-      own: true,
-      ownerName: null,
-      pausedByOwner: false,
-    }),
-  );
+  const own = listSubscriptions(userId).map((subscription): SubscriptionStatus => ({
+    id: subscription.id,
+    name: subscription.name,
+    active: subscription.enabled === 1,
+    own: true,
+    ownerName: null,
+    pausedByOwner: false,
+  }));
 
   const shared = listMemberships(userId).map(
     ({ subscription, member, owner_name: ownerName }): SubscriptionStatus => {
@@ -84,7 +82,11 @@ export type SetActiveResult =
  * Для своей подписки меняется сама подписка, для чужой — только личное
  * «заглушить для меня», остальных участников и владельца это не затрагивает.
  */
-export function setActive(userId: number, subscriptionId: number, active: boolean): SetActiveResult {
+export function setActive(
+  userId: number,
+  subscriptionId: number,
+  active: boolean,
+): SetActiveResult {
   const access = getAccess(subscriptionId, userId);
   if (!access) return { ok: false, reason: 'not_found' };
 
@@ -113,7 +115,9 @@ function setOwnerEnabled(subscription: SubscriptionRow, active: boolean): boolea
   if ((subscription.enabled === 1) === active) return false;
 
   getDb()
-    .prepare('UPDATE subscriptions SET enabled = ?, resumed_at = COALESCE(?, resumed_at) WHERE id = ?')
+    .prepare(
+      'UPDATE subscriptions SET enabled = ?, resumed_at = COALESCE(?, resumed_at) WHERE id = ?',
+    )
     .run(active ? 1 : 0, resumedAtOnEnable(subscription.enabled, active), subscription.id);
   return true;
 }

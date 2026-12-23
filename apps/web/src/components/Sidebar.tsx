@@ -12,8 +12,10 @@ import { TextField } from './ui/TextField';
 import { useShell } from './shell/ShellContext';
 import './sidebar.css';
 
-const itemClass = ({ isActive }: { isActive: boolean }): string => cx('sidebar__item', isActive && 'is-active');
-const quietClass = (state: { isActive: boolean }): string => cx(itemClass(state), 'sidebar__item--quiet');
+const itemClass = ({ isActive }: { isActive: boolean }): string =>
+  cx('sidebar__item', isActive && 'is-active');
+const quietClass = (state: { isActive: boolean }): string =>
+  cx(itemClass(state), 'sidebar__item--quiet');
 
 export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
   const [name, setName] = useState('');
@@ -51,7 +53,8 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
   // Приостановленные уезжают вниз: нового они не приносят и в повседневном списке мешают.
   // Сортировка стабильная, порядок активных сохраняется. Для чужой подписки «не приносит нового»
   // значит и заглушенную мной, и остановленную владельцем.
-  const flowing = (group: Subscription): number => (group.enabled === 1 && group.paused_by_owner === 0 ? 1 : 0);
+  const flowing = (group: Subscription): number =>
+    group.enabled === 1 && group.paused_by_owner === 0 ? 1 : 0;
   const byActivity = (a: Subscription, b: Subscription): number => flowing(b) - flowing(a);
   const own = (groups ?? []).filter((group) => group.is_own === 1).sort(byActivity);
   const shared = (groups ?? []).filter((group) => group.is_own === 0).sort(byActivity);
@@ -69,7 +72,12 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
           <NavLink to="/">Match Feed</NavLink>
         </p>
 
-        <Button variant="accent" className="sidebar__new" aria-expanded={adding} onClick={() => setAdding(!adding)}>
+        <Button
+          variant="accent"
+          className="sidebar__new"
+          aria-expanded={adding}
+          onClick={() => setAdding(!adding)}
+        >
           <IconPlus />
           Новая подписка
         </Button>
@@ -85,8 +93,20 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
               }
             }}
           >
-            <TextField label="Название подписки" hideLabel autoFocus placeholder="Название подписки" value={name} onChange={(event) => setName(event.target.value)} />
-            <Button type="submit" variant="outline" size="sm" disabled={!name.trim() || create.isPending}>
+            <TextField
+              label="Название подписки"
+              hideLabel
+              autoFocus
+              placeholder="Название подписки"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+            <Button
+              type="submit"
+              variant="outline"
+              size="sm"
+              disabled={!name.trim() || create.isPending}
+            >
               Создать
             </Button>
           </form>
@@ -110,7 +130,9 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
             <li key={group.id}>
               <NavLink to={`/groups/${group.id}`} className={itemClass}>
                 <Avatar name={group.name} size="sm" muted={group.enabled === 0} />
-                <span className={cx('sidebar__name', group.enabled === 0 && 'is-muted')}>{group.name}</span>
+                <span className={cx('sidebar__name', group.enabled === 0 && 'is-muted')}>
+                  {group.name}
+                </span>
                 {group.enabled === 0 ? (
                   <Pill variant="outline">пауза</Pill>
                 ) : (
@@ -133,8 +155,12 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
                     <NavLink to={`/groups/${group.id}`} className={itemClass}>
                       <Avatar name={group.name} size="sm" muted={idle} />
                       <span className="sidebar__text">
-                        <span className={cx('sidebar__name', idle && 'is-muted')}>{group.name}</span>
-                        <span className="sidebar__caption">{group.owner_name ?? 'другой участник'}</span>
+                        <span className={cx('sidebar__name', idle && 'is-muted')}>
+                          {group.name}
+                        </span>
+                        <span className="sidebar__caption">
+                          {group.owner_name ?? 'другой участник'}
+                        </span>
                       </span>
                       {group.enabled === 0 ? (
                         <Pill variant="outline">заглушена</Pill>
@@ -185,7 +211,11 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
           </li>
         </ul>
       </nav>
-      <div className={cx('sidebar__scrim', sideOpen && 'is-open')} onClick={() => setSideOpen(false)} aria-hidden="true" />
+      <div
+        className={cx('sidebar__scrim', sideOpen && 'is-open')}
+        onClick={() => setSideOpen(false)}
+        aria-hidden="true"
+      />
     </>
   );
 }

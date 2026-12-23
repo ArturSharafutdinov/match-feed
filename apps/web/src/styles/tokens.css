@@ -20,29 +20,29 @@
  */
 :root {
   /* поверхности */
-  --bg: #EEF3F1;
-  --surface: #FFFFFF;
-  --surface-2: #E6EDEA;
-  --hover: #F4F8F6;
-  --bubble: #E6EDEA;
-  --scrim: rgba(20, 33, 29, .4);
+  --bg: #eef3f1;
+  --surface: #ffffff;
+  --surface-2: #e6edea;
+  --hover: #f4f8f6;
+  --bubble: #e6edea;
+  --scrim: rgba(20, 33, 29, 0.4);
 
   /* текст и линии */
-  --ink: #14211D;
+  --ink: #14211d;
   --ink-2: #566761;
-  --line: #DCE5E1;
-  --line-input: #74877F;
+  --line: #dce5e1;
+  --line-input: #74877f;
 
   /* акцент */
-  --accent: #34D8A0;
-  --on-accent: #0A2A21;
-  --accent-text: #0A765A;
-  --accent-tint: #D3F5E8;
+  --accent: #34d8a0;
+  --on-accent: #0a2a21;
+  --accent-text: #0a765a;
+  --accent-tint: #d3f5e8;
 
   /* ошибка */
-  --danger: #B53428;
-  --on-danger: #FFFFFF;
-  --danger-tint: #FBE4E0;
+  --danger: #b53428;
+  --on-danger: #ffffff;
+  --danger-tint: #fbe4e0;
 
   --focus: var(--accent-text);
 
@@ -58,10 +58,10 @@
   --font-display: 'Unbounded Variable', 'Onest Variable', system-ui, sans-serif;
 
   /* шкала: 12 / 13 / 14 / 15 / 16 / 18 / 22 / 28 */
-  --fs-12: .75rem;
-  --fs-13: .8125rem;
-  --fs-14: .875rem;
-  --fs-15: .9375rem;
+  --fs-12: 0.75rem;
+  --fs-13: 0.8125rem;
+  --fs-14: 0.875rem;
+  --fs-15: 0.9375rem;
   --fs-16: 1rem;
   --fs-18: 1.125rem;
   --fs-22: 1.375rem;
@@ -105,26 +105,26 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #18212B;
-    --surface: #1F2A36;
-    --surface-2: #151D26;
+    --bg: #18212b;
+    --surface: #1f2a36;
+    --surface-2: #151d26;
     --hover: #223040;
     --bubble: #283646;
-    --scrim: rgba(8, 12, 16, .6);
+    --scrim: rgba(8, 12, 16, 0.6);
 
-    --ink: #E8F0EC;
-    --ink-2: #A3B6AE;
-    --line: #2D3B49;
-    --line-input: #68808F;
+    --ink: #e8f0ec;
+    --ink-2: #a3b6ae;
+    --line: #2d3b49;
+    --line-input: #68808f;
 
-    --accent: #5BE3B4;
-    --on-accent: #0A2A21;
-    --accent-text: #5BE3B4;
-    --accent-tint: #1F4A40;
+    --accent: #5be3b4;
+    --on-accent: #0a2a21;
+    --accent-text: #5be3b4;
+    --accent-tint: #1f4a40;
 
-    --danger: #FF8F80;
-    --on-danger: #2A0F0B;
-    --danger-tint: #3A2426;
+    --danger: #ff8f80;
+    --on-danger: #2a0f0b;
+    --danger-tint: #3a2426;
 
     --av-bg-l: 28%;
     --av-fg-l: 86%;

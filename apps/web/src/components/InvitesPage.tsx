@@ -27,20 +27,28 @@ export function InvitesPage(): JSX.Element {
       lead="Кто может пользоваться приложением."
       actions={
         !error && (
-          <Button variant="accent" onClick={() => create.mutate()} disabled={create.isPending} aria-busy={create.isPending || undefined}>
+          <Button
+            variant="accent"
+            onClick={() => create.mutate()}
+            disabled={create.isPending}
+            aria-busy={create.isPending || undefined}
+          >
             Создать приглашение
           </Button>
         )
       }
     >
-      {isLoading && <SkeletonRows className="access__skeleton" label="Загружаю доступ…" count={3} />}
+      {isLoading && (
+        <SkeletonRows className="access__skeleton" label="Загружаю доступ…" count={3} />
+      )}
 
       {error && <Note>Раздел доступен только администратору.</Note>}
 
       {data && (
         <>
           <p className="access__hint">
-            Приглашение действует неделю и срабатывает один раз. Все пользователи делят один аккаунт-парсер, поэтому открытой регистрации нет.
+            Приглашение действует неделю и срабатывает один раз. Все пользователи делят один
+            аккаунт-парсер, поэтому открытой регистрации нет.
           </p>
 
           <ol className="access__steps">
@@ -52,7 +60,8 @@ export function InvitesPage(): JSX.Element {
             </li>
             <li>
               <span>
-                Дальше вход в приложение: кнопка «Войти», а показанный код он отправляет боту командой <code>/login код</code>.
+                Дальше вход в приложение: кнопка «Войти», а показанный код он отправляет боту
+                командой <code>/login код</code>.
               </span>
             </li>
           </ol>

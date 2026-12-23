@@ -12,7 +12,13 @@ import { Pill } from './ui/Pill';
 import { SkeletonRows } from './ui/Skeleton';
 import './keywords/keywords-tab.css';
 
-export function KeywordsTab({ groupId, readOnlyFor }: { groupId: number; readOnlyFor?: string }): JSX.Element {
+export function KeywordsTab({
+  groupId,
+  readOnlyFor,
+}: {
+  groupId: number;
+  readOnlyFor?: string;
+}): JSX.Element {
   const readOnly = readOnlyFor !== undefined;
   const queryClient = useQueryClient();
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -36,11 +42,18 @@ export function KeywordsTab({ groupId, readOnlyFor }: { groupId: number; readOnl
   const all = keywords ?? [];
   const perSource = sources ?? [];
 
-  if (isLoading) return <SkeletonRows className="keywords__skeleton" label="Загружаю ключевые слова…" count={3} />;
+  if (isLoading)
+    return (
+      <SkeletonRows className="keywords__skeleton" label="Загружаю ключевые слова…" count={3} />
+    );
 
   if (isError) {
     return (
-      <ErrorState title="Не удалось загрузить ключевые слова." onRetry={() => void refetch()} retrying={isFetching}>
+      <ErrorState
+        title="Не удалось загрузить ключевые слова."
+        onRetry={() => void refetch()}
+        retrying={isFetching}
+      >
         Сервер не ответил. Проверьте соединение и повторите попытку.
       </ErrorState>
     );
@@ -48,9 +61,14 @@ export function KeywordsTab({ groupId, readOnlyFor }: { groupId: number; readOnl
 
   return (
     <div className="keywords">
-      {readOnly && <p className="keywords__lead keywords__lead--readonly">Слова ведёт {readOnlyFor}. Здесь они только для чтения.</p>}
+      {readOnly && (
+        <p className="keywords__lead keywords__lead--readonly">
+          Слова ведёт {readOnlyFor}. Здесь они только для чтения.
+        </p>
+      )}
       <p className="keywords__lead">
-        Сообщение попадает в ленту, если в нём есть все обязательные слова, хотя бы одно из «любого из» и ни одного стоп-слова.
+        Сообщение попадает в ленту, если в нём есть все обязательные слова, хотя бы одно из «любого
+        из» и ни одного стоп-слова.
       </p>
 
       <section className="keywords__section" aria-labelledby="keywords-common">
@@ -71,7 +89,9 @@ export function KeywordsTab({ groupId, readOnlyFor }: { groupId: number; readOnl
               groupId={groupId}
               sourceId={null}
               section={section}
-              keywords={all.filter((keyword) => keyword.source_id === null && keyword.kind === section.kind)}
+              keywords={all.filter(
+                (keyword) => keyword.source_id === null && keyword.kind === section.kind,
+              )}
               onChange={refresh}
               readOnly={readOnly}
             />
@@ -79,7 +99,14 @@ export function KeywordsTab({ groupId, readOnlyFor }: { groupId: number; readOnl
         </div>
       </section>
 
-      {!readOnly && <BulkAddDialog open={bulkOpen} onClose={() => setBulkOpen(false)} groupId={groupId} keywords={all} />}
+      {!readOnly && (
+        <BulkAddDialog
+          open={bulkOpen}
+          onClose={() => setBulkOpen(false)}
+          groupId={groupId}
+          keywords={all}
+        />
+      )}
 
       {perSource.length > 0 && (
         <section className="keywords__section" aria-labelledby="keywords-per-source">
@@ -109,7 +136,11 @@ export function KeywordsTab({ groupId, readOnlyFor }: { groupId: number; readOnl
                           sourceId={source.source_id}
                           section={section}
                           headingLevel={3}
-                          keywords={all.filter((keyword) => keyword.source_id === source.source_id && keyword.kind === section.kind)}
+                          keywords={all.filter(
+                            (keyword) =>
+                              keyword.source_id === source.source_id &&
+                              keyword.kind === section.kind,
+                          )}
                           onChange={refresh}
                           readOnly={readOnly}
                         />

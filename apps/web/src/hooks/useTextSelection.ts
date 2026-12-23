@@ -40,7 +40,10 @@ function read(root: HTMLElement): { term: string; range: Range; key: string } | 
  * Что выделено в тексте `scope`. Обновляется после паузы, пока кнопка мыши нажата — не обновляется,
  * снятие выделения замечает сразу. `keep` — плашка с действиями: нажатие на неё выделение не снимает.
  */
-export function useTextSelection(scope: RefObject<HTMLElement>, keep: RefObject<HTMLElement>): TextSelection | null {
+export function useTextSelection(
+  scope: RefObject<HTMLElement>,
+  keep: RefObject<HTMLElement>,
+): TextSelection | null {
   const [current, setCurrent] = useState<TextSelection | null>(null);
 
   useEffect(() => {
@@ -85,7 +88,8 @@ export function useTextSelection(scope: RefObject<HTMLElement>, keep: RefObject<
 
     const onPointerDown = (event: PointerEvent) => {
       if (event.pointerType === 'mouse') mouseDown = true;
-      if (keep.current && event.target instanceof Node && keep.current.contains(event.target)) pressedInside = true;
+      if (keep.current && event.target instanceof Node && keep.current.contains(event.target))
+        pressedInside = true;
     };
 
     const onPointerUp = () => {

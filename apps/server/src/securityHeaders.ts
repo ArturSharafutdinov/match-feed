@@ -34,6 +34,8 @@ export async function registerSecurityHeaders(app: FastifyInstance): Promise<voi
     xFrameOptions: { action: 'deny' },
     // Only meaningful over https. Subdomains are left alone: a self-hosted app
     // must not decide that for the rest of someone's domain.
-    strictTransportSecurity: isHttps() ? { maxAge: 365 * 24 * 3600, includeSubDomains: false } : false,
+    strictTransportSecurity: isHttps()
+      ? { maxAge: 365 * 24 * 3600, includeSubDomains: false }
+      : false,
   });
 }

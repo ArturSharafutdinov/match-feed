@@ -22,8 +22,7 @@ export function listSubscriptions(userId: number, db: DB = getDb()): Subscriptio
 
 export function getSubscription(id: number, db: DB = getDb()): SubscriptionRow | undefined {
   return db.prepare('SELECT * FROM subscriptions WHERE id = ?').get(id) as
-    | SubscriptionRow
-    | undefined;
+    SubscriptionRow | undefined;
 }
 
 const BOUND_SOURCE_COLUMNS = `
@@ -95,10 +94,7 @@ export function getSource(id: number, db: DB = getDb()): SourceRow | undefined {
   return db.prepare('SELECT * FROM sources WHERE id = ?').get(id) as SourceRow | undefined;
 }
 
-export function getBoundSource(
-  bindingId: number,
-  db: DB = getDb(),
-): BoundSource | undefined {
+export function getBoundSource(bindingId: number, db: DB = getDb()): BoundSource | undefined {
   return db
     .prepare(
       `SELECT ${BOUND_SOURCE_COLUMNS}
@@ -124,9 +120,8 @@ export function activeBindings(sourceId: number, db: DB = getDb()): BoundSource[
 
 /** Существующий источник с таким же публичным адресом, если он уже заведён. */
 export function findSourceByUsername(username: string, db: DB = getDb()): SourceRow | undefined {
-  return db
-    .prepare('SELECT * FROM sources WHERE username = ? COLLATE NOCASE')
-    .get(username) as SourceRow | undefined;
+  return db.prepare('SELECT * FROM sources WHERE username = ? COLLATE NOCASE').get(username) as
+    SourceRow | undefined;
 }
 
 /**
@@ -368,8 +363,7 @@ export function findCrossPostOriginal(
           LIMIT 1`,
       )
       .get(subscriptionId, textHash, referenceDate - span, referenceDate + span) as
-      | MatchRow
-      | undefined;
+      MatchRow | undefined;
   }
 
   return db

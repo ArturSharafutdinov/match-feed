@@ -129,7 +129,8 @@ export async function backfillStep(binding: BoundSource): Promise<void> {
     const minId = await findHistoryStart(source, since);
     // Курсор источника — граница с обычным опросом. У источника, который ещё
     // не опрашивался, его нет: берём самое новое сообщение.
-    const upper = source.last_seen_msg_id > 0 ? source.last_seen_msg_id : await latestMessageId(source);
+    const upper =
+      source.last_seen_msg_id > 0 ? source.last_seen_msg_id : await latestMessageId(source);
 
     if (upper === 0 || upper <= minId) {
       startBackfill(binding.binding_id, minId, upper);

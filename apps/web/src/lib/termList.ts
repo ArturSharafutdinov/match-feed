@@ -58,10 +58,18 @@ export function reportTerms(terms: string[], existing: string[]): TermReport {
  * Слова, которые после добавления окажутся и в стоп-словах, и в «любом из» или обязательных:
  * такое сообщение не пройдёт никогда. Смотрим только на те пары, где участвует новое слово.
  */
-export function findConflicts(fresh: Record<KeywordKind, string[]>, existing: Record<KeywordKind, string[]>): string[] {
+export function findConflicts(
+  fresh: Record<KeywordKind, string[]>,
+  existing: Record<KeywordKind, string[]>,
+): string[] {
   const norms = (terms: string[]) => new Set(terms.map(normalizeTerm));
   const stops = norms([...existing.exclude, ...fresh.exclude]);
-  const wanted = norms([...existing.require, ...fresh.require, ...existing.include, ...fresh.include]);
+  const wanted = norms([
+    ...existing.require,
+    ...fresh.require,
+    ...existing.include,
+    ...fresh.include,
+  ]);
 
   const conflicts = new Map<string, string>();
   for (const term of [...fresh.require, ...fresh.include]) {

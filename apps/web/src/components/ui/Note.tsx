@@ -15,9 +15,18 @@ export interface NoteProps {
 }
 
 /** Мягкая плашка. `status` для пояснений, `alert` для сбоев: скринридер зачитает её сам. */
-export function Note({ tone = 'info', title, children, actions, className }: NoteProps): JSX.Element {
+export function Note({
+  tone = 'info',
+  title,
+  children,
+  actions,
+  className,
+}: NoteProps): JSX.Element {
   return (
-    <div className={cx('ui-note', tone === 'danger' && 'ui-note--danger', className)} role={tone === 'danger' ? 'alert' : 'status'}>
+    <div
+      className={cx('ui-note', tone === 'danger' && 'ui-note--danger', className)}
+      role={tone === 'danger' ? 'alert' : 'status'}
+    >
       {tone === 'danger' && <IconTriangle className="ui-note__icon" />}
       <div className="ui-note__body">
         <p className="ui-note__text">

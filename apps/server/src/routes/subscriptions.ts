@@ -18,7 +18,10 @@ import { unreadStats } from '../db/matchesQuery.js';
 import { skipPending, skipPendingForMember } from '../notify/dispatch.js';
 import { resumedAtOnEnable } from '../subscriptions/state.js';
 
-const quietHours = z.object({ from: z.number().int().min(0).max(23), to: z.number().int().min(0).max(23) });
+const quietHours = z.object({
+  from: z.number().int().min(0).max(23),
+  to: z.number().int().min(0).max(23),
+});
 
 const createBody = z.object({
   name: z.string().trim().min(1).max(100),
@@ -82,10 +85,12 @@ export async function subscriptionRoutes(app: FastifyInstance): Promise<void> {
       ...ownView(group, counts.get(group.id) ?? 0),
       unread: stats.unreadByGroup[group.id] ?? 0,
     }));
-    const shared = listMemberships(user.id).map(({ subscription, member, owner_name }: Membership) => ({
-      ...sharedView(subscription, member, owner_name),
-      unread: stats.unreadByGroup[subscription.id] ?? 0,
-    }));
+    const shared = listMemberships(user.id).map(
+      ({ subscription, member, owner_name }: Membership) => ({
+        ...sharedView(subscription, member, owner_name),
+        unread: stats.unreadByGroup[subscription.id] ?? 0,
+      }),
+    );
     return [...own, ...shared];
   });
 
@@ -146,7 +151,11 @@ export async function subscriptionRoutes(app: FastifyInstance): Promise<void> {
 
     // Выход из «тихо» — тот же принцип, что и после паузы: ловим новое, а не разгребаем накопленное.
     // Находки, которые копились до тишины (сводка, тихие часы), в Telegram не уходят; в ленте они остаются.
-    if (existing.delivery_mode === 'silent' && body.delivery_mode !== undefined && body.delivery_mode !== 'silent') {
+    if (
+      existing.delivery_mode === 'silent' &&
+      body.delivery_mode !== undefined &&
+      body.delivery_mode !== 'silent'
+    ) {
       skipPending(id);
     }
     return getSubscription(id);

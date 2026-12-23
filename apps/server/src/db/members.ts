@@ -183,8 +183,7 @@ export function updateMember(memberId: number, patch: MemberPatch): void {
 
 export function getMember(id: number): MemberRow | undefined {
   return getDb().prepare('SELECT * FROM subscription_members WHERE id = ?').get(id) as
-    | MemberRow
-    | undefined;
+    MemberRow | undefined;
 }
 
 /** Люди, которых можно позвать в подписку: все, кто уже вошёл через бота. */

@@ -47,10 +47,7 @@ async function main(): Promise<void> {
 const SHUTDOWN_TIMEOUT_MS = 5000;
 
 function withTimeout(work: Promise<unknown>, ms: number): Promise<unknown> {
-  return Promise.race([
-    work,
-    new Promise((resolve) => setTimeout(resolve, ms).unref()),
-  ]);
+  return Promise.race([work, new Promise((resolve) => setTimeout(resolve, ms).unref())]);
 }
 
 function installShutdown(app: Awaited<ReturnType<typeof buildApp>>): void {

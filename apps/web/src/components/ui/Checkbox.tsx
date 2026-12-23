@@ -3,7 +3,10 @@ import { cx } from '../../lib/cx';
 import { IconCheck } from './icons';
 import './checkbox.css';
 
-export interface CheckboxProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'size'> {
+export interface CheckboxProps extends Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  'type' | 'size'
+> {
   label: ReactNode;
   hint?: ReactNode;
 }
@@ -21,7 +24,14 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(function Che
   return (
     <div className={cx('ui-checkbox', className)}>
       <label className="ui-checkbox__row" htmlFor={fieldId}>
-        <input {...rest} ref={ref} id={fieldId} type="checkbox" className="ui-checkbox__input" aria-describedby={describedBy} />
+        <input
+          {...rest}
+          ref={ref}
+          id={fieldId}
+          type="checkbox"
+          className="ui-checkbox__input"
+          aria-describedby={describedBy}
+        />
         <span className="ui-checkbox__box" aria-hidden="true">
           <IconCheck />
         </span>

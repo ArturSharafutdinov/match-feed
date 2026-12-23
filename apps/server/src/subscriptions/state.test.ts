@@ -76,7 +76,12 @@ describe('список статусов', () => {
     createSubscription(OWNER, 'Ноутбуки', 0);
 
     const byName = Object.fromEntries(listStatuses(OWNER).map((status) => [status.name, status]));
-    expect(byName['Приставки']).toMatchObject({ active: true, own: true, ownerName: null, pausedByOwner: false });
+    expect(byName['Приставки']).toMatchObject({
+      active: true,
+      own: true,
+      ownerName: null,
+      pausedByOwner: false,
+    });
     expect(byName['Ноутбуки']).toMatchObject({ active: false, own: true });
   });
 
@@ -179,7 +184,11 @@ describe('включение и выключение чужой подписки
 
     const result = setActive(MEMBER, id, false);
 
-    expect(result).toMatchObject({ ok: true, changed: true, status: { active: false, own: false } });
+    expect(result).toMatchObject({
+      ok: true,
+      changed: true,
+      status: { active: false, own: false },
+    });
     expect(getSubscription(id)?.enabled).toBe(1);
     expect(getMembership(id, MEMBER)?.enabled).toBe(0);
     expect(getMembership(id, STRANGER)?.enabled).toBe(1);

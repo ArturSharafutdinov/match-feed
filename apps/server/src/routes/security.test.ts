@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../app.js';
-import { createLoginCode, confirmLogin, MAX_PENDING_LOGIN_CODES, requestLogin, createSession, SESSION_COOKIE } from '../auth/session.js';
+import {
+  createLoginCode,
+  confirmLogin,
+  MAX_PENDING_LOGIN_CODES,
+  requestLogin,
+  createSession,
+  SESSION_COOKIE,
+} from '../auth/session.js';
 import { getConfig } from '../config.js';
 import { getDb } from '../db/index.js';
 import { closeEventStreams } from './events.js';
@@ -21,7 +28,9 @@ async function start(config: Partial<typeof defaults> = {}): Promise<FastifyInst
 
 beforeEach(() => {
   getDb().exec('DELETE FROM login_codes; DELETE FROM sessions; DELETE FROM users;');
-  getDb().prepare('INSERT INTO users (id, telegram_user_id, created_at) VALUES (1, \'101\', 0)').run();
+  getDb()
+    .prepare("INSERT INTO users (id, telegram_user_id, created_at) VALUES (1, '101', 0)")
+    .run();
 });
 
 afterEach(async () => {
@@ -40,7 +49,11 @@ const newCode = (target: FastifyInstance, remoteAddress = PUBLIC_PEER, forwarded
     headers: forwardedFor ? { 'x-forwarded-for': forwardedFor } : {},
   });
 
-async function exhaustCodes(target: FastifyInstance, remoteAddress: string, forwardedFor?: string): Promise<void> {
+async function exhaustCodes(
+  target: FastifyInstance,
+  remoteAddress: string,
+  forwardedFor?: string,
+): Promise<void> {
   for (let i = 0; i < LOGIN_CODE_LIMIT.max; i++) {
     expect((await newCode(target, remoteAddress, forwardedFor)).statusCode).toBe(200);
   }
@@ -54,7 +67,11 @@ describe('login secret', () => {
     confirmLogin(code, 1);
 
     for (const headers of [{}, { 'x-login-secret': 'guess' }]) {
-      const response = await target.inject({ method: 'GET', url: `/api/auth/poll?code=${code}`, headers });
+      const response = await target.inject({
+        method: 'GET',
+        url: `/api/auth/poll?code=${code}`,
+        headers,
+      });
       expect(response.json()).toEqual({ status: 'pending' });
       expect(response.cookies).toHaveLength(0);
     }
@@ -81,7 +98,12 @@ describe('limits on the endpoints without a session', () => {
 
   it('leaves room for several tabs polling every 2 s, then refuses', async () => {
     const target = await start();
-    const poll = () => target.inject({ method: 'GET', url: '/api/auth/poll?code=123456', remoteAddress: PUBLIC_PEER });
+    const poll = () =>
+      target.inject({
+        method: 'GET',
+        url: '/api/auth/poll?code=123456',
+        remoteAddress: PUBLIC_PEER,
+      });
 
     expect(POLL_LIMIT.max).toBeGreaterThanOrEqual(5 * (POLL_LIMIT.timeWindow / 2000));
     for (let i = 0; i < POLL_LIMIT.max; i++) expect((await poll()).statusCode).toBe(200);

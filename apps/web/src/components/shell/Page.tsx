@@ -31,7 +31,9 @@ export function Page({ title, lead, actions, width = 'wide', children }: PagePro
       </header>
 
       <div className="page__sheet">
-        <div className={cx('page__column', width === 'reading' && 'page__column--reading')}>{children}</div>
+        <div className={cx('page__column', width === 'reading' && 'page__column--reading')}>
+          {children}
+        </div>
       </div>
     </div>
   );

@@ -59,7 +59,11 @@ beforeEach(() => {
   bot.api.config.use(async (_previous, method, payload) => {
     calls.push({ method, payload: payload as Record<string, unknown> });
     if (method === 'editMessageText' && editRefused) {
-      return { ok: false, error_code: 400, description: 'Bad Request: message is not modified' } as never;
+      return {
+        ok: false,
+        error_code: 400,
+        description: 'Bad Request: message is not modified',
+      } as never;
     }
     return { ok: true, result: true } as never;
   });
@@ -76,11 +80,20 @@ function sender(telegramUserId: number) {
 }
 
 function privateChat(telegramUserId: number, type: 'private' | 'group' = 'private') {
-  return { id: type === 'private' ? telegramUserId : -5000, type, first_name: 'Тест', title: 'Группа' };
+  return {
+    id: type === 'private' ? telegramUserId : -5000,
+    type,
+    first_name: 'Тест',
+    title: 'Группа',
+  };
 }
 
-async function sendText(text: string, from = telegramId(OWNER), chat: 'private' | 'group' = 'private'): Promise<void> {
-  const command = text.startsWith('/') ? text.split(' ')[0] ?? '' : '';
+async function sendText(
+  text: string,
+  from = telegramId(OWNER),
+  chat: 'private' | 'group' = 'private',
+): Promise<void> {
+  const command = text.startsWith('/') ? (text.split(' ')[0] ?? '') : '';
   const update = {
     update_id: ++updateId,
     message: {
@@ -89,13 +102,19 @@ async function sendText(text: string, from = telegramId(OWNER), chat: 'private' 
       chat: privateChat(from, chat),
       from: sender(from),
       text,
-      ...(command ? { entities: [{ type: 'bot_command', offset: 0, length: command.length }] } : {}),
+      ...(command
+        ? { entities: [{ type: 'bot_command', offset: 0, length: command.length }] }
+        : {}),
     },
   } as unknown as Update;
   await bot.handleUpdate(update);
 }
 
-async function press(data: string, from = telegramId(OWNER), chat: 'private' | 'group' = 'private'): Promise<void> {
+async function press(
+  data: string,
+  from = telegramId(OWNER),
+  chat: 'private' | 'group' = 'private',
+): Promise<void> {
   const update = {
     update_id: ++updateId,
     callback_query: {
@@ -120,7 +139,8 @@ function subscriptionOf(userId: number, name: string, enabled = 1): number {
 }
 
 const inlineData = (call: ApiCall | undefined): string[] => {
-  const markup = call?.payload.reply_markup as { inline_keyboard?: { callback_data?: string }[][] } | undefined;
+  const markup = call?.payload.reply_markup as
+    { inline_keyboard?: { callback_data?: string }[][] } | undefined;
   return (markup?.inline_keyboard ?? []).flat().map((button) => button.callback_data ?? '');
 };
 
@@ -185,7 +205,8 @@ describe('команда и кнопка «Подписки»', () => {
 
 describe('постоянная кнопка приходит вместе с приветствием', () => {
   const keyboardOf = (call: ApiCall | undefined) =>
-    call?.payload.reply_markup as { keyboard?: { text: string }[][]; is_persistent?: boolean } | undefined;
+    call?.payload.reply_markup as
+      { keyboard?: { text: string }[][]; is_persistent?: boolean } | undefined;
 
   it('на /start от зарегистрированного', async () => {
     await sendText('/start');
@@ -331,7 +352,9 @@ describe('общие подписки в боте', () => {
     await press(`sub:set:${id}:0`, telegramId(MEMBER));
 
     expect(getSubscription(id)?.enabled).toBe(1);
-    expect(getDb().prepare('SELECT enabled FROM subscription_members').get()).toEqual({ enabled: 0 });
+    expect(getDb().prepare('SELECT enabled FROM subscription_members').get()).toEqual({
+      enabled: 0,
+    });
     expect(callsTo('editMessageText')[0]?.payload.text).toContain('Приставки (Артур) — Не активна');
   });
 
@@ -348,7 +371,9 @@ describe('общие подписки в боте', () => {
 
     await press(`sub:set:${id}:1`, telegramId(MEMBER));
     expect(callsTo('answerCallbackQuery')[0]?.payload.text).toBe('Подписку приостановил владелец');
-    expect(getDb().prepare('SELECT enabled FROM subscription_members').get()).toEqual({ enabled: 1 });
+    expect(getDb().prepare('SELECT enabled FROM subscription_members').get()).toEqual({
+      enabled: 1,
+    });
   });
 });
 
@@ -359,7 +384,9 @@ describe('кнопка «Просмотрено» под находкой', () =
     const db = getDb();
     const sourceId = Number(
       db
-        .prepare("INSERT INTO sources (input, username, title, created_at) VALUES (?, 'jobs', 'Канал', 0)")
+        .prepare(
+          "INSERT INTO sources (input, username, title, created_at) VALUES (?, 'jobs', 'Канал', 0)",
+        )
         .run(`t.me/jobs${subscriptionId}_${messageId}`).lastInsertRowid,
     );
     return Number(
@@ -369,13 +396,25 @@ describe('кнопка «Просмотрено» под находкой', () =
              message_date, matched_terms, created_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, '["разработчик"]', ?)`,
         )
-        .run(subscriptionId, sourceId, messageId, text, `h${messageId}`, `https://t.me/jobs/${messageId}`, nowSec(), nowSec())
-        .lastInsertRowid,
+        .run(
+          subscriptionId,
+          sourceId,
+          messageId,
+          text,
+          `h${messageId}`,
+          `https://t.me/jobs/${messageId}`,
+          nowSec(),
+          nowSec(),
+        ).lastInsertRowid,
     );
   }
 
   const isRead = (matchId: number): number =>
-    (getDb().prepare('SELECT is_read FROM matches WHERE id = ?').get(matchId) as { is_read: number }).is_read;
+    (
+      getDb().prepare('SELECT is_read FROM matches WHERE id = ?').get(matchId) as {
+        is_read: number;
+      }
+    ).is_read;
 
   function shareWithMember(subscriptionId: number, matchId: number): void {
     addMember(getSubscription(subscriptionId)!, MEMBER);
@@ -388,8 +427,11 @@ describe('кнопка «Просмотрено» под находкой', () =
   }
 
   const memberRead = (matchId: number): number =>
-    (getDb().prepare('SELECT is_read FROM member_matches WHERE match_id = ?').get(matchId) as { is_read: number })
-      .is_read;
+    (
+      getDb().prepare('SELECT is_read FROM member_matches WHERE match_id = ?').get(matchId) as {
+        is_read: number;
+      }
+    ).is_read;
 
   it('уведомление приходит с кнопкой', async () => {
     const id = matchIn(subscriptionOf(OWNER, 'Вакансии'));
@@ -407,14 +449,20 @@ describe('кнопка «Просмотрено» под находкой', () =
 
   it('сводка — по сообщению на находку, по порядку, у каждого своя кнопка', async () => {
     const group = subscriptionOf(OWNER, 'Вакансии');
-    const ids = [matchIn(group, 1, 'первое'), matchIn(group, 2, 'второе'), matchIn(group, 3, 'третье')];
+    const ids = [
+      matchIn(group, 1, 'первое'),
+      matchIn(group, 2, 'второе'),
+      matchIn(group, 3, 'третье'),
+    ];
 
     await handleEvent(bot.api, {
       userId: OWNER,
       event: { type: 'digest', subscriptionId: group, count: 3, matchIds: ids },
     });
 
-    expect(callsTo('sendMessage').map((call) => inlineData(call)[0])).toEqual(ids.map((id) => `match:read:${id}`));
+    expect(callsTo('sendMessage').map((call) => inlineData(call)[0])).toEqual(
+      ids.map((id) => `match:read:${id}`),
+    );
   });
 
   it('отказ 429 не теряет сообщение: отправка повторяется', async () => {
@@ -423,7 +471,12 @@ describe('кнопка «Просмотрено» под находкой', () =
     bot.api.config.use(async (previous, method, payload, signal) => {
       if (method === 'sendMessage' && !refused) {
         refused = true;
-        return { ok: false, error_code: 429, description: 'Too Many Requests', parameters: { retry_after: 0 } } as never;
+        return {
+          ok: false,
+          error_code: 429,
+          description: 'Too Many Requests',
+          parameters: { retry_after: 0 },
+        } as never;
       }
       return previous(method, payload, signal);
     });
@@ -448,7 +501,9 @@ describe('кнопка «Просмотрено» под находкой', () =
     const edited = callsTo('editMessageText')[0];
     expect(edited?.payload.text).toBe('✓ Просмотрено · Вакансии\nhttps://t.me/jobs/1');
     expect(inlineData(edited)).toEqual([`match:unread:${id}`]);
-    expect(events.map((message) => [message.userId, message.event.type])).toEqual([[OWNER, 'read-changed']]);
+    expect(events.map((message) => [message.userId, message.event.type])).toEqual([
+      [OWNER, 'read-changed'],
+    ]);
     expect(callsTo('answerCallbackQuery')).toHaveLength(1);
   });
 
@@ -511,7 +566,6 @@ describe('кнопка «Просмотрено» под находкой', () =
     expect(isRead(id)).toBe(0);
   });
 });
-
 
 describe('login confirmation', () => {
   const lastText = (method: string): unknown => callsTo(method).at(-1)?.payload.text;
@@ -608,7 +662,9 @@ describe('login confirmation', () => {
   it('an expired code cannot be confirmed', async () => {
     const { code, secret } = createLoginCode();
     await sendText(`/login ${code}`);
-    getDb().prepare('UPDATE login_codes SET expires_at = ? WHERE code = ?').run(nowSec() - 1, code);
+    getDb()
+      .prepare('UPDATE login_codes SET expires_at = ? WHERE code = ?')
+      .run(nowSec() - 1, code);
 
     await press(`login:yes:${code}`);
 

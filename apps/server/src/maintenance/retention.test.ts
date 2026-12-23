@@ -16,18 +16,21 @@ beforeEach(() => {
     `DELETE FROM consumers; DELETE FROM member_matches; DELETE FROM matches; DELETE FROM group_sources;
      DELETE FROM sources; DELETE FROM subscriptions; DELETE FROM users;`,
   );
-  db.prepare('INSERT INTO users (id, telegram_user_id, telegram_chat_id, created_at) VALUES (1, ?, ?, 0)').run(
-    'tg1',
-    'chat1',
-  );
+  db.prepare(
+    'INSERT INTO users (id, telegram_user_id, telegram_chat_id, created_at) VALUES (1, ?, ?, 0)',
+  ).run('tg1', 'chat1');
   subscriptionId = Number(
     db
-      .prepare("INSERT INTO subscriptions (user_id, name, retention_days, created_at) VALUES (1, 'Вакансии', 90, 0)")
+      .prepare(
+        "INSERT INTO subscriptions (user_id, name, retention_days, created_at) VALUES (1, 'Вакансии', 90, 0)",
+      )
       .run().lastInsertRowid,
   );
   sourceId = Number(
     db
-      .prepare("INSERT INTO sources (input, username, status, created_at) VALUES ('t.me/jobs', 'jobs', 'ok', 0)")
+      .prepare(
+        "INSERT INTO sources (input, username, status, created_at) VALUES ('t.me/jobs', 'jobs', 'ok', 0)",
+      )
       .run().lastInsertRowid,
   );
 });
@@ -42,18 +45,31 @@ function add(ageDays: number, options: { read?: boolean; dupOf?: number } = {}):
                               is_read, dup_of_match_id, created_at)
          VALUES (?, ?, ?, 'текст', ?, 0, 'l', ?, ?, ?)`,
       )
-      .run(subscriptionId, sourceId, counter, `h${counter}`, options.read ? 1 : 0, options.dupOf ?? null, nowSec() - ageDays * DAY)
-      .lastInsertRowid,
+      .run(
+        subscriptionId,
+        sourceId,
+        counter,
+        `h${counter}`,
+        options.read ? 1 : 0,
+        options.dupOf ?? null,
+        nowSec() - ageDays * DAY,
+      ).lastInsertRowid,
   );
 }
 
 const remaining = () =>
-  (getDb().prepare('SELECT id FROM matches WHERE subscription_id = ? ORDER BY id').all(subscriptionId) as { id: number }[]).map(
-    (row) => row.id,
-  );
+  (
+    getDb()
+      .prepare('SELECT id FROM matches WHERE subscription_id = ? ORDER BY id')
+      .all(subscriptionId) as { id: number }[]
+  ).map((row) => row.id);
 
 const purged = () =>
-  (getDb().prepare('SELECT purged_through_id p FROM subscriptions WHERE id = ?').get(subscriptionId) as { p: number }).p;
+  (
+    getDb()
+      .prepare('SELECT purged_through_id p FROM subscriptions WHERE id = ?')
+      .get(subscriptionId) as { p: number }
+  ).p;
 
 const cursor = (consumerId: number, value: number) =>
   getDb().prepare('UPDATE consumers SET cursor = ? WHERE id = ?').run(value, consumerId);
@@ -88,7 +104,9 @@ describe('чистка без потребителей', () => {
   });
 
   it('отметка не откатывается назад', () => {
-    getDb().prepare('UPDATE subscriptions SET purged_through_id = 1000 WHERE id = ?').run(subscriptionId);
+    getDb()
+      .prepare('UPDATE subscriptions SET purged_through_id = 1000 WHERE id = ?')
+      .run(subscriptionId);
     add(100, { read: true });
 
     runRetention();
@@ -206,7 +224,9 @@ describe('чистка с потребителями', () => {
   it('несколько подписок чистятся независимо', () => {
     const other = Number(
       getDb()
-        .prepare("INSERT INTO subscriptions (user_id, name, retention_days, created_at) VALUES (1, 'Другая', 90, 0)")
+        .prepare(
+          "INSERT INTO subscriptions (user_id, name, retention_days, created_at) VALUES (1, 'Другая', 90, 0)",
+        )
         .run().lastInsertRowid,
     );
     add(100, { read: true });
@@ -222,7 +242,9 @@ describe('чистка с потребителями', () => {
     runRetention();
 
     expect(remaining()).toHaveLength(1);
-    const left = getDb().prepare('SELECT COUNT(*) c FROM matches WHERE subscription_id = ?').get(other) as { c: number };
+    const left = getDb()
+      .prepare('SELECT COUNT(*) c FROM matches WHERE subscription_id = ?')
+      .get(other) as { c: number };
     expect(left.c).toBe(0);
   });
 });

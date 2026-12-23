@@ -5,8 +5,10 @@ import { IconClose, IconSearch } from './icons';
 import './field.css';
 import './search-field.css';
 
-export interface SearchFieldProps
-  extends Omit<InputHTMLAttributes<HTMLInputElement>, 'size' | 'type' | 'value' | 'onChange'> {
+export interface SearchFieldProps extends Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  'size' | 'type' | 'value' | 'onChange'
+> {
   /** Скрыта визуально, но обязательна для скринридера. */
   label: string;
   value: string;

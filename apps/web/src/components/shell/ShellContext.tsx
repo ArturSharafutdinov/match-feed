@@ -14,7 +14,10 @@ const ShellContext = createContext<ShellState | null>(null);
 export function ShellProvider({ children }: { children: ReactNode }): JSX.Element {
   const [sideOpen, setSideOpen] = useState(false);
   const [composing, setComposing] = useState(false);
-  const value = useMemo(() => ({ sideOpen, setSideOpen, composing, setComposing }), [sideOpen, composing]);
+  const value = useMemo(
+    () => ({ sideOpen, setSideOpen, composing, setComposing }),
+    [sideOpen, composing],
+  );
   return <ShellContext.Provider value={value}>{children}</ShellContext.Provider>;
 }
 

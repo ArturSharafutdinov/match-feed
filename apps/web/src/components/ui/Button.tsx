@@ -16,17 +16,29 @@ interface Shared {
 }
 
 type AsButton = Shared &
-  Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'className'> & { href?: undefined; to?: undefined };
+  Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'className'> & {
+    href?: undefined;
+    to?: undefined;
+  };
 type AsAnchor = Shared &
-  Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'children' | 'className' | 'href'> & { href: string; to?: undefined };
-type AsLink = Shared & Omit<LinkProps, 'children' | 'className' | 'to'> & { to: string; href?: undefined };
+  Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'children' | 'className' | 'href'> & {
+    href: string;
+    to?: undefined;
+  };
+type AsLink = Shared &
+  Omit<LinkProps, 'children' | 'className' | 'to'> & { to: string; href?: undefined };
 
 export type ButtonProps = AsButton | AsAnchor | AsLink;
 
 /** Отделяет собственные свойства кнопки от тех, что уходят на элемент. */
 function split<T extends Shared>(props: T) {
   const { variant = 'outline', size = 'md', keyHint, children, className, ...dom } = props;
-  const classes = cx('ui-button', `ui-button--${variant}`, size === 'sm' && 'ui-button--sm', className);
+  const classes = cx(
+    'ui-button',
+    `ui-button--${variant}`,
+    size === 'sm' && 'ui-button--sm',
+    className,
+  );
   const content = (
     <>
       {children}

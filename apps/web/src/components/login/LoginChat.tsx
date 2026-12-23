@@ -35,7 +35,8 @@ const PRESENCE: Record<LoginPhase, string> = {
 /** «482917» → «482 917»: код читается и вводится группами. */
 const grouped = (code: string): string => code.replace(/(.{3})(?=.)/g, '$1 ');
 
-const clock = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+const clock = (seconds: number): string =>
+  `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
 const COPY_LABEL: Record<CopyState, string> = {
   idle: 'Скопировать команду',
@@ -44,7 +45,17 @@ const COPY_LABEL: Record<CopyState, string> = {
 };
 
 /** Вход как чат с ботом: код — исходящее сообщение, ответ бота — «печатает…». */
-export function LoginChat({ phase, code, remaining, total, botUrl, copy, error, onCopy, onRetry }: LoginChatProps): JSX.Element {
+export function LoginChat({
+  phase,
+  code,
+  remaining,
+  total,
+  botUrl,
+  copy,
+  error,
+  onCopy,
+  onRetry,
+}: LoginChatProps): JSX.Element {
   const live = phase === 'code' || phase === 'nobot';
 
   return (
@@ -56,7 +67,10 @@ export function LoginChat({ phase, code, remaining, total, botUrl, copy, error, 
             Match Feed бот
           </h2>
           <p className="login-chat__presence">
-            <span className={cx('login-chat__dot', `login-chat__dot--${phase}`)} aria-hidden="true" />
+            <span
+              className={cx('login-chat__dot', `login-chat__dot--${phase}`)}
+              aria-hidden="true"
+            />
             {PRESENCE[phase]}
           </p>
         </div>
@@ -149,7 +163,14 @@ export function LoginChat({ phase, code, remaining, total, botUrl, copy, error, 
       {live && (
         <div className="login-chat__actions">
           {phase === 'code' && botUrl && (
-            <Button variant="accent" href={botUrl} target="_blank" rel="noreferrer" keyHint="o" aria-keyshortcuts="o">
+            <Button
+              variant="accent"
+              href={botUrl}
+              target="_blank"
+              rel="noreferrer"
+              keyHint="o"
+              aria-keyshortcuts="o"
+            >
               Открыть бота
             </Button>
           )}
@@ -159,7 +180,10 @@ export function LoginChat({ phase, code, remaining, total, botUrl, copy, error, 
         </div>
       )}
       {phase === 'nobot' && (
-        <p className="login-chat__hint">Имя бота не задано, поэтому кнопки нет. Откройте бота в Telegram и отправьте ему скопированную команду вручную.</p>
+        <p className="login-chat__hint">
+          Имя бота не задано, поэтому кнопки нет. Откройте бота в Telegram и отправьте ему
+          скопированную команду вручную.
+        </p>
       )}
 
       {phase === 'expired' && (

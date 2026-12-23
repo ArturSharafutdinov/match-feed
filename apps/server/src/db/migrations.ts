@@ -18,7 +18,9 @@ export interface Migration {
 
 export const migrations: Migration[] = [
   // 001 — базовые таблицы
-  { legacyRename: true, sql: `
+  {
+    legacyRename: true,
+    sql: `
   CREATE TABLE search_groups (
     id                  INTEGER PRIMARY KEY AUTOINCREMENT,
     name                TEXT    NOT NULL,
@@ -90,10 +92,13 @@ export const migrations: Migration[] = [
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
   );
-  ` },
+  `,
+  },
 
   // 002 — полнотекстовый поиск по накопленному архиву
-  { legacyRename: true, sql: `
+  {
+    legacyRename: true,
+    sql: `
   CREATE VIRTUAL TABLE matches_fts USING fts5(
     text,
     content = 'matches',
@@ -115,7 +120,8 @@ export const migrations: Migration[] = [
     INSERT INTO matches_fts(matches_fts, rowid, text) VALUES ('delete', old.id, old.text);
     INSERT INTO matches_fts(rowid, text) VALUES (new.id, new.text);
   END;
-  ` },
+  `,
+  },
   // 003 — источник становится общим для всех групп поиска
   //
   // Раньше источник принадлежал одной группе, и один и тот же канал в трёх группах
@@ -125,7 +131,9 @@ export const migrations: Migration[] = [
   //
   // Ссылки на `sources` и `matches` в новых таблицах указывают на итоговые имена,
   // которые появятся после переименования, — SQLite разрешает внешние ключи лениво.
-  { legacyRename: true, sql: `
+  {
+    legacyRename: true,
+    sql: `
   CREATE TABLE sources_v2 (
     id               INTEGER PRIMARY KEY,
     input            TEXT    NOT NULL,
@@ -225,7 +233,8 @@ export const migrations: Migration[] = [
   END;
 
   INSERT INTO matches_fts(matches_fts) VALUES ('rebuild');
-  ` },
+  `,
+  },
 
   // 004 — многопользовательский режим
   //
@@ -237,7 +246,9 @@ export const migrations: Migration[] = [
   // Существующие группы отдаются пользователю-заглушке без телеграм-аккаунта.
   // Первый, кто войдёт через бота, займёт эту запись и станет администратором,
   // так что уже настроенные группы поиска не потеряются.
-  { legacyRename: true, sql: `
+  {
+    legacyRename: true,
+    sql: `
   CREATE TABLE users (
     id               INTEGER PRIMARY KEY AUTOINCREMENT,
     telegram_user_id TEXT UNIQUE,
@@ -307,7 +318,8 @@ export const migrations: Migration[] = [
   ALTER TABLE search_groups_v2 RENAME TO search_groups;
 
   CREATE INDEX idx_search_groups_user ON search_groups(user_id);
-  ` },
+  `,
+  },
 
   // 005 — подписки и наборы источников
   //
@@ -317,7 +329,9 @@ export const migrations: Migration[] = [
   // Набор — именованный список каналов, который подключается к подписке живой
   // связью: источник, добавленный в набор позже, сам появляется во всех
   // подписках, где этот набор используется. Ради этого наборы и нужны.
-  { legacyRename: false, sql: `
+  {
+    legacyRename: false,
+    sql: `
   ALTER TABLE search_groups RENAME TO subscriptions;
   ALTER TABLE group_sources RENAME COLUMN search_group_id TO subscription_id;
   ALTER TABLE keywords      RENAME COLUMN search_group_id TO subscription_id;
@@ -353,7 +367,8 @@ export const migrations: Migration[] = [
   -- добавлена вручную: такие связи пересобираются вслед за набором.
   ALTER TABLE group_sources ADD COLUMN from_source_set_id INTEGER
     REFERENCES source_sets(id) ON DELETE SET NULL;
-  ` },
+  `,
+  },
 
   // 006. Пауза подписки без потери настроек.
   //
@@ -363,9 +378,12 @@ export const migrations: Migration[] = [
   // подпиской, продолжает читаться и накопленного не даёт, а собственный
   // вываливает месяцы разом. `resumed_at` выравнивает поведение: считаем только
   // то, что опубликовано после возобновления.
-  { legacyRename: false, sql: `
+  {
+    legacyRename: false,
+    sql: `
   ALTER TABLE subscriptions ADD COLUMN resumed_at INTEGER;
-  ` },
+  `,
+  },
 
   // 007. Публикация набора источников.
   //
@@ -373,10 +391,13 @@ export const migrations: Migration[] = [
   // читается из Telegram один раз независимо от числа подписчиков. Приватна
   // только видимость, поэтому для обмена достаточно флага: опубликованный
   // набор видят все, подключают по желанию, а состав правит только автор.
-  { legacyRename: false, sql: `
+  {
+    legacyRename: false,
+    sql: `
   ALTER TABLE source_sets ADD COLUMN is_shared INTEGER NOT NULL DEFAULT 0;
   CREATE INDEX idx_source_sets_shared ON source_sets(is_shared);
-  ` },
+  `,
+  },
 
   // 008. Участники подписки.
   //
@@ -391,7 +412,9 @@ export const migrations: Migration[] = [
   //
   // Настройки доставки (режим, тихие часы, сводка, пауза) у участника свои:
   // у него другой чат и, возможно, другой часовой пояс.
-  { legacyRename: false, sql: `
+  {
+    legacyRename: false,
+    sql: `
   CREATE TABLE subscription_members (
     id                  INTEGER PRIMARY KEY AUTOINCREMENT,
     subscription_id     INTEGER NOT NULL REFERENCES subscriptions(id) ON DELETE CASCADE,
@@ -414,7 +437,8 @@ export const migrations: Migration[] = [
   ) WITHOUT ROWID;
   CREATE INDEX idx_member_matches_match ON member_matches(match_id);
   CREATE INDEX idx_member_matches_unread ON member_matches(member_id, is_read);
-  ` },
+  `,
+  },
 
   // 009. Выдача данных внешним потребителям.
   //
@@ -434,7 +458,9 @@ export const migrations: Migration[] = [
   //
   // `purged_through_id` — наибольший id, удалённый чисткой. По нему вернувшийся
   // потребитель узнаёт, что часть постов потеряна.
-  { legacyRename: false, sql: `
+  {
+    legacyRename: false,
+    sql: `
   CREATE TABLE consumers (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     subscription_id INTEGER NOT NULL REFERENCES subscriptions(id) ON DELETE CASCADE,
@@ -459,7 +485,8 @@ export const migrations: Migration[] = [
   ALTER TABLE group_sources ADD COLUMN backfill_loaded INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE group_sources ADD COLUMN backfill_reached INTEGER;
   ALTER TABLE group_sources ADD COLUMN backfill_error TEXT;
-  ` },
+  `,
+  },
 
   // 010. Two-step login.
   //
@@ -467,8 +494,11 @@ export const migrations: Migration[] = [
   // button; `user_id` is set only by that confirmation. `browser_hash` is the
   // SHA-256 of a secret known only to the browser that asked for the code, so
   // guessing the six digits is not enough to collect the session.
-  { legacyRename: false, sql: `
+  {
+    legacyRename: false,
+    sql: `
   ALTER TABLE login_codes ADD COLUMN requested_by INTEGER REFERENCES users(id) ON DELETE CASCADE;
   ALTER TABLE login_codes ADD COLUMN browser_hash TEXT;
-  ` },
+  `,
+  },
 ];

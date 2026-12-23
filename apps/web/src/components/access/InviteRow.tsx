@@ -10,7 +10,13 @@ const COPIED_FOR_MS = 2000;
 type CopyState = 'idle' | 'copied' | 'failed';
 
 /** Строка приглашения: ссылка или команда, копирование и отзыв. */
-export function InviteRow({ invite, onRevoke }: { invite: Invite; onRevoke: () => void }): JSX.Element {
+export function InviteRow({
+  invite,
+  onRevoke,
+}: {
+  invite: Invite;
+  onRevoke: () => void;
+}): JSX.Element {
   const [copy, setCopy] = useState<CopyState>('idle');
 
   // Без имени бота готовой ссылки не собрать, поэтому копируем команду:
@@ -51,7 +57,12 @@ export function InviteRow({ invite, onRevoke }: { invite: Invite; onRevoke: () =
               'Копировать'
             )}
           </Button>
-          <Button variant="text" size="sm" disabled={revoke.isPending} onClick={() => revoke.mutate()}>
+          <Button
+            variant="text"
+            size="sm"
+            disabled={revoke.isPending}
+            onClick={() => revoke.mutate()}
+          >
             Отозвать
           </Button>
         </div>
@@ -60,7 +71,11 @@ export function InviteRow({ invite, onRevoke }: { invite: Invite; onRevoke: () =
         {copy === 'copied' ? 'Скопировано' : ''}
       </p>
 
-      {copy === 'failed' && <p className="invite-row__failure">Не удалось скопировать. Выделите текст и скопируйте вручную.</p>}
+      {copy === 'failed' && (
+        <p className="invite-row__failure">
+          Не удалось скопировать. Выделите текст и скопируйте вручную.
+        </p>
+      )}
       {revoke.error && <p className="invite-row__failure">{revoke.error.message}</p>}
 
       <p className="invite-row__hint">
@@ -71,11 +86,14 @@ export function InviteRow({ invite, onRevoke }: { invite: Invite; onRevoke: () =
 
       {!invite.link && (
         <p className="invite-row__hint">
-          Чтобы вместо команды выдавалась ссылка, задайте переменную окружения <code>TG_BOT_USERNAME</code> — имя бота без «@» — и перезапустите приложение.
+          Чтобы вместо команды выдавалась ссылка, задайте переменную окружения{' '}
+          <code>TG_BOT_USERNAME</code> — имя бота без «@» — и перезапустите приложение.
         </p>
       )}
 
-      <p className="invite-row__hint">Действует до {new Date(invite.expires_at * 1000).toLocaleString('ru-RU')}</p>
+      <p className="invite-row__hint">
+        Действует до {new Date(invite.expires_at * 1000).toLocaleString('ru-RU')}
+      </p>
     </div>
   );
 }

@@ -36,7 +36,9 @@ const updateBody = z.object({
 export async function sourceRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Params: { id: string } }>('/api/subscriptions/:id/sources', async (request, reply) => {
     const groupId = Number(request.params.id);
-    if (!readableSubscription(reply, groupId, currentUser(request).id, 'Группа поиска не найдена')) {
+    if (
+      !readableSubscription(reply, groupId, currentUser(request).id, 'Группа поиска не найдена')
+    ) {
       return reply;
     }
     return listSources(groupId);
@@ -116,58 +118,71 @@ export async function sourceRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /** Настройки привязки, а не самого источника: они у каждой группы свои. */
-  app.patch<{ Params: { bindingId: string } }>('/api/bindings/:bindingId', async (request, reply) => {
-    const bindingId = Number(request.params.bindingId);
-    if (!ownedBinding(reply, bindingId, currentUser(request).id)) return reply;
+  app.patch<{ Params: { bindingId: string } }>(
+    '/api/bindings/:bindingId',
+    async (request, reply) => {
+      const bindingId = Number(request.params.bindingId);
+      if (!ownedBinding(reply, bindingId, currentUser(request).id)) return reply;
 
-    const body = updateBody.parse(request.body);
-    const fields: string[] = [];
-    const values: unknown[] = [];
-    for (const [key, value] of Object.entries(body)) {
-      if (value === undefined) continue;
-      fields.push(`${key} = ?`);
-      values.push(value ? 1 : 0);
-    }
-    if (fields.length > 0) {
-      getDb()
-        .prepare(`UPDATE group_sources SET ${fields.join(', ')} WHERE id = ?`)
-        .run(...values, bindingId);
-    }
-    return getBoundSource(bindingId);
-  });
+      const body = updateBody.parse(request.body);
+      const fields: string[] = [];
+      const values: unknown[] = [];
+      for (const [key, value] of Object.entries(body)) {
+        if (value === undefined) continue;
+        fields.push(`${key} = ?`);
+        values.push(value ? 1 : 0);
+      }
+      if (fields.length > 0) {
+        getDb()
+          .prepare(`UPDATE group_sources SET ${fields.join(', ')} WHERE id = ?`)
+          .run(...values, bindingId);
+      }
+      return getBoundSource(bindingId);
+    },
+  );
 
   /**
    * Убирает источник из группы поиска. Из остальных групп он никуда не денется —
    * удаляется только сама привязка, её совпадения и локальные слова.
    */
-  app.delete<{ Params: { bindingId: string } }>('/api/bindings/:bindingId', async (request, reply) => {
-    const bindingId = Number(request.params.bindingId);
-    if (!ownedBinding(reply, bindingId, currentUser(request).id)) return reply;
-    unlinkSource(bindingId);
-    reply.code(204);
-  });
+  app.delete<{ Params: { bindingId: string } }>(
+    '/api/bindings/:bindingId',
+    async (request, reply) => {
+      const bindingId = Number(request.params.bindingId);
+      if (!ownedBinding(reply, bindingId, currentUser(request).id)) return reply;
+      unlinkSource(bindingId);
+      reply.code(204);
+    },
+  );
 
-  app.post<{ Params: { bindingId: string } }>('/api/bindings/:bindingId/test', async (request, reply) => {
-    const binding = ownedBinding(reply, Number(request.params.bindingId), currentUser(request).id);
-    if (!binding) return reply;
-    if (binding.status !== 'ok') {
-      return reply.code(409).send({ error: binding.last_error ?? 'Источник ещё не готов' });
-    }
-
-    const source = getSource(binding.source_id);
-    if (!source) return reply.code(404).send({ error: 'Источник не найден' });
-
-    try {
-      return { hits: await testSource(source, binding) };
-    } catch (error) {
-      if (error instanceof FloodWaitPause) {
-        return reply
-          .code(429)
-          .send({ error: `Telegram просит подождать ${Math.ceil(error.seconds / 60)} мин` });
+  app.post<{ Params: { bindingId: string } }>(
+    '/api/bindings/:bindingId/test',
+    async (request, reply) => {
+      const binding = ownedBinding(
+        reply,
+        Number(request.params.bindingId),
+        currentUser(request).id,
+      );
+      if (!binding) return reply;
+      if (binding.status !== 'ok') {
+        return reply.code(409).send({ error: binding.last_error ?? 'Источник ещё не готов' });
       }
-      return reply.code(502).send({ error: userMessage(error) });
-    }
-  });
+
+      const source = getSource(binding.source_id);
+      if (!source) return reply.code(404).send({ error: 'Источник не найден' });
+
+      try {
+        return { hits: await testSource(source, binding) };
+      } catch (error) {
+        if (error instanceof FloodWaitPause) {
+          return reply
+            .code(429)
+            .send({ error: `Telegram просит подождать ${Math.ceil(error.seconds / 60)} мин` });
+        }
+        return reply.code(502).send({ error: userMessage(error) });
+      }
+    },
+  );
 
   /** Внеочередная проверка: не ждать расписания. */
   app.post<{ Params: { id: string } }>('/api/sources/:id/check-now', async (request, reply) => {
@@ -181,7 +196,6 @@ export async function sourceRoutes(app: FastifyInstance): Promise<void> {
     reply.code(202);
     return { queued: true };
   });
-
 }
 
 /**

@@ -44,7 +44,10 @@ beforeEach(() => {
     'DELETE FROM matches; DELETE FROM keywords; DELETE FROM group_sources; DELETE FROM sources; DELETE FROM subscriptions; DELETE FROM sessions; DELETE FROM login_codes; DELETE FROM invites; DELETE FROM users; DELETE FROM app_state;',
   );
 
-  for (const [id, telegramId] of [[1, '100'], [2, '200']] as const) {
+  for (const [id, telegramId] of [
+    [1, '100'],
+    [2, '200'],
+  ] as const) {
     db.prepare(
       `INSERT INTO users (id, telegram_user_id, telegram_chat_id, display_name, is_admin, created_at)
        VALUES (?, ?, ?, ?, ?, 0)`,
@@ -57,8 +60,7 @@ beforeEach(() => {
 function seedSource(groupId: number, username: string): number {
   const db = getDb();
   const existing = db.prepare('SELECT id FROM sources WHERE username = ?').get(username) as
-    | { id: number }
-    | undefined;
+    { id: number } | undefined;
 
   const sourceId =
     existing?.id ??
@@ -91,19 +93,31 @@ describe('группы поиска', () => {
 
     const list = await as(1)({ method: 'GET', url: '/api/subscriptions' });
     expect(list.json()).toHaveLength(1);
-    expect(list.json()[0]).toMatchObject({ name: 'Gaming console', unread: 0, delivery_mode: 'instant' });
+    expect(list.json()[0]).toMatchObject({
+      name: 'Gaming console',
+      unread: 0,
+      delivery_mode: 'instant',
+    });
 
     const updated = await as(1)({
       method: 'PATCH',
       url: `/api/subscriptions/${id}`,
-      payload: { delivery_mode: 'digest', digest_interval_min: 30, quiet_hours: { from: 23, to: 8 } },
+      payload: {
+        delivery_mode: 'digest',
+        digest_interval_min: 30,
+        quiet_hours: { from: 23, to: 8 },
+      },
     });
     expect(updated.json()).toMatchObject({ delivery_mode: 'digest', digest_interval_min: 30 });
     expect(JSON.parse(updated.json().quiet_hours)).toEqual({ from: 23, to: 8 });
   });
 
   it('отвергают пустое имя', async () => {
-    const response = await as(1)({ method: 'POST', url: '/api/subscriptions', payload: { name: '  ' } });
+    const response = await as(1)({
+      method: 'POST',
+      url: '/api/subscriptions',
+      payload: { name: '  ' },
+    });
     expect(response.statusCode).toBe(400);
   });
 
@@ -134,7 +148,9 @@ describe('возврат из тихого режима', () => {
       hasMedia: false,
       dupOfMatchId: null,
     });
-    const match = getDb().prepare('SELECT * FROM matches WHERE id = ?').get(id) as Parameters<typeof dispatchMatch>[1];
+    const match = getDb().prepare('SELECT * FROM matches WHERE id = ?').get(id) as Parameters<
+      typeof dispatchMatch
+    >[1];
     dispatchMatch(getSubscription(groupId)!, match);
   }
 
@@ -288,7 +304,11 @@ describe('ключевые слова', () => {
 
     it('пропускают дубли по нормализованному виду, пустые строки и негодные слова', async () => {
       const groupId = await createGroup();
-      await as(1)({ method: 'POST', url: `/api/subscriptions/${groupId}/keywords`, payload: { term: 'PS5', kind: 'include' } });
+      await as(1)({
+        method: 'POST',
+        url: `/api/subscriptions/${groupId}/keywords`,
+        payload: { term: 'PS5', kind: 'include' },
+      });
 
       const response = await bulk(groupId, {
         include: ['ps5', 'Vue.js', 'vue js', '   ', '!!!', 'x'.repeat(101), 'ёлка'],
@@ -296,11 +316,11 @@ describe('ключевые слова', () => {
         exclude: ['ps5'],
       });
 
-      expect(response.json().added.map((row: { term: string; kind: string }) => `${row.kind}:${row.term}`)).toEqual([
-        'include:Vue.js',
-        'include:ёлка',
-        'exclude:ps5',
-      ]);
+      expect(
+        response
+          .json()
+          .added.map((row: { term: string; kind: string }) => `${row.kind}:${row.term}`),
+      ).toEqual(['include:Vue.js', 'include:ёлка', 'exclude:ps5']);
       expect(response.json().skipped).toEqual([
         { kind: 'include', term: 'ps5', reason: 'duplicate' },
         { kind: 'include', term: 'vue js', reason: 'duplicate' },

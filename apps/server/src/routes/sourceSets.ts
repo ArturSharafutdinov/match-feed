@@ -90,31 +90,45 @@ export async function sourceSetRoutes(app: FastifyInstance): Promise<void> {
   );
 
   /** Наборы, подключённые к подписке. */
-  app.get<{ Params: { id: string } }>('/api/subscriptions/:id/source-sets', async (request, reply) => {
-    const subscription = readableSubscription(reply, Number(request.params.id), currentUser(request).id);
-    if (!subscription) return reply;
-    return listSetsOfSubscription(subscription.id);
-  });
+  app.get<{ Params: { id: string } }>(
+    '/api/subscriptions/:id/source-sets',
+    async (request, reply) => {
+      const subscription = readableSubscription(
+        reply,
+        Number(request.params.id),
+        currentUser(request).id,
+      );
+      if (!subscription) return reply;
+      return listSetsOfSubscription(subscription.id);
+    },
+  );
 
-  app.post<{ Params: { id: string } }>('/api/subscriptions/:id/source-sets', async (request, reply) => {
-    const user = currentUser(request);
-    const subscription = ownedSubscription(reply, Number(request.params.id), user.id);
-    if (!subscription) return reply;
+  app.post<{ Params: { id: string } }>(
+    '/api/subscriptions/:id/source-sets',
+    async (request, reply) => {
+      const user = currentUser(request);
+      const subscription = ownedSubscription(reply, Number(request.params.id), user.id);
+      if (!subscription) return reply;
 
-    const { source_set_id: setId } = setBody.parse(request.body);
-    if (!getUsableSourceSet(setId, user.id)) {
-      return reply.code(404).send({ error: 'Набор не найден' });
-    }
+      const { source_set_id: setId } = setBody.parse(request.body);
+      if (!getUsableSourceSet(setId, user.id)) {
+        return reply.code(404).send({ error: 'Набор не найден' });
+      }
 
-    attachSet(subscription.id, setId);
-    reply.code(201);
-    return listSetsOfSubscription(subscription.id);
-  });
+      attachSet(subscription.id, setId);
+      reply.code(201);
+      return listSetsOfSubscription(subscription.id);
+    },
+  );
 
   app.delete<{ Params: { id: string; setId: string } }>(
     '/api/subscriptions/:id/source-sets/:setId',
     async (request, reply) => {
-      const subscription = ownedSubscription(reply, Number(request.params.id), currentUser(request).id);
+      const subscription = ownedSubscription(
+        reply,
+        Number(request.params.id),
+        currentUser(request).id,
+      );
       if (!subscription) return reply;
       detachSet(subscription.id, Number(request.params.setId));
       reply.code(204);

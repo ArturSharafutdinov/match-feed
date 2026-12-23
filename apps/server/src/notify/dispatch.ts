@@ -55,9 +55,7 @@ function applyThrottle(group: SubscriptionRow): SubscriptionRow {
   if (group.delivery_mode !== 'instant') return group;
   if (recentMatchCount(group.id) <= THROTTLE_PER_HOUR) return group;
 
-  getDb()
-    .prepare("UPDATE subscriptions SET delivery_mode = 'digest' WHERE id = ?")
-    .run(group.id);
+  getDb().prepare("UPDATE subscriptions SET delivery_mode = 'digest' WHERE id = ?").run(group.id);
   publish({ type: 'throttled', subscriptionId: group.id }, group.user_id);
 
   return { ...group, delivery_mode: 'digest' };

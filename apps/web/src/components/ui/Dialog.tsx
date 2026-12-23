@@ -19,7 +19,14 @@ export interface DialogProps {
  * Модальное окно на нативном `<dialog>`: ловушку фокуса, Esc и недоступность
  * фона даёт браузер, а фокус после закрытия возвращается на открывший элемент.
  */
-export function Dialog({ open, onClose, title, children, footer, width = 'sm' }: DialogProps): JSX.Element {
+export function Dialog({
+  open,
+  onClose,
+  title,
+  children,
+  footer,
+  width = 'sm',
+}: DialogProps): JSX.Element {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 

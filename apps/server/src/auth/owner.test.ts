@@ -34,7 +34,11 @@ describe('OWNER_TELEGRAM_ID', () => {
 
     expect(ownershipWarning()).toBeNull();
     expect(resolveUser(identity('111'))).toBeNull();
-    expect(resolveUser(identity('222'))).toMatchObject({ id: 1, is_admin: 1, telegram_user_id: '222' });
+    expect(resolveUser(identity('222'))).toMatchObject({
+      id: 1,
+      is_admin: 1,
+      telegram_user_id: '222',
+    });
   });
 
   it('does not touch an install that already has an owner', () => {

@@ -23,7 +23,9 @@
   background: var(--surface-2);
   border: 1px solid var(--line-input);
   border-radius: var(--r-pill);
-  transition: background 0.15s, border-color 0.15s;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
 }
 
 .ui-switch__track::after {
@@ -35,7 +37,9 @@
   height: 16px;
   border-radius: 50%;
   background: var(--ink-2);
-  transition: transform 0.15s, background 0.15s;
+  transition:
+    transform 0.15s,
+    background 0.15s;
 }
 
 .ui-switch[aria-checked='true'] .ui-switch__track {

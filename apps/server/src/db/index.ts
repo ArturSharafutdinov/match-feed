@@ -63,7 +63,9 @@ function applyMigrations(target: DB, current: number, upTo: number): void {
       target.exec('COMMIT');
     } catch (error) {
       target.exec('ROLLBACK');
-      throw new Error(`Миграция ${version + 1} упала: ${(error as Error).message}`, { cause: error });
+      throw new Error(`Миграция ${version + 1} упала: ${(error as Error).message}`, {
+        cause: error,
+      });
     }
   }
 }
@@ -87,8 +89,7 @@ export function closeDb(): void {
 
 export function getState(key: string): string | null {
   const row = getDb().prepare('SELECT value FROM app_state WHERE key = ?').get(key) as
-    | { value: string }
-    | undefined;
+    { value: string } | undefined;
   return row?.value ?? null;
 }
 

@@ -24,9 +24,7 @@ export interface CompiledRuleset {
 
 export function compileRuleset(rules: Ruleset): CompiledRuleset {
   const compile = (terms: string[]) =>
-    terms
-      .map((raw) => ({ raw, norm: normalizeTerm(raw) }))
-      .filter((term) => term.norm.length > 0);
+    terms.map((raw) => ({ raw, norm: normalizeTerm(raw) })).filter((term) => term.norm.length > 0);
 
   return {
     includes: compile(rules.includes),

@@ -16,7 +16,13 @@ const JOINED = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' 
  * человек читает ленту, видит источники и слова, настраивает свои уведомления,
  * но ничего общего менять не может.
  */
-export function MembersPanel({ groupId, groupName }: { groupId: number; groupName: string }): JSX.Element {
+export function MembersPanel({
+  groupId,
+  groupName,
+}: {
+  groupId: number;
+  groupName: string;
+}): JSX.Element {
   const queryClient = useQueryClient();
   const [chosen, setChosen] = useState('');
   const [removing, setRemoving] = useState<Member | null>(null);
@@ -64,11 +70,13 @@ export function MembersPanel({ groupId, groupName }: { groupId: number; groupNam
         Участники
       </h2>
       <p className="settings__hint">
-        Участник получает подписку как свою: читает ленту, видит источники и слова, сам выбирает, как и когда получать
-        уведомления. Менять подписку он не может.
+        Участник получает подписку как свою: читает ленту, видит источники и слова, сам выбирает,
+        как и когда получать уведомления. Менять подписку он не может.
       </p>
 
-      {members.isLoading && <SkeletonRows className="members__skeleton" label="Загружаю участников…" count={2} />}
+      {members.isLoading && (
+        <SkeletonRows className="members__skeleton" label="Загружаю участников…" count={2} />
+      )}
 
       {members.isError && (
         <Note
@@ -76,7 +84,11 @@ export function MembersPanel({ groupId, groupName }: { groupId: number; groupNam
           className="members__note"
           title="Не удалось загрузить участников."
           actions={
-            <Button variant="accent" onClick={() => void members.refetch()} disabled={members.isFetching}>
+            <Button
+              variant="accent"
+              onClick={() => void members.refetch()}
+              disabled={members.isFetching}
+            >
               Повторить
             </Button>
           }
@@ -85,7 +97,9 @@ export function MembersPanel({ groupId, groupName }: { groupId: number; groupNam
         </Note>
       )}
 
-      {members.data && list.length === 0 && <p className="members__none">Пока подпиской пользуетесь только вы.</p>}
+      {members.data && list.length === 0 && (
+        <p className="members__none">Пока подпиской пользуетесь только вы.</p>
+      )}
 
       {list.length > 0 && (
         <ul className="members__list">
@@ -96,9 +110,16 @@ export function MembersPanel({ groupId, groupName }: { groupId: number; groupNam
                 <Avatar name={name} />
                 <span className="members__text">
                   <b className="members__name">{name}</b>
-                  <span className="members__since">с {JOINED.format(new Date(member.joined_at * 1000))}</span>
+                  <span className="members__since">
+                    с {JOINED.format(new Date(member.joined_at * 1000))}
+                  </span>
                 </span>
-                <Button size="sm" variant="text" aria-label={`Убрать доступ: ${name}`} onClick={() => setRemoving(member)}>
+                <Button
+                  size="sm"
+                  variant="text"
+                  aria-label={`Убрать доступ: ${name}`}
+                  onClick={() => setRemoving(member)}
+                >
                   Убрать доступ
                 </Button>
               </li>
@@ -124,7 +145,12 @@ export function MembersPanel({ groupId, groupName }: { groupId: number; groupNam
               </option>
             ))}
           </Select>
-          <Button type="submit" variant="accent" disabled={!chosen || add.isPending} aria-busy={add.isPending || undefined}>
+          <Button
+            type="submit"
+            variant="accent"
+            disabled={!chosen || add.isPending}
+            aria-busy={add.isPending || undefined}
+          >
             Добавить
           </Button>
         </form>
@@ -153,8 +179,9 @@ export function MembersPanel({ groupId, groupName }: { groupId: number; groupNam
         onConfirm={() => removing && remove.mutate(removing.user_id)}
         onCancel={() => setRemoving(null)}
       >
-        {removing?.name ?? 'Участник'} перестанет получать подписку «{groupName}»: пропадут лента и уведомления. Вернуть доступ можно,
-        добавив человека снова, но непрочитанное для него начнётся с чистого листа.
+        {removing?.name ?? 'Участник'} перестанет получать подписку «{groupName}»: пропадут лента и
+        уведомления. Вернуть доступ можно, добавив человека снова, но непрочитанное для него
+        начнётся с чистого листа.
       </ConfirmDialog>
     </section>
   );

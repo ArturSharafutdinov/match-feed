@@ -65,9 +65,11 @@ describe('список миграций', () => {
     const db = applyAll();
     expect(db.pragma('user_version', { simple: true })).toBe(migrations.length);
 
-    const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as {
-      name: string;
-    }[]).map((row) => row.name);
+    const tables = (
+      db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as {
+        name: string;
+      }[]
+    ).map((row) => row.name);
 
     expect(tables).toEqual(
       expect.arrayContaining(['subscriptions', 'sources', 'group_sources', 'keywords', 'matches']),
@@ -76,9 +78,9 @@ describe('список миграций', () => {
 
   it('привязывает группу поиска к владельцу', () => {
     const db = applyAll();
-    const columns = (db.prepare('PRAGMA table_info(subscriptions)').all() as { name: string }[]).map(
-      (c) => c.name,
-    );
+    const columns = (
+      db.prepare('PRAGMA table_info(subscriptions)').all() as { name: string }[]
+    ).map((c) => c.name);
     expect(columns).toContain('user_id');
 
     // Миграция создаёт запись-заглушку, чтобы уже настроенные группы поиска

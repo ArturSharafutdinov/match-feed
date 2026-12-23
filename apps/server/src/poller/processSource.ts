@@ -63,7 +63,10 @@ export async function processSource(source: SourceRow): Promise<ProcessResult> {
     if (binding.backfill_pending) clearBackfill(binding.binding_id);
   }
 
-  const highestId = posts.reduce((max, post) => Math.max(max, post.messageId), source.last_seen_msg_id);
+  const highestId = posts.reduce(
+    (max, post) => Math.max(max, post.messageId),
+    source.last_seen_msg_id,
+  );
   // Курсор двигаем даже когда ничего не совпало: иначе те же сообщения
   // будут перечитываться на каждом тике.
   if (highestId > source.last_seen_msg_id) advanceLastSeen(source.id, highestId);

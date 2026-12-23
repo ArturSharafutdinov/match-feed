@@ -36,7 +36,12 @@ export async function resolveSource(source: SourceRow): Promise<ResolveOutcome> 
       )
       .run(username, info.peerId, info.accessHash, info.title, info.kind, source.id);
 
-    return await probeAccess({ ...source, username, tg_peer_id: info.peerId, access_hash: info.accessHash });
+    return await probeAccess({
+      ...source,
+      username,
+      tg_peer_id: info.peerId,
+      access_hash: info.accessHash,
+    });
   } catch (error) {
     const seconds = floodWaitSeconds(error);
     const message =

@@ -15,7 +15,12 @@ export interface AvatarProps {
 export function Avatar({ name, size = 'md', muted, className }: AvatarProps): JSX.Element {
   return (
     <span
-      className={cx('ui-avatar', `ui-avatar--${size}`, muted ? 'ui-avatar--muted' : `ui-avatar--tone-${toneFor(name)}`, className)}
+      className={cx(
+        'ui-avatar',
+        `ui-avatar--${size}`,
+        muted ? 'ui-avatar--muted' : `ui-avatar--tone-${toneFor(name)}`,
+        className,
+      )}
       aria-hidden="true"
     >
       {monogram(name)}

@@ -14,7 +14,17 @@ export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElemen
 }
 
 export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function TextField(
-  { label, hideLabel, hint, error, size = 'md', id, className, 'aria-describedby': describedByProp, ...rest },
+  {
+    label,
+    hideLabel,
+    hint,
+    error,
+    size = 'md',
+    id,
+    className,
+    'aria-describedby': describedByProp,
+    ...rest
+  },
   ref,
 ) {
   const auto = useId();

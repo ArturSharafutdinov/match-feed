@@ -33,8 +33,7 @@ export interface SubscriptionsView {
 }
 
 export type SubscriptionsAction =
-  | { type: 'refresh' }
-  | { type: 'set'; subscriptionId: number; active: boolean };
+  { type: 'refresh' } | { type: 'set'; subscriptionId: number; active: boolean };
 
 const REFRESH_DATA = 'sub:refresh';
 
@@ -78,7 +77,10 @@ export function renderSubscriptions(statuses: SubscriptionStatus[]): Subscriptio
   }
 
   if (statuses.length > shown.length) {
-    lines.push('', `Показаны первые ${shown.length} из ${statuses.length}. Остальные — в приложении.`);
+    lines.push(
+      '',
+      `Показаны первые ${shown.length} из ${statuses.length}. Остальные — в приложении.`,
+    );
   }
 
   const rows = shown.flatMap((status) => {
@@ -110,5 +112,7 @@ function actionButton(status: SubscriptionStatus): BotButton | null {
 
 function shorten(name: string): string {
   const chars = [...name];
-  return chars.length > BUTTON_NAME_LIMIT ? `${chars.slice(0, BUTTON_NAME_LIMIT - 1).join('')}…` : name;
+  return chars.length > BUTTON_NAME_LIMIT
+    ? `${chars.slice(0, BUTTON_NAME_LIMIT - 1).join('')}…`
+    : name;
 }

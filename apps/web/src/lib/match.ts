@@ -4,7 +4,9 @@ import type { Match } from '../api';
 export function termsOf(match: Match): string[] {
   try {
     const parsed: unknown = JSON.parse(match.matched_terms);
-    return Array.isArray(parsed) ? parsed.filter((term): term is string => typeof term === 'string') : [];
+    return Array.isArray(parsed)
+      ? parsed.filter((term): term is string => typeof term === 'string')
+      : [];
   } catch {
     return [];
   }

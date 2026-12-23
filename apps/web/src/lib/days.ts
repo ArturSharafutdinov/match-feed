@@ -13,7 +13,10 @@ function dayLabel(unixSeconds: number, now: Date = new Date()): string {
 }
 
 /** Разбивает уже отсортированный список на подряд идущие группы по дням. */
-export function groupByDay<T>(items: T[], timeOf: (item: T) => number): { label: string; items: T[] }[] {
+export function groupByDay<T>(
+  items: T[],
+  timeOf: (item: T) => number,
+): { label: string; items: T[] }[] {
   const groups: { label: string; items: T[] }[] = [];
   for (const item of items) {
     const label = dayLabel(timeOf(item));

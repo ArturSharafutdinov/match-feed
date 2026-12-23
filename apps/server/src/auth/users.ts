@@ -11,9 +11,8 @@ export function getUser(id: number): UserRow | undefined {
 }
 
 export function findByTelegramId(telegramUserId: string): UserRow | undefined {
-  return getDb()
-    .prepare('SELECT * FROM users WHERE telegram_user_id = ?')
-    .get(telegramUserId) as UserRow | undefined;
+  return getDb().prepare('SELECT * FROM users WHERE telegram_user_id = ?').get(telegramUserId) as
+    UserRow | undefined;
 }
 
 export function listUsers(): UserRow[] {

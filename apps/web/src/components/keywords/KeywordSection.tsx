@@ -41,7 +41,10 @@ export const KEYWORD_SECTIONS: KeywordSectionInfo[] = [
  * Вид слова читается формой, а не цветом: обязательное — мятная заливка и «+»,
  * «любое из» — серая заливка без значка, стоп-слово — контур, «−» и зачёркивание.
  */
-export const KEYWORD_CHIP: Record<KeywordKind, { tone: 'soft' | 'neutral' | 'outline'; prefix?: string }> = {
+export const KEYWORD_CHIP: Record<
+  KeywordKind,
+  { tone: 'soft' | 'neutral' | 'outline'; prefix?: string }
+> = {
   require: { tone: 'soft', prefix: '+' },
   include: { tone: 'neutral' },
   exclude: { tone: 'outline', prefix: '−' },
@@ -60,14 +63,23 @@ interface Props {
 }
 
 /** Блок слов одного вида: правило, список чипов и поле добавления. */
-export function KeywordSection({ groupId, sourceId, section, keywords, onChange, headingLevel = 3, readOnly = false }: Props): JSX.Element {
+export function KeywordSection({
+  groupId,
+  sourceId,
+  section,
+  keywords,
+  onChange,
+  headingLevel = 3,
+  readOnly = false,
+}: Props): JSX.Element {
   const [term, setTerm] = useState('');
   const [error, setError] = useState<string | null>(null);
   const Heading = headingLevel === 3 ? 'h3' : 'h4';
   const chip = KEYWORD_CHIP[section.kind];
 
   const add = useMutation({
-    mutationFn: (value: string) => api.addKeyword(groupId, { term: value, kind: section.kind, source_id: sourceId }),
+    mutationFn: (value: string) =>
+      api.addKeyword(groupId, { term: value, kind: section.kind, source_id: sourceId }),
     onSuccess: () => {
       setTerm('');
       setError(null);
@@ -92,11 +104,20 @@ export function KeywordSection({ groupId, sourceId, section, keywords, onChange,
             <li key={keyword.id}>
               {readOnly ? (
                 <Chip tone={chip.tone} prefix={chip.prefix}>
-                  <span className={cx(section.kind === 'exclude' && 'keyword-section__struck')}>{keyword.term}</span>
+                  <span className={cx(section.kind === 'exclude' && 'keyword-section__struck')}>
+                    {keyword.term}
+                  </span>
                 </Chip>
               ) : (
-                <Chip tone={chip.tone} prefix={chip.prefix} onRemove={() => remove.mutate(keyword.id)} removeLabel={`Удалить слово «${keyword.term}»`}>
-                  <span className={cx(section.kind === 'exclude' && 'keyword-section__struck')}>{keyword.term}</span>
+                <Chip
+                  tone={chip.tone}
+                  prefix={chip.prefix}
+                  onRemove={() => remove.mutate(keyword.id)}
+                  removeLabel={`Удалить слово «${keyword.term}»`}
+                >
+                  <span className={cx(section.kind === 'exclude' && 'keyword-section__struck')}>
+                    {keyword.term}
+                  </span>
                 </Chip>
               )}
             </li>

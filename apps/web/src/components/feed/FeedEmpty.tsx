@@ -21,7 +21,16 @@ export interface FeedEmptyProps {
  * Пустая лента значит разное, и текст это различает: не нашлось по условиям,
  * не осталось непрочитанного или совсем ничего нет.
  */
-export function FeedEmpty({ filtering, query, unreadOnly, noSubscriptions, groupId, canEdit = true, onShowAll, onResetSearch }: FeedEmptyProps): JSX.Element {
+export function FeedEmpty({
+  filtering,
+  query,
+  unreadOnly,
+  noSubscriptions,
+  groupId,
+  canEdit = true,
+  onShowAll,
+  onResetSearch,
+}: FeedEmptyProps): JSX.Element {
   const { setComposing, setSideOpen } = useShell();
 
   // Поиск с включённым фильтром идёт только по непрочитанному: без подсказки пустой результат
@@ -30,7 +39,9 @@ export function FeedEmpty({ filtering, query, unreadOnly, noSubscriptions, group
     return (
       <EmptyState
         size="sm"
-        title={unreadOnly ? 'Среди новых ничего не нашлось.' : 'Ничего не нашлось по этим условиям.'}
+        title={
+          unreadOnly ? 'Среди новых ничего не нашлось.' : 'Ничего не нашлось по этим условиям.'
+        }
         actions={
           <>
             {unreadOnly && (
@@ -67,7 +78,8 @@ export function FeedEmpty({ filtering, query, unreadOnly, noSubscriptions, group
           </>
         }
       >
-        Новых совпадений нет. Как только в источниках появится что-то подходящее, оно окажется здесь.
+        Новых совпадений нет. Как только в источниках появится что-то подходящее, оно окажется
+        здесь.
       </EmptyState>
     );
   }

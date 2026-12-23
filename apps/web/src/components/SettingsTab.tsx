@@ -17,7 +17,8 @@ import './settings/settings-tab.css';
 const DELIVERY_HINT: Record<DeliveryMode, string> = {
   instant: 'Уведомление приходит сразу. Подходит для объявлений, где важна каждая находка.',
   digest: 'Совпадения копятся и приходят одной сводкой. Подходит для новостных каналов.',
-  silent: 'В Telegram ничего не приходит, всё копится в ленте и архиве. Когда вернёте другой режим, накопленное в Telegram не придёт: только новое.',
+  silent:
+    'В Telegram ничего не приходит, всё копится в ленте и архиве. Когда вернёте другой режим, накопленное в Telegram не придёт: только новое.',
 };
 
 /** Поле, которое сохранилось или не сохранилось: подтверждение показывается рядом с ним. */
@@ -25,7 +26,8 @@ type Field = 'enabled' | 'name' | 'delivery' | 'digest' | 'quiet' | 'poll' | 'de
 
 type Status = { field: Field; kind: 'saved' } | { field: Field; kind: 'error'; message: string };
 
-type NumericSetting = 'poll_interval_sec' | 'digest_interval_min' | 'dedup_window_hours' | 'retention_days';
+type NumericSetting =
+  'poll_interval_sec' | 'digest_interval_min' | 'dedup_window_hours' | 'retention_days';
 
 const SAVED_FOR_MS = 2000;
 
@@ -37,7 +39,9 @@ export function SettingsTab({ group }: { group: Subscription }): JSX.Element {
   const [status, setStatus] = useState<Status | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
-  const quiet = group.quiet_hours ? (JSON.parse(group.quiet_hours) as { from: number; to: number }) : null;
+  const quiet = group.quiet_hours
+    ? (JSON.parse(group.quiet_hours) as { from: number; to: number })
+    : null;
   const [quietEnabled, setQuietEnabled] = useState(quiet !== null);
   const [quietFrom, setQuietFrom] = useState(quiet?.from ?? 23);
   const [quietTo, setQuietTo] = useState(quiet?.to ?? 8);
@@ -50,12 +54,14 @@ export function SettingsTab({ group }: { group: Subscription }): JSX.Element {
   }, [status]);
 
   const save = useMutation({
-    mutationFn: ({ patch }: { field: Field; patch: SubscriptionPatch }) => api.updateGroup(group.id, patch),
+    mutationFn: ({ patch }: { field: Field; patch: SubscriptionPatch }) =>
+      api.updateGroup(group.id, patch),
     onSuccess: (_result, { field }) => {
       setStatus({ field, kind: 'saved' });
       void queryClient.invalidateQueries({ queryKey: ['groups'] });
     },
-    onError: (cause: Error, { field }) => setStatus({ field, kind: 'error', message: cause.message }),
+    onError: (cause: Error, { field }) =>
+      setStatus({ field, kind: 'error', message: cause.message }),
   });
 
   const update = (field: Field, patch: SubscriptionPatch) => save.mutate({ field, patch });
@@ -79,16 +85,21 @@ export function SettingsTab({ group }: { group: Subscription }): JSX.Element {
   const hint = (field: Field, text: string): ReactNode => (
     <>
       {text}
-      {status?.field === field && status.kind === 'saved' && <span className="settings__saved"> ✓ Сохранено</span>}
+      {status?.field === field && status.kind === 'saved' && (
+        <span className="settings__saved"> ✓ Сохранено</span>
+      )}
     </>
   );
-  const failure = (field: Field): string | null => (status?.field === field && status.kind === 'error' ? status.message : null);
+  const failure = (field: Field): string | null =>
+    status?.field === field && status.kind === 'error' ? status.message : null;
 
   /** Число сохраняется, когда поле потеряло фокус и значение действительно изменилось. */
-  const saveNumber = (field: Field, current: number, key: NumericSetting) => (event: { target: HTMLInputElement }) => {
-    const value = Number(event.target.value);
-    if (value !== current) update(field, { [key]: value });
-  };
+  const saveNumber =
+    (field: Field, current: number, key: NumericSetting) =>
+    (event: { target: HTMLInputElement }) => {
+      const value = Number(event.target.value);
+      if (value !== current) update(field, { [key]: value });
+    };
 
   return (
     <div className="settings">
@@ -106,19 +117,27 @@ export function SettingsTab({ group }: { group: Subscription }): JSX.Element {
               checked={!paused}
               disabled={save.isPending}
               onChange={(next) => update('enabled', { enabled: next })}
-              label={own ? (paused ? 'Подписка на паузе' : 'Подписка активна') : paused ? 'Заглушена для меня' : 'Получаю подписку'}
+              label={
+                own
+                  ? paused
+                    ? 'Подписка на паузе'
+                    : 'Подписка активна'
+                  : paused
+                    ? 'Заглушена для меня'
+                    : 'Получаю подписку'
+              }
             />
             <p className="settings__hint">
-              {own ? (
-                paused
+              {own
+                ? paused
                   ? 'На паузе: источники не опрашиваются, новые совпадения не появляются. Настройки, слова и уже найденное сохраняются. При включении подписка продолжит с текущего момента — то, что вышло за время паузы, не подтянется.'
                   : 'Выключите переключатель, чтобы приостановить подписку, не удаляя её. Опрос прекратится, а источники, ключевые слова и найденное останутся на месте.'
-              ) : paused ? (
-                'Заглушена: новые совпадения для вас не копятся и уведомления не приходят. При включении придёт только то, что появится дальше. У владельца и других участников всё идёт как прежде.'
-              ) : (
-                'Выключите переключатель, чтобы временно ничего не получать от этой подписки. Для других она продолжит работать.'
+                : paused
+                  ? 'Заглушена: новые совпадения для вас не копятся и уведомления не приходят. При включении придёт только то, что появится дальше. У владельца и других участников всё идёт как прежде.'
+                  : 'Выключите переключатель, чтобы временно ничего не получать от этой подписки. Для других она продолжит работать.'}
+              {status?.field === 'enabled' && status.kind === 'saved' && (
+                <span className="settings__saved"> ✓ Сохранено</span>
               )}
-              {status?.field === 'enabled' && status.kind === 'saved' && <span className="settings__saved"> ✓ Сохранено</span>}
             </p>
             {failure('enabled') && <p className="settings__failure">{failure('enabled')}</p>}
           </div>
@@ -145,7 +164,8 @@ export function SettingsTab({ group }: { group: Subscription }): JSX.Element {
         </h2>
         {!own && (
           <p className="settings__hint settings__hint--lead">
-            Эти настройки только ваши: они не влияют на владельца и других участников. Уведомления приходят вам в Telegram.
+            Эти настройки только ваши: они не влияют на владельца и других участников. Уведомления
+            приходят вам в Telegram.
           </p>
         )}
         <div className="settings__fields">
@@ -155,7 +175,9 @@ export function SettingsTab({ group }: { group: Subscription }): JSX.Element {
             value={group.delivery_mode}
             hint={hint('delivery', DELIVERY_HINT[group.delivery_mode])}
             error={failure('delivery')}
-            onChange={(event) => update('delivery', { delivery_mode: event.target.value as DeliveryMode })}
+            onChange={(event) =>
+              update('delivery', { delivery_mode: event.target.value as DeliveryMode })
+            }
           >
             <option value="instant">Сразу</option>
             <option value="digest">Сводкой</option>
@@ -182,7 +204,9 @@ export function SettingsTab({ group }: { group: Subscription }): JSX.Element {
               checked={quietEnabled}
               onChange={(event) => {
                 setQuietEnabled(event.target.checked);
-                update('quiet', { quiet_hours: event.target.checked ? { from: quietFrom, to: quietTo } : null });
+                update('quiet', {
+                  quiet_hours: event.target.checked ? { from: quietFrom, to: quietTo } : null,
+                });
               }}
             />
             {quietEnabled && (
@@ -206,7 +230,10 @@ export function SettingsTab({ group }: { group: Subscription }): JSX.Element {
               </div>
             )}
             <p className="settings__hint">
-              {hint('quiet', 'В этом окне уведомления не приходят. Накопленное придёт первой же сводкой после окончания тишины.')}
+              {hint(
+                'quiet',
+                'В этом окне уведомления не приходят. Накопленное придёт первой же сводкой после окончания тишины.',
+              )}
             </p>
             {failure('quiet') && <p className="settings__failure">{failure('quiet')}</p>}
           </div>
@@ -241,7 +268,10 @@ export function SettingsTab({ group }: { group: Subscription }): JSX.Element {
               max={168}
               label="Схлопывать дубли в пределах, часов"
               defaultValue={group.dedup_window_hours}
-              hint={hint('dedup', 'Один и тот же пост из нескольких источников даёт одну запись. 0 — не схлопывать.')}
+              hint={hint(
+                'dedup',
+                'Один и тот же пост из нескольких источников даёт одну запись. 0 — не схлопывать.',
+              )}
               error={failure('dedup')}
               onBlur={saveNumber('dedup', group.dedup_window_hours, 'dedup_window_hours')}
             />
@@ -264,7 +294,9 @@ export function SettingsTab({ group }: { group: Subscription }): JSX.Element {
           <h2 className="settings__heading" id="settings-storage">
             Опрос и хранение
           </h2>
-          <p className="settings__hint settings__hint--lead">Общие параметры подписки задаёт владелец, поэтому здесь они только для чтения.</p>
+          <p className="settings__hint settings__hint--lead">
+            Общие параметры подписки задаёт владелец, поэтому здесь они только для чтения.
+          </p>
           <ul className="settings__facts">
             <li>Источники опрашиваются раз в {formatInterval(group.poll_interval_sec)}.</li>
             <li>
@@ -296,7 +328,8 @@ export function SettingsTab({ group }: { group: Subscription }): JSX.Element {
           {own && group.member_count > 0 && (
             <>
               {' '}
-              Сейчас ею пользуются ещё {group.member_count} {plural(group.member_count, MEMBER_FORMS)}: они тоже её потеряют.
+              Сейчас ею пользуются ещё {group.member_count}{' '}
+              {plural(group.member_count, MEMBER_FORMS)}: они тоже её потеряют.
             </>
           )}
         </p>
@@ -325,15 +358,16 @@ export function SettingsTab({ group }: { group: Subscription }): JSX.Element {
             {group.member_count > 0 && (
               <>
                 {' '}
-                Её потеряют и {group.member_count} {plural(group.member_count, MEMBER_FORMS)}, у которых она подключена.
+                Её потеряют и {group.member_count} {plural(group.member_count, MEMBER_FORMS)}, у
+                которых она подключена.
               </>
             )}{' '}
             Это нельзя отменить.
           </>
         ) : (
           <>
-            Подписка «{group.name}» пропадёт из вашего списка вместе с вашими непрочитанными. У владельца она останется. Вернуться можно, только если
-            владелец добавит вас снова.
+            Подписка «{group.name}» пропадёт из вашего списка вместе с вашими непрочитанными. У
+            владельца она останется. Вернуться можно, только если владелец добавит вас снова.
           </>
         )}
       </ConfirmDialog>
@@ -346,9 +380,22 @@ function formatInterval(seconds: number): string {
   return seconds % 60 === 0 ? `${seconds / 60} мин` : `${seconds} с`;
 }
 
-function HourSelect({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }): JSX.Element {
+function HourSelect({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  onChange: (value: number) => void;
+}): JSX.Element {
   return (
-    <Select className="settings__hour" label={label} value={value} onChange={(event) => onChange(Number(event.target.value))}>
+    <Select
+      className="settings__hour"
+      label={label}
+      value={value}
+      onChange={(event) => onChange(Number(event.target.value))}
+    >
       {Array.from({ length: 24 }, (_, hour) => (
         <option key={hour} value={hour}>
           {String(hour).padStart(2, '0')}:00

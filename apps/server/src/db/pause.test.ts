@@ -9,8 +9,11 @@ import { nowSec } from './types.js';
 let app: FastifyInstance;
 let cookie: string;
 
-const as = (options: { method: 'GET' | 'POST' | 'PATCH'; url: string; payload?: Record<string, unknown> }) =>
-  app.inject({ ...options, headers: { cookie: `${SESSION_COOKIE}=${cookie}` } });
+const as = (options: {
+  method: 'GET' | 'POST' | 'PATCH';
+  url: string;
+  payload?: Record<string, unknown>;
+}) => app.inject({ ...options, headers: { cookie: `${SESSION_COOKIE}=${cookie}` } });
 
 beforeAll(async () => {
   app = await buildApp();
@@ -32,7 +35,8 @@ beforeEach(() => {
 });
 
 async function subscription(name: string): Promise<number> {
-  return (await as({ method: 'POST', url: '/api/subscriptions', payload: { name } })).json().id as number;
+  return (await as({ method: 'POST', url: '/api/subscriptions', payload: { name } })).json()
+    .id as number;
 }
 
 /** Резолвленный источник, которому уже пора на проверку. */
@@ -88,9 +92,15 @@ describe('пауза подписки', () => {
     await setEnabled(id, false);
 
     const db = getDb();
-    expect(db.prepare('SELECT count(*) c FROM group_sources WHERE subscription_id = ?').get(id)).toEqual({ c: 1 });
-    expect(db.prepare('SELECT count(*) c FROM keywords WHERE subscription_id = ?').get(id)).toEqual({ c: 1 });
-    expect(db.prepare('SELECT count(*) c FROM matches WHERE subscription_id = ?').get(id)).toEqual({ c: 1 });
+    expect(
+      db.prepare('SELECT count(*) c FROM group_sources WHERE subscription_id = ?').get(id),
+    ).toEqual({ c: 1 });
+    expect(db.prepare('SELECT count(*) c FROM keywords WHERE subscription_id = ?').get(id)).toEqual(
+      { c: 1 },
+    );
+    expect(db.prepare('SELECT count(*) c FROM matches WHERE subscription_id = ?').get(id)).toEqual({
+      c: 1,
+    });
   });
 
   it('включение ставит отсечку, чтобы не подтягивать накопленное за паузу', async () => {
@@ -112,7 +122,11 @@ describe('пауза подписки', () => {
     await setEnabled(id, true);
     const resumed = getSubscription(id)?.resumed_at;
 
-    await as({ method: 'PATCH', url: `/api/subscriptions/${id}`, payload: { enabled: true, name: 'Другое' } });
+    await as({
+      method: 'PATCH',
+      url: `/api/subscriptions/${id}`,
+      payload: { enabled: true, name: 'Другое' },
+    });
 
     expect(getSubscription(id)?.resumed_at).toBe(resumed);
   });

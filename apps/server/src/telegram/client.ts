@@ -35,7 +35,9 @@ export async function getClient(): Promise<TelegramClient> {
   await created.connect();
 
   if (!(await created.isUserAuthorized())) {
-    throw new UserError('Сессия Telegram недействительна или отозвана. Выполните `pnpm tg:login` заново.');
+    throw new UserError(
+      'Сессия Telegram недействительна или отозвана. Выполните `pnpm tg:login` заново.',
+    );
   }
 
   client = created;

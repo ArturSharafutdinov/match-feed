@@ -15,17 +15,19 @@ const STRANGER = 2;
 let app: FastifyInstance;
 const cookies: Record<number, string> = {};
 
-const as = (userId: number) => (options: {
-  method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
-  url: string;
-  payload?: Record<string, unknown>;
-}) => app.inject({ ...options, headers: { cookie: `${SESSION_COOKIE}=${cookies[userId]}` } });
+const as =
+  (userId: number) =>
+  (options: {
+    method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+    url: string;
+    payload?: Record<string, unknown>;
+  }) =>
+    app.inject({ ...options, headers: { cookie: `${SESSION_COOKIE}=${cookies[userId]}` } });
 
-const withToken = (token: string) => (options: {
-  method: 'GET' | 'POST';
-  url: string;
-  payload?: Record<string, unknown>;
-}) => app.inject({ ...options, headers: { authorization: `Bearer ${token}` } });
+const withToken =
+  (token: string) =>
+  (options: { method: 'GET' | 'POST'; url: string; payload?: Record<string, unknown> }) =>
+    app.inject({ ...options, headers: { authorization: `Bearer ${token}` } });
 
 beforeAll(async () => {
   app = await buildApp();
@@ -113,13 +115,17 @@ describe('токены потребителей', () => {
 
     expect(token).toMatch(/^mf_[A-Za-z0-9_-]{43}$/);
 
-    const stored = getDb().prepare('SELECT token_hash FROM consumers WHERE id = ?').get(consumer.id) as {
+    const stored = getDb()
+      .prepare('SELECT token_hash FROM consumers WHERE id = ?')
+      .get(consumer.id) as {
       token_hash: string;
     };
     expect(stored.token_hash).toBe(createHash('sha256').update(token).digest('hex'));
     expect(JSON.stringify(stored)).not.toContain(token);
 
-    const listed = (await as(OWNER)({ method: 'GET', url: `/api/subscriptions/${id}/consumers` })).json();
+    const listed = (
+      await as(OWNER)({ method: 'GET', url: `/api/subscriptions/${id}/consumers` })
+    ).json();
     expect(JSON.stringify(listed)).not.toContain(token);
     expect(JSON.stringify(listed)).not.toContain('token_hash');
     expect(listed.consumers).toHaveLength(1);
@@ -131,7 +137,11 @@ describe('токены потребителей', () => {
 
     for (const request of [
       { method: 'GET' as const, url: `/api/subscriptions/${id}/consumers` },
-      { method: 'POST' as const, url: `/api/subscriptions/${id}/consumers`, payload: { name: 'x' } },
+      {
+        method: 'POST' as const,
+        url: `/api/subscriptions/${id}/consumers`,
+        payload: { name: 'x' },
+      },
       { method: 'POST' as const, url: `/api/consumers/${consumer.id}/revoke` },
       { method: 'DELETE' as const, url: `/api/consumers/${consumer.id}` },
       { method: 'POST' as const, url: `/api/subscriptions/${id}/backfill` },
@@ -149,12 +159,16 @@ describe('токены потребителей', () => {
 
     expect((await call({ method: 'GET', url: '/api/export/v1/status' })).statusCode).toBe(200);
 
-    expect((await as(OWNER)({ method: 'POST', url: `/api/consumers/${consumer.id}/revoke` })).statusCode).toBe(204);
+    expect(
+      (await as(OWNER)({ method: 'POST', url: `/api/consumers/${consumer.id}/revoke` })).statusCode,
+    ).toBe(204);
     const revoked = await call({ method: 'GET', url: '/api/export/v1/status' });
     expect(revoked.statusCode).toBe(403);
     expect(revoked.json().code).toBe('revoked');
 
-    expect((await as(OWNER)({ method: 'DELETE', url: `/api/consumers/${consumer.id}` })).statusCode).toBe(204);
+    expect(
+      (await as(OWNER)({ method: 'DELETE', url: `/api/consumers/${consumer.id}` })).statusCode,
+    ).toBe(204);
     const gone = await call({ method: 'GET', url: '/api/export/v1/status' });
     expect(gone.statusCode).toBe(401);
   });
@@ -198,7 +212,9 @@ describe('авторизация выдачи', () => {
     const { token, consumer } = await createConsumer(id);
     await withToken(token)({ method: 'GET', url: '/api/export/v1/posts' });
 
-    const row = getDb().prepare('SELECT last_seen_at FROM consumers WHERE id = ?').get(consumer.id) as {
+    const row = getDb()
+      .prepare('SELECT last_seen_at FROM consumers WHERE id = ?')
+      .get(consumer.id) as {
       last_seen_at: number | null;
     };
     expect(row.last_seen_at).not.toBeNull();
@@ -210,7 +226,8 @@ describe('авторизация выдачи', () => {
     const call = withToken(token);
 
     let last = await call({ method: 'GET', url: '/api/export/v1/status' });
-    for (let i = 0; i < 300; i++) last = await call({ method: 'GET', url: '/api/export/v1/status' });
+    for (let i = 0; i < 300; i++)
+      last = await call({ method: 'GET', url: '/api/export/v1/status' });
 
     expect(last.statusCode).toBe(429);
     expect(last.json().code).toBe('rate_limited');
@@ -307,11 +324,15 @@ describe('GET /posts', () => {
     expect(page1.has_more).toBe(true);
     expect(page1.next_cursor).toBe(ids[1]);
 
-    const page2 = (await call({ method: 'GET', url: `/api/export/v1/posts?limit=2&after=${page1.next_cursor}` })).json();
+    const page2 = (
+      await call({ method: 'GET', url: `/api/export/v1/posts?limit=2&after=${page1.next_cursor}` })
+    ).json();
     expect(page2.items.map((item: { id: number }) => item.id)).toEqual(ids.slice(2, 4));
     expect(page2.has_more).toBe(true);
 
-    const page3 = (await call({ method: 'GET', url: `/api/export/v1/posts?limit=2&after=${page2.next_cursor}` })).json();
+    const page3 = (
+      await call({ method: 'GET', url: `/api/export/v1/posts?limit=2&after=${page2.next_cursor}` })
+    ).json();
     expect(page3.items.map((item: { id: number }) => item.id)).toEqual([ids[4]]);
     expect(page3.has_more).toBe(false);
   });
@@ -320,7 +341,9 @@ describe('GET /posts', () => {
     const id = await createSubscription();
     const { token } = await createConsumer(id);
 
-    const body = (await withToken(token)({ method: 'GET', url: '/api/export/v1/posts?after=42' })).json();
+    const body = (
+      await withToken(token)({ method: 'GET', url: '/api/export/v1/posts?after=42' })
+    ).json();
 
     expect(body).toEqual({ items: [], next_cursor: 42, has_more: false, gap: false });
   });
@@ -348,7 +371,9 @@ describe('GET /posts', () => {
 
     await withToken(token)({ method: 'GET', url: '/api/export/v1/posts' });
 
-    const row = getDb().prepare('SELECT cursor FROM consumers WHERE id = ?').get(consumer.id) as { cursor: number };
+    const row = getDb().prepare('SELECT cursor FROM consumers WHERE id = ?').get(consumer.id) as {
+      cursor: number;
+    };
     expect(row.cursor).toBe(0);
   });
 
@@ -357,12 +382,21 @@ describe('GET /posts', () => {
     const { token } = await createConsumer(id);
     const call = withToken(token);
 
-    for (const query of ['limit=0', 'limit=501', 'limit=abc', 'after=-1', 'after=abc', 'limit=1.5']) {
+    for (const query of [
+      'limit=0',
+      'limit=501',
+      'limit=abc',
+      'after=-1',
+      'after=abc',
+      'limit=1.5',
+    ]) {
       const response = await call({ method: 'GET', url: `/api/export/v1/posts?${query}` });
       expect(response.statusCode, query).toBe(400);
       expect(response.json().code, query).toBe('bad_request');
     }
-    expect((await call({ method: 'GET', url: '/api/export/v1/posts?limit=500' })).statusCode).toBe(200);
+    expect((await call({ method: 'GET', url: '/api/export/v1/posts?limit=500' })).statusCode).toBe(
+      200,
+    );
   });
 
   it('помечает gap, если запрошенное место ниже удалённого чисткой', async () => {
@@ -371,9 +405,15 @@ describe('GET /posts', () => {
     const { token } = await createConsumer(id);
     const call = withToken(token);
 
-    expect((await call({ method: 'GET', url: '/api/export/v1/posts?after=0' })).json().gap).toBe(true);
-    expect((await call({ method: 'GET', url: '/api/export/v1/posts?after=9' })).json().gap).toBe(true);
-    expect((await call({ method: 'GET', url: '/api/export/v1/posts?after=10' })).json().gap).toBe(false);
+    expect((await call({ method: 'GET', url: '/api/export/v1/posts?after=0' })).json().gap).toBe(
+      true,
+    );
+    expect((await call({ method: 'GET', url: '/api/export/v1/posts?after=9' })).json().gap).toBe(
+      true,
+    );
+    expect((await call({ method: 'GET', url: '/api/export/v1/posts?after=10' })).json().gap).toBe(
+      false,
+    );
   });
 });
 
@@ -385,7 +425,9 @@ describe('POST /ack', () => {
     const { token } = await createConsumer(id);
     const call = withToken(token);
 
-    expect((await call({ method: 'POST', url: '/api/export/v1/ack', payload: { cursor: b } })).json()).toEqual({
+    expect(
+      (await call({ method: 'POST', url: '/api/export/v1/ack', payload: { cursor: b } })).json(),
+    ).toEqual({
       cursor: b,
     });
     // Запоздавшее подтверждение раннего поста — не ошибка и ничего не откатывает.
@@ -407,7 +449,9 @@ describe('POST /ack', () => {
 
     expect(response.statusCode).toBe(400);
     expect(response.json().code).toBe('cursor_ahead');
-    const row = getDb().prepare('SELECT cursor FROM consumers WHERE id = ?').get(consumer.id) as { cursor: number };
+    const row = getDb().prepare('SELECT cursor FROM consumers WHERE id = ?').get(consumer.id) as {
+      cursor: number;
+    };
     expect(row.cursor).toBe(0);
   });
 
@@ -429,9 +473,15 @@ describe('POST /ack', () => {
     const first = await createConsumer(id, 'первый');
     const second = await createConsumer(id, 'второй');
 
-    await withToken(first.token)({ method: 'POST', url: '/api/export/v1/ack', payload: { cursor: last } });
+    await withToken(first.token)({
+      method: 'POST',
+      url: '/api/export/v1/ack',
+      payload: { cursor: last },
+    });
 
-    const status = (await withToken(second.token)({ method: 'GET', url: '/api/export/v1/status' })).json();
+    const status = (
+      await withToken(second.token)({ method: 'GET', url: '/api/export/v1/status' })
+    ).json();
     expect(status.cursor).toBe(0);
     expect(status.lag).toBe(1);
   });
@@ -470,7 +520,9 @@ describe('GET /status', () => {
     const id = await createSubscription();
     const sourceId = seedSource(id);
     getDb().prepare('UPDATE subscriptions SET backfill_days = 30 WHERE id = ?').run(id);
-    getDb().prepare("UPDATE group_sources SET backfill_state = 'running' WHERE source_id = ?").run(sourceId);
+    getDb()
+      .prepare("UPDATE group_sources SET backfill_state = 'running' WHERE source_id = ?")
+      .run(sourceId);
     const { token } = await createConsumer(id);
 
     const status = (await withToken(token)({ method: 'GET', url: '/api/export/v1/status' })).json();
@@ -497,7 +549,9 @@ describe('GET /status', () => {
     const id = await createSubscription();
     const sourceId = seedSource(id);
     getDb()
-      .prepare("UPDATE group_sources SET backfill_state = 'failed', backfill_error = 'нет доступа' WHERE source_id = ?")
+      .prepare(
+        "UPDATE group_sources SET backfill_state = 'failed', backfill_error = 'нет доступа' WHERE source_id = ?",
+      )
       .run(sourceId);
     const { token } = await createConsumer(id);
 
@@ -510,7 +564,9 @@ describe('стартовая выгрузка: постановка в очер�
   const states = (subscriptionId: number) =>
     (
       getDb()
-        .prepare('SELECT backfill_state s, backfill_pending p FROM group_sources WHERE subscription_id = ?')
+        .prepare(
+          'SELECT backfill_state s, backfill_pending p FROM group_sources WHERE subscription_id = ?',
+        )
         .all(subscriptionId) as { s: string; p: number }[]
     ).map((row) => `${row.s}/${row.p}`);
 
@@ -539,8 +595,12 @@ describe('стартовая выгрузка: постановка в очер�
     const done = seedSource(id, 'done');
     const failed = seedSource(id, 'failed');
     getDb().prepare('UPDATE subscriptions SET backfill_days = 30 WHERE id = ?').run(id);
-    getDb().prepare("UPDATE group_sources SET backfill_state = 'done' WHERE source_id = ?").run(done);
-    getDb().prepare("UPDATE group_sources SET backfill_state = 'failed' WHERE source_id = ?").run(failed);
+    getDb()
+      .prepare("UPDATE group_sources SET backfill_state = 'done' WHERE source_id = ?")
+      .run(done);
+    getDb()
+      .prepare("UPDATE group_sources SET backfill_state = 'failed' WHERE source_id = ?")
+      .run(failed);
 
     await createConsumer(id);
 
@@ -554,8 +614,16 @@ describe('стартовая выгрузка: постановка в очер�
     const without = await createSubscription('Без');
     seedSource(without, 'b');
 
-    await as(OWNER)({ method: 'PATCH', url: `/api/subscriptions/${withConsumer}`, payload: { backfill_days: 30 } });
-    await as(OWNER)({ method: 'PATCH', url: `/api/subscriptions/${without}`, payload: { backfill_days: 30 } });
+    await as(OWNER)({
+      method: 'PATCH',
+      url: `/api/subscriptions/${withConsumer}`,
+      payload: { backfill_days: 30 },
+    });
+    await as(OWNER)({
+      method: 'PATCH',
+      url: `/api/subscriptions/${without}`,
+      payload: { backfill_days: 30 },
+    });
 
     expect(states(withConsumer)).toEqual(['pending/0']);
     expect(states(without)).toEqual(['none/0']);
@@ -565,10 +633,18 @@ describe('стартовая выгрузка: постановка в очер�
     const id = await createSubscription();
 
     for (const value of [-1, 91, 1.5]) {
-      const response = await as(OWNER)({ method: 'PATCH', url: `/api/subscriptions/${id}`, payload: { backfill_days: value } });
+      const response = await as(OWNER)({
+        method: 'PATCH',
+        url: `/api/subscriptions/${id}`,
+        payload: { backfill_days: value },
+      });
       expect(response.statusCode, String(value)).toBe(400);
     }
-    const ok = await as(OWNER)({ method: 'PATCH', url: `/api/subscriptions/${id}`, payload: { backfill_days: 90 } });
+    const ok = await as(OWNER)({
+      method: 'PATCH',
+      url: `/api/subscriptions/${id}`,
+      payload: { backfill_days: 90 },
+    });
     expect(ok.json().backfill_days).toBe(90);
   });
 
@@ -587,7 +663,11 @@ describe('стартовая выгрузка: постановка в очер�
     getDb().prepare('UPDATE subscriptions SET backfill_days = 30 WHERE id = ?').run(id);
     const known = knownSource();
 
-    await as(OWNER)({ method: 'POST', url: `/api/subscriptions/${id}/sources`, payload: { source_id: known } });
+    await as(OWNER)({
+      method: 'POST',
+      url: `/api/subscriptions/${id}/sources`,
+      payload: { source_id: known },
+    });
 
     expect(states(id)).toEqual(['pending/0']);
   });
@@ -596,7 +676,11 @@ describe('стартовая выгрузка: постановка в очер�
     const id = await createSubscription();
     const known = knownSource();
 
-    await as(OWNER)({ method: 'POST', url: `/api/subscriptions/${id}/sources`, payload: { source_id: known } });
+    await as(OWNER)({
+      method: 'POST',
+      url: `/api/subscriptions/${id}/sources`,
+      payload: { source_id: known },
+    });
 
     expect(states(id)).toEqual(['none/1']);
   });
@@ -606,14 +690,20 @@ describe('стартовая выгрузка: постановка в очер�
     const a = seedSource(id, 'a');
     seedSource(id, 'b');
     getDb().prepare('UPDATE subscriptions SET backfill_days = 7 WHERE id = ?').run(id);
-    getDb().prepare("UPDATE group_sources SET backfill_state = 'failed', backfill_error = 'x' WHERE source_id = ?").run(a);
+    getDb()
+      .prepare(
+        "UPDATE group_sources SET backfill_state = 'failed', backfill_error = 'x' WHERE source_id = ?",
+      )
+      .run(a);
 
     const response = await as(OWNER)({ method: 'POST', url: `/api/subscriptions/${id}/backfill` });
 
     expect(response.statusCode).toBe(202);
     expect(response.json()).toEqual({ queued: 2 });
     expect(states(id)).toEqual(['pending/0', 'pending/0']);
-    const error = getDb().prepare('SELECT backfill_error e FROM group_sources WHERE source_id = ?').get(a) as { e: string | null };
+    const error = getDb()
+      .prepare('SELECT backfill_error e FROM group_sources WHERE source_id = ?')
+      .get(a) as { e: string | null };
     expect(error.e).toBeNull();
   });
 });
@@ -625,11 +715,20 @@ describe('список потребителей', () => {
     addMatch(id, sourceId);
     addMatch(id, sourceId);
     const { consumer } = await createConsumer(id);
-    getDb().prepare("UPDATE group_sources SET backfill_state = 'done' WHERE source_id = ?").run(sourceId);
+    getDb()
+      .prepare("UPDATE group_sources SET backfill_state = 'done' WHERE source_id = ?")
+      .run(sourceId);
 
-    const body = (await as(OWNER)({ method: 'GET', url: `/api/subscriptions/${id}/consumers` })).json();
+    const body = (
+      await as(OWNER)({ method: 'GET', url: `/api/subscriptions/${id}/consumers` })
+    ).json();
 
-    expect(body.consumers[0]).toMatchObject({ id: consumer.id, name: 'jobs-parser', lag: 2, active: true });
+    expect(body.consumers[0]).toMatchObject({
+      id: consumer.id,
+      name: 'jobs-parser',
+      lag: 2,
+      active: true,
+    });
     expect(body.backfill).toEqual({ total: 1, done: 1, active: 0, failed: 0 });
     expect(nowSec() - body.consumers[0].created_at).toBeLessThan(5);
   });

@@ -2,7 +2,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../app.js';
 import { getDb } from '../db/index.js';
-import { createSession, SESSION_COOKIE, createLoginCode, requestLogin, confirmLogin } from './session.js';
+import {
+  createSession,
+  SESSION_COOKIE,
+  createLoginCode,
+  requestLogin,
+  confirmLogin,
+} from './session.js';
 import { createInvite, registerWithInvite, resolveUser } from './users.js';
 
 let app: FastifyInstance;
@@ -78,7 +84,11 @@ const confirmedBy = (code: string, userId: number): void => {
 };
 
 const poll = (code: string, secret: string) =>
-  anonymous({ method: 'GET', url: `/api/auth/poll?code=${code}`, headers: { 'x-login-secret': secret } });
+  anonymous({
+    method: 'GET',
+    url: `/api/auth/poll?code=${code}`,
+    headers: { 'x-login-secret': secret },
+  });
 
 describe('доступ без сессии', () => {
   it('закрыт для рабочих запросов', async () => {
@@ -171,15 +181,20 @@ describe('изоляция источников', () => {
   it('чужую привязку нельзя изменить или удалить', async () => {
     const foreign = await groupOf(2, 'Чужая');
     seedSource(foreign, 'beta');
-    const bindingId = (
-      getDb().prepare('SELECT id FROM group_sources').get() as { id: number }
-    ).id;
+    const bindingId = (getDb().prepare('SELECT id FROM group_sources').get() as { id: number }).id;
 
     expect(
-      (await as(1)({ method: 'PATCH', url: `/api/bindings/${bindingId}`, payload: { enabled: false } }))
-        .statusCode,
+      (
+        await as(1)({
+          method: 'PATCH',
+          url: `/api/bindings/${bindingId}`,
+          payload: { enabled: false },
+        })
+      ).statusCode,
     ).toBe(404);
-    expect((await as(1)({ method: 'DELETE', url: `/api/bindings/${bindingId}` })).statusCode).toBe(404);
+    expect((await as(1)({ method: 'DELETE', url: `/api/bindings/${bindingId}` })).statusCode).toBe(
+      404,
+    );
     expect(getDb().prepare('SELECT COUNT(*) AS n FROM group_sources').get()).toEqual({ n: 1 });
   });
 
@@ -188,7 +203,9 @@ describe('изоляция источников', () => {
     const foreign = await groupOf(2, 'Чужая');
     const sourceId = seedSource(mine, 'shared');
     getDb()
-      .prepare('INSERT INTO group_sources (subscription_id, source_id, created_at) VALUES (?, ?, 0)')
+      .prepare(
+        'INSERT INTO group_sources (subscription_id, source_id, created_at) VALUES (?, ?, 0)',
+      )
       .run(foreign, sourceId);
 
     expect(getDb().prepare('SELECT COUNT(*) AS n FROM sources').get()).toEqual({ n: 1 });
@@ -278,9 +295,7 @@ describe('вход и приглашения', () => {
     const identity = { telegramUserId: 'tg9', telegramChatId: 'chat9', displayName: 'Новый' };
 
     expect(registerWithInvite(invite.code, identity)).not.toBeNull();
-    expect(
-      registerWithInvite(invite.code, { ...identity, telegramUserId: 'tg10' }),
-    ).toBeNull();
+    expect(registerWithInvite(invite.code, { ...identity, telegramUserId: 'tg10' })).toBeNull();
   });
 
   it('без приглашения аккаунт не создаётся, когда владелец уже занят', () => {
@@ -292,7 +307,7 @@ describe('вход и приглашения', () => {
 
   it('первый вошедший занимает запись владельца и получает права администратора', () => {
     const db = getDb();
-    db.exec("DELETE FROM sessions; DELETE FROM users;");
+    db.exec('DELETE FROM sessions; DELETE FROM users;');
     db.prepare('INSERT INTO users (id, created_at) VALUES (1, 0)').run();
 
     const user = resolveUser({ telegramUserId: 'tg1', telegramChatId: 'c1', displayName: 'Артур' });

@@ -103,7 +103,12 @@ function withLink<T extends { code: string }>(invite: T): T & { link: string | n
   return { ...invite, link: bot ? `https://t.me/${bot}?start=${invite.code}` : null };
 }
 
-function publicUser(user: { id: number; display_name: string | null; is_admin: number; telegram_chat_id: string | null }) {
+function publicUser(user: {
+  id: number;
+  display_name: string | null;
+  is_admin: number;
+  telegram_chat_id: string | null;
+}) {
   return {
     id: user.id,
     name: user.display_name,

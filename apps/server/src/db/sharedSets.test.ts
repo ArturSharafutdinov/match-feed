@@ -59,8 +59,9 @@ function seedSource(subscriptionId: number, username: string): number {
 }
 
 async function setWith(userId: number, name: string, sourceIds: number[]): Promise<number> {
-  const setId = (await as(userId)({ method: 'POST', url: '/api/source-sets', payload: { name } })).json()
-    .id as number;
+  const setId = (
+    await as(userId)({ method: 'POST', url: '/api/source-sets', payload: { name } })
+  ).json().id as number;
   for (const sourceId of sourceIds) {
     await as(userId)({
       method: 'POST',
@@ -98,7 +99,10 @@ describe('общие наборы источников', () => {
 
   it('опубликованный набор виден всем и подключается', async () => {
     const mine = await subscriptionOf(1, 'Моя');
-    const set = await setWith(1, 'Барахолки', [seedSource(mine, 'alpha'), seedSource(mine, 'beta')]);
+    const set = await setWith(1, 'Барахолки', [
+      seedSource(mine, 'alpha'),
+      seedSource(mine, 'beta'),
+    ]);
     await publish(1, set, true);
 
     const visible = await listSets(2);

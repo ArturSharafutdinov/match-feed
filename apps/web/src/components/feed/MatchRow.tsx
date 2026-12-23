@@ -27,8 +27,16 @@ export function MatchRow({ match, selected, onSelect, onRead }: MatchRowProps): 
   const duplicates = match.duplicate_count;
 
   return (
-    <li className={cx('match-row', unread ? 'is-unread' : 'is-read', selected && 'is-selected')} id={`match-${match.id}`}>
-      <button type="button" className="match-row__main" aria-current={selected ? 'true' : undefined} onClick={onSelect}>
+    <li
+      className={cx('match-row', unread ? 'is-unread' : 'is-read', selected && 'is-selected')}
+      id={`match-${match.id}`}
+    >
+      <button
+        type="button"
+        className="match-row__main"
+        aria-current={selected ? 'true' : undefined}
+        onClick={onSelect}
+      >
         <Avatar name={name} />
         <span className="match-row__body">
           <span className="match-row__head">
@@ -37,7 +45,11 @@ export function MatchRow({ match, selected, onSelect, onRead }: MatchRowProps): 
           </span>
           <span className="match-row__text">
             {highlight(match.text, termsOf(match)).map((part, index) =>
-              part.hit ? <mark key={index}>{part.text}</mark> : <span key={index}>{part.text}</span>,
+              part.hit ? (
+                <mark key={index}>{part.text}</mark>
+              ) : (
+                <span key={index}>{part.text}</span>
+              ),
             )}
           </span>
           <span className="match-row__meta">

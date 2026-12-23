@@ -50,7 +50,8 @@ export function SetRow({ set, onChange }: { set: SourceSet; onChange: () => void
   const inSetIds = new Set(members.map((source) => source.id));
   const available = mine ? (known ?? []).filter((source) => !inSetIds.has(source.id)) : [];
 
-  const publish = (next: boolean) => act.mutate(() => api.updateSourceSet(set.id, { is_shared: next }));
+  const publish = (next: boolean) =>
+    act.mutate(() => api.updateSourceSet(set.id, { is_shared: next }));
 
   const deleteText = [
     `Набор «${set.name}» удалится.`,
@@ -74,7 +75,8 @@ export function SetRow({ set, onChange }: { set: SourceSet; onChange: () => void
             <span className="set-row__meta">
               <span>
                 {set.source_count} {plural(set.source_count, SOURCE_FORMS)}
-                {set.subscription_count > 0 && `, в ${set.subscription_count} ${plural(set.subscription_count, SUBSCRIPTION_FORMS)}`}
+                {set.subscription_count > 0 &&
+                  `, в ${set.subscription_count} ${plural(set.subscription_count, SUBSCRIPTION_FORMS)}`}
               </span>
               {!mine && <Pill>от {set.owner_name ?? 'другого участника'}</Pill>}
               {mine && set.is_shared === 1 && <Pill variant="soft">общий</Pill>}
@@ -90,14 +92,17 @@ export function SetRow({ set, onChange }: { set: SourceSet; onChange: () => void
             disabled={act.isPending}
             label="общий"
             accessibleName={`Набор «${set.name}»: общий`}
-            onChange={(next) => (!next && set.used_by_others > 0 ? setDialog('unpublish') : publish(next))}
+            onChange={(next) =>
+              !next && set.used_by_others > 0 ? setDialog('unpublish') : publish(next)
+            }
           />
         )
       }
     >
       {mine && set.is_shared === 1 && (
         <p className="set-row__line">
-          Набор виден всем участникам. Они могут подключить его к своим подпискам, но менять состав можете только вы — ваши изменения доезжают до них сами.
+          Набор виден всем участникам. Они могут подключить его к своим подпискам, но менять состав
+          можете только вы — ваши изменения доезжают до них сами.
           {set.used_by_others > 0 && ` Сейчас подключён у других: ${set.used_by_others}.`}
         </p>
       )}
@@ -109,7 +114,9 @@ export function SetRow({ set, onChange }: { set: SourceSet; onChange: () => void
       )}
 
       <h3 className="set-row__title">Состав</h3>
-      <div aria-live="polite">{isLoading && <p className="set-row__status">Загружаю состав…</p>}</div>
+      <div aria-live="polite">
+        {isLoading && <p className="set-row__status">Загружаю состав…</p>}
+      </div>
       {inSet && members.length === 0 && <p className="set-row__status">Набор пуст.</p>}
       {members.length > 0 && (
         <ul className="set-row__list">
@@ -160,7 +167,12 @@ export function SetRow({ set, onChange }: { set: SourceSet; onChange: () => void
       )}
 
       {mine && (
-        <button type="button" className="set-row__delete" disabled={act.isPending} onClick={() => setDialog('delete')}>
+        <button
+          type="button"
+          className="set-row__delete"
+          disabled={act.isPending}
+          onClick={() => setDialog('delete')}
+        >
           Удалить набор
         </button>
       )}
@@ -173,8 +185,9 @@ export function SetRow({ set, onChange }: { set: SourceSet; onChange: () => void
         onConfirm={() => publish(false)}
         onCancel={() => setDialog(null)}
       >
-        Набор «{set.name}» подключён у других участников ({set.used_by_others}). Снятие публикации разорвёт связь: новые источники им больше не прилетят, но уже
-        добавленные останутся в их подписках.
+        Набор «{set.name}» подключён у других участников ({set.used_by_others}). Снятие публикации
+        разорвёт связь: новые источники им больше не прилетят, но уже добавленные останутся в их
+        подписках.
       </ConfirmDialog>
 
       <ConfirmDialog

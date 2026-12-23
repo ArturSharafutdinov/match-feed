@@ -183,7 +183,11 @@ describe('подключение участника', () => {
 
   it('участник начинает с режима доставки владельца', async () => {
     const id = await createSubscription(OWNER);
-    await as(OWNER)({ method: 'PATCH', url: `/api/subscriptions/${id}`, payload: { delivery_mode: 'digest', digest_interval_min: 30 } });
+    await as(OWNER)({
+      method: 'PATCH',
+      url: `/api/subscriptions/${id}`,
+      payload: { delivery_mode: 'digest', digest_interval_min: 30 },
+    });
     await share(id);
 
     const mine = (await listOf(MEMBER))[0];
@@ -233,8 +237,16 @@ describe('доступ на чтение', () => {
     const set = (
       await as(OWNER)({ method: 'POST', url: '/api/source-sets', payload: { name: 'Барахолки' } })
     ).json().id as number;
-    await as(OWNER)({ method: 'POST', url: `/api/source-sets/${set}/sources`, payload: { source_id: sourceId } });
-    await as(OWNER)({ method: 'POST', url: `/api/subscriptions/${id}/source-sets`, payload: { source_set_id: set } });
+    await as(OWNER)({
+      method: 'POST',
+      url: `/api/source-sets/${set}/sources`,
+      payload: { source_id: sourceId },
+    });
+    await as(OWNER)({
+      method: 'POST',
+      url: `/api/subscriptions/${id}/source-sets`,
+      payload: { source_set_id: set },
+    });
     await share(id);
 
     const composition = await as(MEMBER)({ method: 'GET', url: `/api/source-sets/${set}/sources` });
@@ -242,7 +254,9 @@ describe('доступ на чтение', () => {
     expect(composition.json()).toHaveLength(1);
 
     // А постороннему этот набор по-прежнему не показывается.
-    expect((await as(STRANGER)({ method: 'GET', url: `/api/source-sets/${set}/sources` })).statusCode).toBe(404);
+    expect(
+      (await as(STRANGER)({ method: 'GET', url: `/api/source-sets/${set}/sources` })).statusCode,
+    ).toBe(404);
   });
 });
 
@@ -276,7 +290,11 @@ describe('участник не может править', () => {
     for (const call of calls) {
       expect((await as(MEMBER)(call)).statusCode, `${call.method} ${call.url}`).toBe(403);
     }
-    expect(await as(OWNER)({ method: 'GET', url: `/api/subscriptions/${id}/sources` }).then((r) => r.json())).toHaveLength(1);
+    expect(
+      await as(OWNER)({ method: 'GET', url: `/api/subscriptions/${id}/sources` }).then((r) =>
+        r.json(),
+      ),
+    ).toHaveLength(1);
   });
 
   it('ключевые слова: добавить и удалить', async () => {
@@ -309,7 +327,11 @@ describe('участник не может править', () => {
       { method: 'PATCH', url: `/api/subscriptions/${id}`, payload: { retention_days: 1 } },
       { method: 'PATCH', url: `/api/subscriptions/${id}`, payload: { dedup_window_hours: 0 } },
       { method: 'DELETE', url: `/api/subscriptions/${id}` },
-      { method: 'POST', url: `/api/subscriptions/${id}/source-sets`, payload: { source_set_id: 1 } },
+      {
+        method: 'POST',
+        url: `/api/subscriptions/${id}/source-sets`,
+        payload: { source_set_id: 1 },
+      },
       { method: 'GET', url: `/api/subscriptions/${id}/members` },
       { method: 'POST', url: `/api/subscriptions/${id}/members`, payload: { user_id: STRANGER } },
       { method: 'DELETE', url: `/api/subscriptions/${id}/members/${OWNER}` },
@@ -360,7 +382,11 @@ describe('личные настройки участника', () => {
   it('пауза владельца отражается у участника отдельным признаком, не мешая его собственной', async () => {
     const id = await createSubscription(OWNER);
     await share(id);
-    await as(OWNER)({ method: 'PATCH', url: `/api/subscriptions/${id}`, payload: { enabled: false } });
+    await as(OWNER)({
+      method: 'PATCH',
+      url: `/api/subscriptions/${id}`,
+      payload: { enabled: false },
+    });
 
     const mine = (await listOf(MEMBER))[0];
     expect(mine).toMatchObject({ paused_by_owner: 1, enabled: 1 });
@@ -521,7 +547,11 @@ describe('уведомления участника', () => {
     addMatch(id, sourceId);
     seen.stop();
 
-    expect(seen.events.filter(({ userId, event }) => userId === MEMBER && event.type === 'new-match' && event.notify)).toHaveLength(0);
+    expect(
+      seen.events.filter(
+        ({ userId, event }) => userId === MEMBER && event.type === 'new-match' && event.notify,
+      ),
+    ).toHaveLength(0);
     expect((await stats(MEMBER)).unreadTotal).toBe(0);
     // У владельца всё как обычно.
     expect((await stats(OWNER)).unreadTotal).toBe(1);
@@ -546,7 +576,9 @@ describe('уведомления участника', () => {
     const seen = capture();
     runDigestTick();
     seen.stop();
-    expect(seen.events.filter(({ userId, event }) => userId === MEMBER && event.type === 'digest')).toHaveLength(0);
+    expect(
+      seen.events.filter(({ userId, event }) => userId === MEMBER && event.type === 'digest'),
+    ).toHaveLength(0);
   });
 
   it('выход из «тихо» не присылает накопленное', async () => {
@@ -587,7 +619,11 @@ describe('уведомления участника', () => {
     const sourceId = seedSource(id);
     await share(id);
     // Владельцу поток не мешает: у него «тихо», а участник остаётся в «сразу».
-    await as(OWNER)({ method: 'PATCH', url: `/api/subscriptions/${id}`, payload: { delivery_mode: 'silent' } });
+    await as(OWNER)({
+      method: 'PATCH',
+      url: `/api/subscriptions/${id}`,
+      payload: { delivery_mode: 'silent' },
+    });
 
     const seen = capture();
     for (let i = 0; i <= THROTTLE_PER_HOUR; i++) addMatch(id, sourceId);
@@ -607,11 +643,16 @@ describe('отключение и удаление', () => {
     await share(id);
     addMatch(id, sourceId);
 
-    const removed = await as(OWNER)({ method: 'DELETE', url: `/api/subscriptions/${id}/members/${MEMBER}` });
+    const removed = await as(OWNER)({
+      method: 'DELETE',
+      url: `/api/subscriptions/${id}/members/${MEMBER}`,
+    });
     expect(removed.statusCode).toBe(204);
 
     expect(await listOf(MEMBER)).toHaveLength(0);
-    expect((await as(MEMBER)({ method: 'GET', url: `/api/subscriptions/${id}/sources` })).statusCode).toBe(404);
+    expect(
+      (await as(MEMBER)({ method: 'GET', url: `/api/subscriptions/${id}/sources` })).statusCode,
+    ).toBe(404);
     expect((await feed(MEMBER)).items).toHaveLength(0);
     expect(getDb().prepare('SELECT COUNT(*) AS n FROM member_matches').get()).toEqual({ n: 0 });
     // Сама подписка у владельца цела.
@@ -633,19 +674,26 @@ describe('отключение и удаление', () => {
     const id = await createSubscription(OWNER);
     await share(id);
 
-    const response = await as(STRANGER)({ method: 'DELETE', url: `/api/subscriptions/${id}/membership` });
+    const response = await as(STRANGER)({
+      method: 'DELETE',
+      url: `/api/subscriptions/${id}/membership`,
+    });
     expect(response.statusCode).toBe(204);
-    expect((await listOf(MEMBER))).toHaveLength(1);
+    expect(await listOf(MEMBER)).toHaveLength(1);
   });
 
   it('владелец удаляет подписку: участник её теряет', async () => {
     const id = await createSubscription(OWNER);
     await share(id);
 
-    expect((await as(OWNER)({ method: 'DELETE', url: `/api/subscriptions/${id}` })).statusCode).toBe(204);
+    expect(
+      (await as(OWNER)({ method: 'DELETE', url: `/api/subscriptions/${id}` })).statusCode,
+    ).toBe(204);
 
     expect(await listOf(MEMBER)).toHaveLength(0);
-    expect(getDb().prepare('SELECT COUNT(*) AS n FROM subscription_members').get()).toEqual({ n: 0 });
+    expect(getDb().prepare('SELECT COUNT(*) AS n FROM subscription_members').get()).toEqual({
+      n: 0,
+    });
   });
 
   it('вернувшийся участник снова начинает с чистого листа', async () => {
@@ -687,7 +735,11 @@ describe('чистка архива', () => {
     const id = await createSubscription(OWNER);
     const sourceId = seedSource(id);
     await share(id);
-    await as(MEMBER)({ method: 'PATCH', url: `/api/subscriptions/${id}`, payload: { enabled: false } });
+    await as(MEMBER)({
+      method: 'PATCH',
+      url: `/api/subscriptions/${id}`,
+      payload: { enabled: false },
+    });
     addMatch(id, sourceId);
     ageEverything();
 

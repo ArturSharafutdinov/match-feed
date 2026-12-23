@@ -270,9 +270,10 @@ function syncSubscription(subscriptionId: number): void {
         subscriptionId,
         orphan.source_id,
       );
-      db.prepare(
-        'DELETE FROM group_sources WHERE subscription_id = ? AND source_id = ?',
-      ).run(subscriptionId, orphan.source_id);
+      db.prepare('DELETE FROM group_sources WHERE subscription_id = ? AND source_id = ?').run(
+        subscriptionId,
+        orphan.source_id,
+      );
     }
   });
 

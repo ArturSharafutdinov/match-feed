@@ -44,7 +44,9 @@ beforeEach(() => {
     'DELETE FROM matches; DELETE FROM keywords; DELETE FROM group_sources; DELETE FROM sources; DELETE FROM subscriptions; DELETE FROM sessions; DELETE FROM users;',
   );
   getDb()
-    .prepare('INSERT INTO users (id, telegram_user_id, telegram_chat_id, created_at) VALUES (1, ?, ?, 0)')
+    .prepare(
+      'INSERT INTO users (id, telegram_user_id, telegram_chat_id, created_at) VALUES (1, ?, ?, 0)',
+    )
     .run('tg1', 'chat1');
   cookie = createSession(1);
   posts.list = [];
@@ -76,11 +78,18 @@ async function seed(): Promise<{ id: number; source: SourceRow }> {
     'INSERT INTO keywords (subscription_id, source_id, term, kind, created_at) VALUES (?, NULL, ?, ?, 0)',
   ).run(id, 'ps5', 'include');
 
-  return { id, source: db.prepare('SELECT * FROM sources WHERE id = ?').get(sourceId) as SourceRow };
+  return {
+    id,
+    source: db.prepare('SELECT * FROM sources WHERE id = ?').get(sourceId) as SourceRow,
+  };
 }
 
 const matchCount = (id: number) =>
-  (getDb().prepare('SELECT count(*) c FROM matches WHERE subscription_id = ?').get(id) as { c: number }).c;
+  (
+    getDb().prepare('SELECT count(*) c FROM matches WHERE subscription_id = ?').get(id) as {
+      c: number;
+    }
+  ).c;
 
 describe('отсечка после возобновления', () => {
   it('без паузы берёт всё подходящее', async () => {
@@ -96,23 +105,26 @@ describe('отсечка после возобновления', () => {
     const { id, source } = await seed();
     getDb().prepare('UPDATE subscriptions SET resumed_at = 5000 WHERE id = ?').run(id);
 
-    posts.list = [
-      post(1, 'ps5 во время паузы', 4999),
-      post(2, 'ps5 после включения', 5001),
-    ];
+    posts.list = [post(1, 'ps5 во время паузы', 4999), post(2, 'ps5 после включения', 5001)];
 
     await processSource(source);
 
     expect(matchCount(id)).toBe(1);
     expect(
-      (getDb().prepare('SELECT tg_message_id m FROM matches WHERE subscription_id = ?').get(id) as { m: number }).m,
+      (
+        getDb()
+          .prepare('SELECT tg_message_id m FROM matches WHERE subscription_id = ?')
+          .get(id) as { m: number }
+      ).m,
     ).toBe(2);
   });
 
   it('свежепривязанному источнику отсечка не мешает показать историю', async () => {
     const { id, source } = await seed();
     getDb().prepare('UPDATE subscriptions SET resumed_at = 5000 WHERE id = ?').run(id);
-    getDb().prepare('UPDATE group_sources SET backfill_pending = 1 WHERE subscription_id = ?').run(id);
+    getDb()
+      .prepare('UPDATE group_sources SET backfill_pending = 1 WHERE subscription_id = ?')
+      .run(id);
 
     posts.list = [post(1, 'старое ps5', 100)];
 

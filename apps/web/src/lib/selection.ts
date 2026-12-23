@@ -3,7 +3,8 @@ export const MAX_TERM_LENGTH = 100;
 
 const WORD_CHAR = /[\p{L}\p{N}]/u;
 
-const isWordChar = (char: string | undefined): boolean => char !== undefined && WORD_CHAR.test(char);
+const isWordChar = (char: string | undefined): boolean =>
+  char !== undefined && WORD_CHAR.test(char);
 
 /**
  * Слово или фраза из выделения `[start, end)` в тексте.

@@ -12,8 +12,10 @@ interface Shared {
 }
 
 type Excluded = 'children' | 'className' | 'aria-label' | 'title';
-type AsButton = Shared & Omit<ButtonHTMLAttributes<HTMLButtonElement>, Excluded> & { href?: undefined };
-type AsAnchor = Shared & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, Excluded | 'href'> & { href: string };
+type AsButton = Shared &
+  Omit<ButtonHTMLAttributes<HTMLButtonElement>, Excluded> & { href?: undefined };
+type AsAnchor = Shared &
+  Omit<AnchorHTMLAttributes<HTMLAnchorElement>, Excluded | 'href'> & { href: string };
 
 export type IconButtonProps = AsButton | AsAnchor;
 
@@ -22,7 +24,12 @@ export function IconButton(props: IconButtonProps): JSX.Element {
   if (props.href !== undefined) {
     const { label, size = 'md', children, className, ...dom } = props;
     return (
-      <a {...dom} aria-label={label} title={label} className={cx('ui-icon-button', size === 'lg' && 'ui-icon-button--lg', className)}>
+      <a
+        {...dom}
+        aria-label={label}
+        title={label}
+        className={cx('ui-icon-button', size === 'lg' && 'ui-icon-button--lg', className)}
+      >
         {children}
       </a>
     );

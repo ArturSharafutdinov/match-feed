@@ -23,7 +23,16 @@ export interface SwitchProps {
  * Переключатель, который применяется сразу, без кнопки «Сохранить»
  * (в отличие от флажка, который меняет значение формы).
  */
-export function Switch({ checked, onChange, label, hideLabel, accessibleName, disabled, busy, className }: SwitchProps): JSX.Element {
+export function Switch({
+  checked,
+  onChange,
+  label,
+  hideLabel,
+  accessibleName,
+  disabled,
+  busy,
+  className,
+}: SwitchProps): JSX.Element {
   return (
     <button
       type="button"

@@ -42,7 +42,11 @@ beforeEach(() => {
 });
 
 async function subscriptionOf(userId: number, name: string): Promise<number> {
-  const response = await as(userId)({ method: 'POST', url: '/api/subscriptions', payload: { name } });
+  const response = await as(userId)({
+    method: 'POST',
+    url: '/api/subscriptions',
+    payload: { name },
+  });
   return response.json().id as number;
 }
 
@@ -154,7 +158,9 @@ describe('наборы источников', () => {
     const target = await subscriptionOf(1, 'Цель');
     // Тот же самый источник пользователь уже добавил в подписку руками.
     getDb()
-      .prepare('INSERT INTO group_sources (subscription_id, source_id, created_at) VALUES (?, ?, 0)')
+      .prepare(
+        'INSERT INTO group_sources (subscription_id, source_id, created_at) VALUES (?, ?, 0)',
+      )
       .run(target, shared);
     getDb()
       .prepare(
@@ -278,8 +284,13 @@ describe('изоляция наборов', () => {
     const theirSet = await setWith(2, 'Их набор', []);
 
     expect(
-      (await as(1)({ method: 'PATCH', url: `/api/source-sets/${theirSet}`, payload: { name: 'Моё' } }))
-        .statusCode,
+      (
+        await as(1)({
+          method: 'PATCH',
+          url: `/api/source-sets/${theirSet}`,
+          payload: { name: 'Моё' },
+        })
+      ).statusCode,
     ).toBe(404);
     await as(1)({ method: 'DELETE', url: `/api/source-sets/${theirSet}` });
     expect((await as(2)({ method: 'GET', url: '/api/source-sets' })).json()).toHaveLength(1);

@@ -227,7 +227,9 @@
 @media (prefers-reduced-motion: no-preference) {
   @media (max-width: 1023px) {
     .reading-sheet {
-      transition: transform 0.2s ease-out, visibility 0.2s;
+      transition:
+        transform 0.2s ease-out,
+        visibility 0.2s;
     }
   }
 }

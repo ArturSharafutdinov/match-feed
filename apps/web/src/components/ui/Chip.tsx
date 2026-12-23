@@ -13,7 +13,10 @@ interface ChipBase {
 
 /** Кнопка удаления и её имя для скринридера идут только вместе. */
 export type ChipProps = ChipBase &
-  ({ onRemove?: undefined; removeLabel?: undefined } | { onRemove: () => void; removeLabel: string });
+  (
+    | { onRemove?: undefined; removeLabel?: undefined }
+    | { onRemove: () => void; removeLabel: string }
+  );
 
 /** Чип: подключённый набор, ключевое слово. Список из них оформляет вызывающий код. */
 export function Chip(props: ChipProps): JSX.Element {
@@ -36,7 +39,12 @@ export function Chip(props: ChipProps): JSX.Element {
       )}
       {children}
       {props.onRemove !== undefined && (
-        <button type="button" className="ui-chip__remove" aria-label={props.removeLabel} onClick={props.onRemove}>
+        <button
+          type="button"
+          className="ui-chip__remove"
+          aria-label={props.removeLabel}
+          onClick={props.onRemove}
+        >
           <IconClose />
         </button>
       )}

@@ -22,7 +22,11 @@ export async function memberRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/users', async (request) => listDirectory(currentUser(request).id));
 
   app.get<{ Params: { id: string } }>('/api/subscriptions/:id/members', async (request, reply) => {
-    const subscription = ownedSubscription(reply, Number(request.params.id), currentUser(request).id);
+    const subscription = ownedSubscription(
+      reply,
+      Number(request.params.id),
+      currentUser(request).id,
+    );
     if (!subscription) return reply;
     return listMembers(subscription.id).map(({ user_id: userId, name, created_at: joinedAt }) => ({
       user_id: userId,
@@ -56,7 +60,11 @@ export async function memberRoutes(app: FastifyInstance): Promise<void> {
   app.delete<{ Params: { id: string; userId: string } }>(
     '/api/subscriptions/:id/members/:userId',
     async (request, reply) => {
-      const subscription = ownedSubscription(reply, Number(request.params.id), currentUser(request).id);
+      const subscription = ownedSubscription(
+        reply,
+        Number(request.params.id),
+        currentUser(request).id,
+      );
       if (!subscription) return reply;
       removeMember(subscription.id, Number(request.params.userId));
       reply.code(204);
@@ -64,10 +72,13 @@ export async function memberRoutes(app: FastifyInstance): Promise<void> {
   );
 
   /** Участник отключается сам. Для постороннего — тихий успех: по ответу не видно, есть ли такая подписка. */
-  app.delete<{ Params: { id: string } }>('/api/subscriptions/:id/membership', async (request, reply) => {
-    const subscriptionId = Number(request.params.id);
-    const user = currentUser(request);
-    if (getMembership(subscriptionId, user.id)) removeMember(subscriptionId, user.id);
-    reply.code(204);
-  });
+  app.delete<{ Params: { id: string } }>(
+    '/api/subscriptions/:id/membership',
+    async (request, reply) => {
+      const subscriptionId = Number(request.params.id);
+      const user = currentUser(request);
+      if (getMembership(subscriptionId, user.id)) removeMember(subscriptionId, user.id);
+      reply.code(204);
+    },
+  );
 }

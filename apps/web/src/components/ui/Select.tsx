@@ -15,7 +15,18 @@ export interface SelectProps extends Omit<SelectHTMLAttributes<HTMLSelectElement
 
 /** Нативный `<select>`: мобильные пикеры и клавиатура работают как привыкли, меняется только вид. */
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
-  { label, hideLabel, hint, error, size = 'md', id, className, children, 'aria-describedby': describedByProp, ...rest },
+  {
+    label,
+    hideLabel,
+    hint,
+    error,
+    size = 'md',
+    id,
+    className,
+    children,
+    'aria-describedby': describedByProp,
+    ...rest
+  },
   ref,
 ) {
   const auto = useId();
@@ -34,7 +45,11 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           {...rest}
           ref={ref}
           id={fieldId}
-          className={cx('ui-field__control', 'ui-select__control', size === 'sm' && 'ui-select__control--sm')}
+          className={cx(
+            'ui-field__control',
+            'ui-select__control',
+            size === 'sm' && 'ui-select__control--sm',
+          )}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
         >

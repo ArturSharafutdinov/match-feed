@@ -18,7 +18,8 @@ const SOURCE_OF_FORMS: [string, string, string] = ['источника', 'ист
 const COPIED_FOR_MS = 2000;
 const DATE = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' });
 
-const depthLabel = (days: number): string => (days === 0 ? 'Не подтягивать' : `За ${days} ${plural(days, ['день', 'дня', 'дней'])}`);
+const depthLabel = (days: number): string =>
+  days === 0 ? 'Не подтягивать' : `За ${days} ${plural(days, ['день', 'дня', 'дней'])}`;
 
 /** Токен только что созданного сервиса: после закрытия плашки увидеть его снова нельзя. */
 interface Issued {
@@ -70,12 +71,16 @@ export function ConsumersPanel({ group }: { group: Subscription }): JSX.Element 
     onError: () => setRevoking(null),
   });
 
-  const forget = useMutation({ mutationFn: (id: number) => api.deleteConsumer(id), onSuccess: refresh });
+  const forget = useMutation({
+    mutationFn: (id: number) => api.deleteConsumer(id),
+    onSuccess: refresh,
+  });
 
   const retry = useMutation({ mutationFn: () => api.retryBackfill(group.id), onSuccess: refresh });
 
   const update = useMutation({
-    mutationFn: (patch: { backfill_days: number } | { delivery_mode: 'silent' }) => api.updateGroup(group.id, patch),
+    mutationFn: (patch: { backfill_days: number } | { delivery_mode: 'silent' }) =>
+      api.updateGroup(group.id, patch),
     onSuccess: (_result, patch) => {
       if ('backfill_days' in patch) {
         setDepthSaved(true);
@@ -92,7 +97,9 @@ export function ConsumersPanel({ group }: { group: Subscription }): JSX.Element 
   );
   const live = list.filter((consumer) => consumer.revoked_at === null);
   const progress = consumers.data?.backfill;
-  const depths = DEPTHS.includes(group.backfill_days) ? DEPTHS : [...DEPTHS, group.backfill_days].sort((a, b) => a - b);
+  const depths = DEPTHS.includes(group.backfill_days)
+    ? DEPTHS
+    : [...DEPTHS, group.backfill_days].sort((a, b) => a - b);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -128,8 +135,8 @@ export function ConsumersPanel({ group }: { group: Subscription }): JSX.Element 
         Другие сервисы
       </h2>
       <p className="settings__hint">
-        Сервис с токеном сам забирает найденные посты и работает с ними у себя, например разбирает вакансии. Читать подписку
-        он может, менять — нет.
+        Сервис с токеном сам забирает найденные посты и работает с ними у себя, например разбирает
+        вакансии. Читать подписку он может, менять — нет.
       </p>
 
       <Select
@@ -139,8 +146,9 @@ export function ConsumersPanel({ group }: { group: Subscription }): JSX.Element 
         disabled={update.isPending}
         hint={
           <>
-            Для источников, которые ещё не подтягивались: при подключении сервиса они отдадут посты за этот срок, дальше придёт
-            только новое. В ленте и в Telegram эта история не отмечается как новая.
+            Для источников, которые ещё не подтягивались: при подключении сервиса они отдадут посты
+            за этот срок, дальше придёт только новое. В ленте и в Telegram эта история не отмечается
+            как новая.
             {depthSaved && <span className="settings__saved"> ✓ Сохранено</span>}
           </>
         }
@@ -163,7 +171,12 @@ export function ConsumersPanel({ group }: { group: Subscription }): JSX.Element 
           {progress.failed > 0 && progress.active === 0 && (
             <>
               {' '}
-              <Button size="sm" variant="text" onClick={() => retry.mutate()} disabled={retry.isPending}>
+              <Button
+                size="sm"
+                variant="text"
+                onClick={() => retry.mutate()}
+                disabled={retry.isPending}
+              >
                 Повторить
               </Button>
             </>
@@ -171,7 +184,9 @@ export function ConsumersPanel({ group }: { group: Subscription }): JSX.Element 
         </p>
       )}
 
-      {consumers.isLoading && <SkeletonRows className="consumers__skeleton" label="Загружаю сервисы…" count={2} />}
+      {consumers.isLoading && (
+        <SkeletonRows className="consumers__skeleton" label="Загружаю сервисы…" count={2} />
+      )}
 
       {consumers.isError && (
         <Note
@@ -179,7 +194,11 @@ export function ConsumersPanel({ group }: { group: Subscription }): JSX.Element 
           className="consumers__note"
           title="Не удалось загрузить сервисы."
           actions={
-            <Button variant="accent" onClick={() => void consumers.refetch()} disabled={consumers.isFetching}>
+            <Button
+              variant="accent"
+              onClick={() => void consumers.refetch()}
+              disabled={consumers.isFetching}
+            >
               Повторить
             </Button>
           }
@@ -193,14 +212,22 @@ export function ConsumersPanel({ group }: { group: Subscription }): JSX.Element 
       {list.length > 0 && (
         <ul className="consumers__list">
           {list.map((consumer) => (
-            <li key={consumer.id} className={`consumers__item${consumer.revoked_at !== null ? ' consumers__item--revoked' : ''}`}>
+            <li
+              key={consumer.id}
+              className={`consumers__item${consumer.revoked_at !== null ? ' consumers__item--revoked' : ''}`}
+            >
               <Avatar name={consumer.name} muted={consumer.revoked_at !== null} />
               <span className="consumers__text">
                 <b className="consumers__name">{consumer.name}</b>
                 <span className="consumers__meta">{describe(consumer)}</span>
               </span>
               {consumer.revoked_at === null ? (
-                <Button size="sm" variant="text" aria-label={`Отозвать токен: ${consumer.name}`} onClick={() => setRevoking(consumer)}>
+                <Button
+                  size="sm"
+                  variant="text"
+                  aria-label={`Отозвать токен: ${consumer.name}`}
+                  onClick={() => setRevoking(consumer)}
+                >
                   Отозвать
                 </Button>
               ) : (
@@ -223,13 +250,17 @@ export function ConsumersPanel({ group }: { group: Subscription }): JSX.Element 
         <Note
           className="consumers__note"
           actions={
-            <Button variant="accent" onClick={() => update.mutate({ delivery_mode: 'silent' })} disabled={update.isPending}>
+            <Button
+              variant="accent"
+              onClick={() => update.mutate({ delivery_mode: 'silent' })}
+              disabled={update.isPending}
+            >
               Включить «Тихо»
             </Button>
           }
         >
-          Подписка присылает уведомления в Telegram. Сервису они не нужны: в режиме «Тихо» посты копятся в ленте и сервис их
-          забирает, а вам ничего не приходит.
+          Подписка присылает уведомления в Telegram. Сервису они не нужны: в режиме «Тихо» посты
+          копятся в ленте и сервис их забирает, а вам ничего не приходит.
         </Note>
       )}
 
@@ -249,8 +280,8 @@ export function ConsumersPanel({ group }: { group: Subscription }): JSX.Element 
           </div>
           <p className="settings__hint">
             {copy === 'select' && 'Токен выделен, скопируйте его сочетанием клавиш. '}
-            Токен показывается один раз. Если потеряете, отзовите его и создайте новый. Сервис передаёт токен в заголовке
-            Authorization: Bearer, а запросы шлёт на /api/export/v1/.
+            Токен показывается один раз. Если потеряете, отзовите его и создайте новый. Сервис
+            передаёт токен в заголовке Authorization: Bearer, а запросы шлёт на /api/export/v1/.
           </p>
         </div>
       )}
@@ -265,7 +296,12 @@ export function ConsumersPanel({ group }: { group: Subscription }): JSX.Element 
           disabled={create.isPending}
           onChange={(event) => setName(event.target.value)}
         />
-        <Button type="submit" variant="accent" disabled={!name.trim() || create.isPending} aria-busy={create.isPending || undefined}>
+        <Button
+          type="submit"
+          variant="accent"
+          disabled={!name.trim() || create.isPending}
+          aria-busy={create.isPending || undefined}
+        >
           Создать токен
         </Button>
       </form>
@@ -285,8 +321,8 @@ export function ConsumersPanel({ group }: { group: Subscription }): JSX.Element 
         onConfirm={() => revoking && revoke.mutate(revoking.id)}
         onCancel={() => setRevoking(null)}
       >
-        Сервис «{revoking?.name}» перестанет получать посты: токен сразу перестанет работать. Что он уже забрал, останется у него.
-        Вернуть доступ нельзя, понадобится новый токен.
+        Сервис «{revoking?.name}» перестанет получать посты: токен сразу перестанет работать. Что он
+        уже забрал, останется у него. Вернуть доступ нельзя, понадобится новый токен.
       </ConfirmDialog>
     </section>
   );
@@ -294,10 +330,13 @@ export function ConsumersPanel({ group }: { group: Subscription }): JSX.Element 
 
 /** Что с сервисом: сколько постов ждёт и когда заходил. Забытый токен называется прямо. */
 function describe(consumer: Consumer): string {
-  if (consumer.revoked_at !== null) return `Отозван ${DATE.format(new Date(consumer.revoked_at * 1000))}`;
+  if (consumer.revoked_at !== null)
+    return `Отозван ${DATE.format(new Date(consumer.revoked_at * 1000))}`;
 
-  const waiting = consumer.lag === 0 ? 'Всё забрано' : `Ждёт ${consumer.lag} ${plural(consumer.lag, POST_FORMS)}`;
-  const seen = consumer.last_seen_at === null ? 'ещё не заходил' : `заходил ${timeAgo(consumer.last_seen_at)}`;
+  const waiting =
+    consumer.lag === 0 ? 'Всё забрано' : `Ждёт ${consumer.lag} ${plural(consumer.lag, POST_FORMS)}`;
+  const seen =
+    consumer.last_seen_at === null ? 'ещё не заходил' : `заходил ${timeAgo(consumer.last_seen_at)}`;
   const stale = consumer.active ? '' : '. Не заходит больше месяца, поэтому архив его не ждёт';
   return `${waiting}, ${seen}${stale}`;
 }

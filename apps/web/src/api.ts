@@ -260,7 +260,9 @@ export const api = {
   users: () => request<DirectoryUser[]>('/api/users'),
 
   consumers: (groupId: number) =>
-    request<{ consumers: Consumer[]; backfill: BackfillProgress }>(`/api/subscriptions/${groupId}/consumers`),
+    request<{ consumers: Consumer[]; backfill: BackfillProgress }>(
+      `/api/subscriptions/${groupId}/consumers`,
+    ),
   /** Токен приходит один раз: потом сервер хранит только его хэш. */
   createConsumer: (groupId: number, name: string) =>
     request<{ consumer: Consumer; token: string }>(`/api/subscriptions/${groupId}/consumers`, {
@@ -275,26 +277,38 @@ export const api = {
   sources: (groupId: number) => request<Source[]>(`/api/subscriptions/${groupId}/sources`),
   allSources: () => request<KnownSource[]>('/api/sources'),
   addSource: (groupId: number, input: string) =>
-    request<Source>(`/api/subscriptions/${groupId}/sources`, { method: 'POST', ...json({ input }) }),
+    request<Source>(`/api/subscriptions/${groupId}/sources`, {
+      method: 'POST',
+      ...json({ input }),
+    }),
   /** Привязывает к подписке источник, уже заведённый в другой подписке. */
   linkSource: (groupId: number, sourceId: number) =>
     request<Source>(`/api/subscriptions/${groupId}/sources`, {
       method: 'POST',
       ...json({ source_id: sourceId }),
     }),
-  updateBinding: (bindingId: number, patch: { enabled?: boolean; use_own_keywords_only?: boolean }) =>
-    request<Source>(`/api/bindings/${bindingId}`, { method: 'PATCH', ...json(patch) }),
-  unlinkSource: (bindingId: number) => request<void>(`/api/bindings/${bindingId}`, { method: 'DELETE' }),
+  updateBinding: (
+    bindingId: number,
+    patch: { enabled?: boolean; use_own_keywords_only?: boolean },
+  ) => request<Source>(`/api/bindings/${bindingId}`, { method: 'PATCH', ...json(patch) }),
+  unlinkSource: (bindingId: number) =>
+    request<void>(`/api/bindings/${bindingId}`, { method: 'DELETE' }),
   resolveSource: (id: number) => request<Source>(`/api/sources/${id}/resolve`, { method: 'POST' }),
   testSource: (bindingId: number) =>
     request<{ hits: TestHit[] }>(`/api/bindings/${bindingId}/test`, { method: 'POST' }),
   checkNow: (id: number) => request<unknown>(`/api/sources/${id}/check-now`, { method: 'POST' }),
 
   keywords: (groupId: number) => request<Keyword[]>(`/api/subscriptions/${groupId}/keywords`),
-  addKeyword: (groupId: number, body: { term: string; kind: KeywordKind; source_id?: number | null }) =>
+  addKeyword: (
+    groupId: number,
+    body: { term: string; kind: KeywordKind; source_id?: number | null },
+  ) =>
     request<Keyword>(`/api/subscriptions/${groupId}/keywords`, { method: 'POST', ...json(body) }),
   addKeywordsBulk: (groupId: number, lists: Record<KeywordKind, string[]>) =>
-    request<BulkKeywordsResult>(`/api/subscriptions/${groupId}/keywords/bulk`, { method: 'POST', ...json(lists) }),
+    request<BulkKeywordsResult>(`/api/subscriptions/${groupId}/keywords/bulk`, {
+      method: 'POST',
+      ...json(lists),
+    }),
   deleteKeyword: (id: number) => request<void>(`/api/keywords/${id}`, { method: 'DELETE' }),
 
   sourceSets: () => request<SourceSet[]>('/api/source-sets'),
@@ -319,7 +333,9 @@ export const api = {
       ...json({ source_set_id: setId }),
     }),
   detachSet: (subscriptionId: number, setId: number) =>
-    request<void>(`/api/subscriptions/${subscriptionId}/source-sets/${setId}`, { method: 'DELETE' }),
+    request<void>(`/api/subscriptions/${subscriptionId}/source-sets/${setId}`, {
+      method: 'DELETE',
+    }),
 
   matches: (params: Record<string, string | number | undefined>) => {
     const query = new URLSearchParams();
@@ -331,9 +347,8 @@ export const api = {
   duplicates: (matchId: number) => request<Match[]>(`/api/matches/${matchId}/duplicates`),
   markRead: (id: number) => request<void>(`/api/matches/${id}/read`, { method: 'POST' }),
   readAll: (groupId?: number) =>
-    request<{ updated: number }>(
-      `/api/matches/read-all${groupId ? `?groupId=${groupId}` : ''}`,
-      { method: 'POST' },
-    ),
+    request<{ updated: number }>(`/api/matches/read-all${groupId ? `?groupId=${groupId}` : ''}`, {
+      method: 'POST',
+    }),
   stats: () => request<Stats>('/api/stats'),
 };

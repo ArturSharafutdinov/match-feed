@@ -19,7 +19,14 @@ export interface MessageBubbleProps {
 }
 
 /** Пост как сообщение в чате: пузырь с «хвостиком» у монограммы источника. */
-export function MessageBubble({ name, text, terms, timestamp, hasMedia, textRef }: MessageBubbleProps): JSX.Element {
+export function MessageBubble({
+  name,
+  text,
+  terms,
+  timestamp,
+  hasMedia,
+  textRef,
+}: MessageBubbleProps): JSX.Element {
   return (
     <div className="message-bubble">
       <Avatar name={name} />

@@ -32,7 +32,12 @@ export function ErrorState({
         title={title}
         actions={
           onRetry && (
-            <Button variant="accent" onClick={onRetry} disabled={retrying} aria-busy={retrying || undefined}>
+            <Button
+              variant="accent"
+              onClick={onRetry}
+              disabled={retrying}
+              aria-busy={retrying || undefined}
+            >
               {retryLabel}
             </Button>
           )

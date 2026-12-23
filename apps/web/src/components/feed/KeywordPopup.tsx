@@ -64,7 +64,10 @@ function place(popup: HTMLElement, range: Range, bounds: HTMLElement | null): vo
 
   const anchor = side === 'above' ? first : last;
   const center = anchor.left + anchor.width / 2;
-  const left = Math.min(Math.max(center - width / 2, SCREEN_MARGIN), Math.max(SCREEN_MARGIN, window.innerWidth - width - SCREEN_MARGIN));
+  const left = Math.min(
+    Math.max(center - width / 2, SCREEN_MARGIN),
+    Math.max(SCREEN_MARGIN, window.innerWidth - width - SCREEN_MARGIN),
+  );
   const notch = Math.min(Math.max(center - left, 20), Math.max(20, width - 20));
 
   const hidden = edge !== undefined && (anchor.bottom < edge.top || anchor.top > edge.bottom);
@@ -114,7 +117,12 @@ export function KeywordPopup({ scope, groupId, groupName }: KeywordPopupProps): 
     },
     onError: (cause: Error, { selection: chosen }) => {
       setDismissed(chosen);
-      setOutcome({ status: 'failed', term: chosen.term, message: cause.message, range: chosen.range });
+      setOutcome({
+        status: 'failed',
+        term: chosen.term,
+        message: cause.message,
+        range: chosen.range,
+      });
       setAnnouncement(`Не получилось добавить «${chosen.term}»: ${cause.message}`);
     },
   });
@@ -127,7 +135,12 @@ export function KeywordPopup({ scope, groupId, groupName }: KeywordPopupProps): 
       setAnnouncement(`Слово «${added.term}» убрано`);
     },
     onError: (cause: Error, added) => {
-      setOutcome({ status: 'failed', term: added.term, message: cause.message, range: added.range });
+      setOutcome({
+        status: 'failed',
+        term: added.term,
+        message: cause.message,
+        range: added.range,
+      });
       setAnnouncement(`Не получилось убрать «${added.term}»: ${cause.message}`);
     },
   });
@@ -223,8 +236,16 @@ export function KeywordPopup({ scope, groupId, groupName }: KeywordPopupProps): 
           {outcome ? (
             <>
               <p className="keyword-popup__message" aria-hidden="true">
-                <b>{outcome.status === 'added' ? addedTitle(outcome.kind, outcome.term) : `Не добавлено: «${outcome.term}»`}</b>
-                <span>{outcome.status === 'added' ? `Подписка «${groupName}»: только новые сообщения` : outcome.message}</span>
+                <b>
+                  {outcome.status === 'added'
+                    ? addedTitle(outcome.kind, outcome.term)
+                    : `Не добавлено: «${outcome.term}»`}
+                </b>
+                <span>
+                  {outcome.status === 'added'
+                    ? `Подписка «${groupName}»: только новые сообщения`
+                    : outcome.message}
+                </span>
               </p>
               <button
                 type="button"
@@ -239,7 +260,9 @@ export function KeywordPopup({ scope, groupId, groupName }: KeywordPopupProps): 
             fresh && (
               <>
                 <span className="keyword-popup__term" title={fresh.term}>
-                  {tooLong ? `Слишком длинно: ${fresh.term.length} из ${MAX_TERM_LENGTH} знаков` : `«${fresh.term}»`}
+                  {tooLong
+                    ? `Слишком длинно: ${fresh.term.length} из ${MAX_TERM_LENGTH} знаков`
+                    : `«${fresh.term}»`}
                 </span>
                 <div className="keyword-popup__actions">
                   {KEYWORD_SECTIONS.map((section) => (

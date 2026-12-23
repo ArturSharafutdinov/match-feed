@@ -23,7 +23,17 @@ describe('разбор нажатий', () => {
   });
 
   it('любые другие данные отбрасывает', () => {
-    for (const data of ['', 'sub:set', 'sub:set:abc:1', 'sub:set:1:2', 'sub:set:-1:0', 'sub:set:1:0:x', 'sub:set:1234567890:0', 'x:set:1:0', ' sub:refresh']) {
+    for (const data of [
+      '',
+      'sub:set',
+      'sub:set:abc:1',
+      'sub:set:1:2',
+      'sub:set:-1:0',
+      'sub:set:1:0:x',
+      'sub:set:1234567890:0',
+      'x:set:1:0',
+      ' sub:refresh',
+    ]) {
       expect(parseAction(data), data).toBeNull();
     }
   });
@@ -51,7 +61,11 @@ describe('список подписок', () => {
 
     expect(view.text).toContain('🟢 Приставки — Активна');
     expect(view.text).toContain('⚪️ Ноутбуки — Не активна');
-    expect(labels(view.rows)).toEqual(['⏸ Выключить «Приставки»', '▶️ Включить «Ноутбуки»', '🔄 Обновить']);
+    expect(labels(view.rows)).toEqual([
+      '⏸ Выключить «Приставки»',
+      '▶️ Включить «Ноутбуки»',
+      '🔄 Обновить',
+    ]);
   });
 
   it('кнопка просит целевое состояние, а не «переключить»', () => {
@@ -85,7 +99,14 @@ describe('список подписок', () => {
 
   it('подписка, которую остановил владелец, без кнопки и с причиной', () => {
     const view = renderSubscriptions([
-      status({ id: 2, name: 'Чужая', own: false, ownerName: 'Артур', active: false, pausedByOwner: true }),
+      status({
+        id: 2,
+        name: 'Чужая',
+        own: false,
+        ownerName: 'Артур',
+        active: false,
+        pausedByOwner: true,
+      }),
     ]);
 
     expect(view.text).toContain('⚪️ Чужая (Артур) — Не активна, приостановил владелец');
@@ -98,7 +119,9 @@ describe('список подписок', () => {
   });
 
   it('участник без имени владельца не ломает вывод', () => {
-    const view = renderSubscriptions([status({ id: 2, name: 'Чужая', own: false, ownerName: null })]);
+    const view = renderSubscriptions([
+      status({ id: 2, name: 'Чужая', own: false, ownerName: null }),
+    ]);
     expect(view.text).toContain('Чужая (другой участник)');
   });
 

@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react';
 import { api, type LoginCode } from './api';
 import { useHotkeys } from './hooks/useHotkeys';
-import { LoginChat, LOGIN_TTL_SEC, type CopyState, type LoginPhase } from './components/login/LoginChat';
+import {
+  LoginChat,
+  LOGIN_TTL_SEC,
+  type CopyState,
+  type LoginPhase,
+} from './components/login/LoginChat';
 import './login/login-page.css';
 
 const COPIED_FOR_MS = 2000;
@@ -80,8 +85,18 @@ export function LoginPage({ onLoggedIn }: { onLoggedIn: () => void }): JSX.Eleme
     return () => window.clearTimeout(timer);
   }, [copy]);
 
-  const phase: LoginPhase = error ? 'error' : expired ? 'expired' : login ? (login.botUsername ? 'code' : 'nobot') : 'preparing';
-  const botUrl = login?.botUsername ? `https://t.me/${login.botUsername}?text=/login%20${login.code}` : undefined;
+  const phase: LoginPhase = error
+    ? 'error'
+    : expired
+      ? 'expired'
+      : login
+        ? login.botUsername
+          ? 'code'
+          : 'nobot'
+        : 'preparing';
+  const botUrl = login?.botUsername
+    ? `https://t.me/${login.botUsername}?text=/login%20${login.code}`
+    : undefined;
 
   const copyCommand = () => {
     if (!login) return;
@@ -109,7 +124,10 @@ export function LoginPage({ onLoggedIn }: { onLoggedIn: () => void }): JSX.Eleme
         <div className="login__split">
           <div className="login__intro">
             <h1 className="login__logo">Match Feed</h1>
-            <p className="login__lede">Следит за публичными телеграм-каналами по ключевым словам. Совпадения приходят в ленту и в бота.</p>
+            <p className="login__lede">
+              Следит за публичными телеграм-каналами по ключевым словам. Совпадения приходят в ленту
+              и в бота.
+            </p>
           </div>
 
           <LoginChat

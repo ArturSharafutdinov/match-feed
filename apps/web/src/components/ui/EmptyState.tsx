@@ -46,7 +46,9 @@ export function EmptyState({
             0
           </span>
         )}
-        <Heading className={cx('ui-empty__title', size === 'sm' && 'ui-empty__title--sm')}>{title}</Heading>
+        <Heading className={cx('ui-empty__title', size === 'sm' && 'ui-empty__title--sm')}>
+          {title}
+        </Heading>
       </div>
       {children && <div className="ui-empty__text">{children}</div>}
       {steps && (

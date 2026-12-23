@@ -19,7 +19,13 @@ interface PendingAdd {
   run: () => void;
 }
 
-export function SourcesTab({ groupId, readOnlyFor }: { groupId: number; readOnlyFor?: string }): JSX.Element {
+export function SourcesTab({
+  groupId,
+  readOnlyFor,
+}: {
+  groupId: number;
+  readOnlyFor?: string;
+}): JSX.Element {
   // Чужую подписку участник только читает: имя владельца в подсказке заодно говорит, к кому идти с просьбой.
   const readOnly = readOnlyFor !== undefined;
   const [input, setInput] = useState('');
@@ -95,33 +101,47 @@ export function SourcesTab({ groupId, readOnlyFor }: { groupId: number; readOnly
 
   return (
     <div className="sources">
-      {readOnly && <p className="sources__hint sources__hint--lead">Источники ведёт {readOnlyFor}. Здесь они только для чтения.</p>}
+      {readOnly && (
+        <p className="sources__hint sources__hint--lead">
+          Источники ведёт {readOnlyFor}. Здесь они только для чтения.
+        </p>
+      )}
 
       {!readOnly && (
-      <form
-        className="sources__add"
-        aria-label="Добавить источник"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const value = input.trim();
-          if (value) guard(value, () => add.mutate(value));
-        }}
-      >
-        <TextField
-          className="sources__input"
-          label="Ссылка на группу или канал"
-          hideLabel
-          size="lg"
-          placeholder="https://t.me/имя_группы или @имя"
-          value={input}
-          onChange={(event) => setInput(event.target.value)}
-        />
-        <Button type="submit" variant="accent" className="sources__submit" disabled={add.isPending} aria-busy={add.isPending || undefined}>
-          {add.isPending ? 'Проверяю…' : 'Добавить'}
-        </Button>
-      </form>
+        <form
+          className="sources__add"
+          aria-label="Добавить источник"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const value = input.trim();
+            if (value) guard(value, () => add.mutate(value));
+          }}
+        >
+          <TextField
+            className="sources__input"
+            label="Ссылка на группу или канал"
+            hideLabel
+            size="lg"
+            placeholder="https://t.me/имя_группы или @имя"
+            value={input}
+            onChange={(event) => setInput(event.target.value)}
+          />
+          <Button
+            type="submit"
+            variant="accent"
+            className="sources__submit"
+            disabled={add.isPending}
+            aria-busy={add.isPending || undefined}
+          >
+            {add.isPending ? 'Проверяю…' : 'Добавить'}
+          </Button>
+        </form>
       )}
-      {!readOnly && <p className="sources__hint">Только публичные группы и каналы. Приватные чаты и ссылки-приглашения читать нельзя.</p>}
+      {!readOnly && (
+        <p className="sources__hint">
+          Только публичные группы и каналы. Приватные чаты и ссылки-приглашения читать нельзя.
+        </p>
+      )}
 
       {error && (
         <Note tone="danger" className="sources__note">
@@ -135,7 +155,11 @@ export function SourcesTab({ groupId, readOnlyFor }: { groupId: number; readOnly
           title="У подписки пока нет ключевых слов."
           actions={
             <>
-              <Button variant="accent" to={`/groups/${groupId}/keywords`} onClick={() => setPending(null)}>
+              <Button
+                variant="accent"
+                to={`/groups/${groupId}/keywords`}
+                onClick={() => setPending(null)}
+              >
                 Сначала задать слова
               </Button>
               <Button
@@ -152,13 +176,18 @@ export function SourcesTab({ groupId, readOnlyFor }: { groupId: number; readOnly
             </>
           }
         >
-          Пустые списки «любое из» и «обязательные» означают «забирать всё»: сразу после добавления в ленту попадут последние 50 сообщений{' '}
-          <mark>{pending.what}</mark>, а дальше будут падать все новые подряд.
-          <span className="sources__quiet">Если вы собирались следить за источником целиком — так и задумано, продолжайте.</span>
+          Пустые списки «любое из» и «обязательные» означают «забирать всё»: сразу после добавления
+          в ленту попадут последние 50 сообщений <mark>{pending.what}</mark>, а дальше будут падать
+          все новые подряд.
+          <span className="sources__quiet">
+            Если вы собирались следить за источником целиком — так и задумано, продолжайте.
+          </span>
         </Note>
       )}
 
-      {!readOnly && <ReusePicker groupId={groupId} linked={list} onChange={refresh} guard={guard} />}
+      {!readOnly && (
+        <ReusePicker groupId={groupId} linked={list} onChange={refresh} guard={guard} />
+      )}
 
       <AttachedSets subscriptionId={groupId} onChange={refresh} guard={guard} readOnly={readOnly} />
 
@@ -168,10 +197,16 @@ export function SourcesTab({ groupId, readOnlyFor }: { groupId: number; readOnly
           <Count value={list.length} variant="soft" />
         </h2>
 
-        {isLoading && <SkeletonRows className="sources__skeleton" label="Загружаю источники…" count={3} />}
+        {isLoading && (
+          <SkeletonRows className="sources__skeleton" label="Загружаю источники…" count={3} />
+        )}
 
         {isError && (
-          <ErrorState title="Не удалось загрузить источники." onRetry={() => void refetch()} retrying={isFetching}>
+          <ErrorState
+            title="Не удалось загрузить источники."
+            onRetry={() => void refetch()}
+            retrying={isFetching}
+          >
             Сервер не ответил. Проверьте соединение и повторите попытку.
           </ErrorState>
         )}
@@ -188,7 +223,12 @@ export function SourcesTab({ groupId, readOnlyFor }: { groupId: number; readOnly
           <ul className="ui-disclosure-list">
             {list.map((source) => (
               <li key={source.binding_id}>
-                <SourceRow source={source} setName={setNameBySource.get(source.source_id)} onChange={refresh} readOnly={readOnly} />
+                <SourceRow
+                  source={source}
+                  setName={setNameBySource.get(source.source_id)}
+                  onChange={refresh}
+                  readOnly={readOnly}
+                />
               </li>
             ))}
           </ul>

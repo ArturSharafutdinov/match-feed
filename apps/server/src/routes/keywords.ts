@@ -39,7 +39,9 @@ function addKeywordsBulk(groupId: number, lists: z.infer<typeof bulkBody>) {
   const db = getDb();
   const known = new Set(
     (
-      db.prepare('SELECT term, kind FROM keywords WHERE subscription_id = ? AND source_id IS NULL').all(groupId) as Array<{
+      db
+        .prepare('SELECT term, kind FROM keywords WHERE subscription_id = ? AND source_id IS NULL')
+        .all(groupId) as Array<{
         term: string;
         kind: string;
       }>
@@ -84,86 +86,103 @@ function addKeywordsBulk(groupId: number, lists: z.infer<typeof bulkBody>) {
 export async function keywordRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Params: { id: string } }>('/api/subscriptions/:id/keywords', async (request, reply) => {
     const groupId = Number(request.params.id);
-    if (!readableSubscription(reply, groupId, currentUser(request).id, 'Группа поиска не найдена')) {
+    if (
+      !readableSubscription(reply, groupId, currentUser(request).id, 'Группа поиска не найдена')
+    ) {
       return reply;
     }
     return listKeywords(groupId);
   });
 
-  app.post<{ Params: { id: string } }>('/api/subscriptions/:id/keywords', async (request, reply) => {
-    const groupId = Number(request.params.id);
-    if (!ownedSubscription(reply, groupId, currentUser(request).id, 'Группа поиска не найдена')) {
-      return reply;
-    }
-
-    const body = createBody.parse(request.body);
-
-    // Термин, от которого после нормализации ничего не остаётся, не сработает никогда.
-    if (!normalizeTerm(body.term)) {
-      return reply.code(400).send({ error: 'Ключевое слово состоит только из знаков препинания' });
-    }
-
-    const sourceId = body.source_id ?? null;
-    if (sourceId !== null) {
-      // Источник теперь общий, поэтому проверяем не его владельца, а факт
-      // привязки именно к этой группе поиска.
-      const bound = getDb()
-        .prepare('SELECT id FROM group_sources WHERE subscription_id = ? AND source_id = ?')
-        .get(groupId, sourceId);
-      if (!bound) {
-        return reply.code(400).send({ error: 'Источник не привязан к этой группе поиска' });
+  app.post<{ Params: { id: string } }>(
+    '/api/subscriptions/:id/keywords',
+    async (request, reply) => {
+      const groupId = Number(request.params.id);
+      if (!ownedSubscription(reply, groupId, currentUser(request).id, 'Группа поиска не найдена')) {
+        return reply;
       }
-    }
 
-    const duplicate = getDb()
-      .prepare(
-        `SELECT id FROM keywords
+      const body = createBody.parse(request.body);
+
+      // Термин, от которого после нормализации ничего не остаётся, не сработает никогда.
+      if (!normalizeTerm(body.term)) {
+        return reply
+          .code(400)
+          .send({ error: 'Ключевое слово состоит только из знаков препинания' });
+      }
+
+      const sourceId = body.source_id ?? null;
+      if (sourceId !== null) {
+        // Источник теперь общий, поэтому проверяем не его владельца, а факт
+        // привязки именно к этой группе поиска.
+        const bound = getDb()
+          .prepare('SELECT id FROM group_sources WHERE subscription_id = ? AND source_id = ?')
+          .get(groupId, sourceId);
+        if (!bound) {
+          return reply.code(400).send({ error: 'Источник не привязан к этой группе поиска' });
+        }
+      }
+
+      const duplicate = getDb()
+        .prepare(
+          `SELECT id FROM keywords
           WHERE subscription_id = ? AND kind = ? AND term = ?
             AND source_id IS ?`,
-      )
-      .get(groupId, body.kind, body.term, sourceId);
-    if (duplicate) return reply.code(409).send({ error: 'Такое ключевое слово уже есть' });
+        )
+        .get(groupId, body.kind, body.term, sourceId);
+      if (duplicate) return reply.code(409).send({ error: 'Такое ключевое слово уже есть' });
 
-    const info = getDb()
-      .prepare(
-        'INSERT INTO keywords (subscription_id, source_id, term, kind, created_at) VALUES (?, ?, ?, ?, ?)',
-      )
-      .run(groupId, sourceId, body.term, body.kind, nowSec());
+      const info = getDb()
+        .prepare(
+          'INSERT INTO keywords (subscription_id, source_id, term, kind, created_at) VALUES (?, ?, ?, ?, ?)',
+        )
+        .run(groupId, sourceId, body.term, body.kind, nowSec());
 
-    reply.code(201);
-    return getDb().prepare('SELECT * FROM keywords WHERE id = ?').get(Number(info.lastInsertRowid));
-  });
+      reply.code(201);
+      return getDb()
+        .prepare('SELECT * FROM keywords WHERE id = ?')
+        .get(Number(info.lastInsertRowid));
+    },
+  );
 
-  app.post<{ Params: { id: string } }>('/api/subscriptions/:id/keywords/bulk', async (request, reply) => {
-    const groupId = Number(request.params.id);
-    if (!ownedSubscription(reply, groupId, currentUser(request).id, 'Группа поиска не найдена')) {
-      return reply;
-    }
+  app.post<{ Params: { id: string } }>(
+    '/api/subscriptions/:id/keywords/bulk',
+    async (request, reply) => {
+      const groupId = Number(request.params.id);
+      if (!ownedSubscription(reply, groupId, currentUser(request).id, 'Группа поиска не найдена')) {
+        return reply;
+      }
 
-    const lists = bulkBody.parse(request.body);
-    const total = lists.require.length + lists.include.length + lists.exclude.length;
-    if (total > BULK_LIMIT) {
-      return reply.code(400).send({ error: `За один раз можно добавить не больше ${BULK_LIMIT} слов` });
-    }
+      const lists = bulkBody.parse(request.body);
+      const total = lists.require.length + lists.include.length + lists.exclude.length;
+      if (total > BULK_LIMIT) {
+        return reply
+          .code(400)
+          .send({ error: `За один раз можно добавить не больше ${BULK_LIMIT} слов` });
+      }
 
-    return addKeywordsBulk(groupId, lists);
-  });
+      return addKeywordsBulk(groupId, lists);
+    },
+  );
 
-  app.delete<{ Params: { keywordId: string } }>('/api/keywords/:keywordId', async (request, reply) => {
-    const keywordId = Number(request.params.keywordId);
-    const user = currentUser(request);
+  app.delete<{ Params: { keywordId: string } }>(
+    '/api/keywords/:keywordId',
+    async (request, reply) => {
+      const keywordId = Number(request.params.keywordId);
+      const user = currentUser(request);
 
-    const keyword = getDb()
-      .prepare('SELECT subscription_id FROM keywords WHERE id = ?')
-      .get(keywordId) as { subscription_id: number } | undefined;
-    const access = keyword ? getAccess(keyword.subscription_id, user.id) : undefined;
+      const keyword = getDb()
+        .prepare('SELECT subscription_id FROM keywords WHERE id = ?')
+        .get(keywordId) as { subscription_id: number } | undefined;
+      const access = keyword ? getAccess(keyword.subscription_id, user.id) : undefined;
 
-    if (access?.role === 'member') {
-      return reply.code(403).send({ error: READ_ONLY_MESSAGE });
-    }
+      if (access?.role === 'member') {
+        return reply.code(403).send({ error: READ_ONLY_MESSAGE });
+      }
 
-    // Чужое слово, как и раньше, удаляется «успешно» и без последствий.
-    if (access) getDb().prepare('DELETE FROM keywords WHERE id = ?').run(keywordId);
-    reply.code(204);
-  });
+      // Чужое слово, как и раньше, удаляется «успешно» и без последствий.
+      if (access) getDb().prepare('DELETE FROM keywords WHERE id = ?').run(keywordId);
+      reply.code(204);
+    },
+  );
 }

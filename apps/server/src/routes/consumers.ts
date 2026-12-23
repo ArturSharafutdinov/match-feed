@@ -20,24 +20,41 @@ const createBody = z.object({ name: z.string().trim().min(1).max(60) });
  * отзывает владелец подписки; сама выдача постов устроена отдельно (export.ts).
  */
 export async function consumerRoutes(app: FastifyInstance): Promise<void> {
-  app.get<{ Params: { id: string } }>('/api/subscriptions/:id/consumers', async (request, reply) => {
-    const subscription = ownedSubscription(reply, Number(request.params.id), currentUser(request).id);
-    if (!subscription) return reply;
+  app.get<{ Params: { id: string } }>(
+    '/api/subscriptions/:id/consumers',
+    async (request, reply) => {
+      const subscription = ownedSubscription(
+        reply,
+        Number(request.params.id),
+        currentUser(request).id,
+      );
+      if (!subscription) return reply;
 
-    return { consumers: listConsumers(subscription.id), backfill: backfillProgress(subscription.id) };
-  });
+      return {
+        consumers: listConsumers(subscription.id),
+        backfill: backfillProgress(subscription.id),
+      };
+    },
+  );
 
-  app.post<{ Params: { id: string } }>('/api/subscriptions/:id/consumers', async (request, reply) => {
-    const subscription = ownedSubscription(reply, Number(request.params.id), currentUser(request).id);
-    if (!subscription) return reply;
+  app.post<{ Params: { id: string } }>(
+    '/api/subscriptions/:id/consumers',
+    async (request, reply) => {
+      const subscription = ownedSubscription(
+        reply,
+        Number(request.params.id),
+        currentUser(request).id,
+      );
+      if (!subscription) return reply;
 
-    const { name } = createBody.parse(request.body);
-    const { consumer, token } = createConsumer(subscription.id, name);
+      const { name } = createBody.parse(request.body);
+      const { consumer, token } = createConsumer(subscription.id, name);
 
-    reply.code(201);
-    // Токен виден только здесь: в базе лежит лишь его хэш.
-    return { consumer: summarize(consumer), token };
-  });
+      reply.code(201);
+      // Токен виден только здесь: в базе лежит лишь его хэш.
+      return { consumer: summarize(consumer), token };
+    },
+  );
 
   app.post<{ Params: { id: string } }>('/api/consumers/:id/revoke', async (request, reply) => {
     const consumer = ownedConsumer(request.params.id, currentUser(request).id);
@@ -56,13 +73,20 @@ export async function consumerRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /** Повторить выгрузку для источников, где она не начиналась или упала. */
-  app.post<{ Params: { id: string } }>('/api/subscriptions/:id/backfill', async (request, reply) => {
-    const subscription = ownedSubscription(reply, Number(request.params.id), currentUser(request).id);
-    if (!subscription) return reply;
+  app.post<{ Params: { id: string } }>(
+    '/api/subscriptions/:id/backfill',
+    async (request, reply) => {
+      const subscription = ownedSubscription(
+        reply,
+        Number(request.params.id),
+        currentUser(request).id,
+      );
+      if (!subscription) return reply;
 
-    reply.code(202);
-    return { queued: queueBackfill(subscription.id) };
-  });
+      reply.code(202);
+      return { queued: queueBackfill(subscription.id) };
+    },
+  );
 }
 
 /** Потребитель, если он принадлежит подписке пользователя; чужой выглядит как несуществующий. */

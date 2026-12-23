@@ -21,7 +21,13 @@ export function SourceSetsPage(): JSX.Element {
   const [name, setName] = useState('');
   const queryClient = useQueryClient();
 
-  const { data: sets, isLoading, isError, isFetching, refetch } = useQuery({ queryKey: ['source-sets'], queryFn: api.sourceSets });
+  const {
+    data: sets,
+    isLoading,
+    isError,
+    isFetching,
+    refetch,
+  } = useQuery({ queryKey: ['source-sets'], queryFn: api.sourceSets });
 
   const own = (sets ?? []).filter((set) => set.is_own === 1);
   const shared = (sets ?? []).filter((set) => set.is_own === 0);
@@ -40,10 +46,13 @@ export function SourceSetsPage(): JSX.Element {
   });
 
   return (
-    <Page title="Наборы источников" lead="Набор — список каналов, который подключается к подписке целиком.">
+    <Page
+      title="Наборы источников"
+      lead="Набор — список каналов, который подключается к подписке целиком."
+    >
       <p className="sets__hint">
-        Связь живая: канал, добавленный в набор позже, сам появится во всех подписках, где этот набор используется. Свой набор можно сделать общим — тогда его
-        увидят остальные участники.
+        Связь живая: канал, добавленный в набор позже, сам появится во всех подписках, где этот
+        набор используется. Свой набор можно сделать общим — тогда его увидят остальные участники.
       </p>
 
       <form
@@ -63,7 +72,13 @@ export function SourceSetsPage(): JSX.Element {
           value={name}
           onChange={(event) => setName(event.target.value)}
         />
-        <Button type="submit" variant="accent" className="sets__submit" disabled={create.isPending || !name.trim()} aria-busy={create.isPending || undefined}>
+        <Button
+          type="submit"
+          variant="accent"
+          className="sets__submit"
+          disabled={create.isPending || !name.trim()}
+          aria-busy={create.isPending || undefined}
+        >
           Создать набор
         </Button>
       </form>
@@ -77,7 +92,11 @@ export function SourceSetsPage(): JSX.Element {
       {isLoading && <SkeletonRows className="sets__skeleton" label="Загружаю наборы…" count={3} />}
 
       {isError && (
-        <ErrorState title="Не удалось загрузить наборы." onRetry={() => void refetch()} retrying={isFetching}>
+        <ErrorState
+          title="Не удалось загрузить наборы."
+          onRetry={() => void refetch()}
+          retrying={isFetching}
+        >
           Сервер не ответил. Проверьте соединение и повторите попытку.
         </ErrorState>
       )}
@@ -111,7 +130,8 @@ export function SourceSetsPage(): JSX.Element {
             <Count value={shared.length} variant="soft" />
           </h2>
           <p className="sets__hint sets__hint--section">
-            Их состав правит автор. Подключаются к подпискам так же, как свои — на вкладке «Источники».
+            Их состав правит автор. Подключаются к подпискам так же, как свои — на вкладке
+            «Источники».
           </p>
           <ul className="ui-disclosure-list">
             {shared.map((set) => (

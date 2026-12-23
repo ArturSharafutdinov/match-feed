@@ -13,7 +13,13 @@ export interface CountProps {
 }
 
 /** Пилюля-счётчик непрочитанного. */
-export function Count({ value, variant = 'accent', showZero, srSuffix, className }: CountProps): JSX.Element | null {
+export function Count({
+  value,
+  variant = 'accent',
+  showZero,
+  srSuffix,
+  className,
+}: CountProps): JSX.Element | null {
   if (value <= 0 && !showZero) return null;
 
   return (

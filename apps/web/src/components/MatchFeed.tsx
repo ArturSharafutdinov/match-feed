@@ -149,12 +149,14 @@ export function MatchFeed({ groupId, title }: Props): JSX.Element {
 
   // Выбранная строка остаётся в поле зрения при переходе клавишами.
   useEffect(() => {
-    if (selected) document.getElementById(`match-${selected.id}`)?.scrollIntoView({ block: 'nearest' });
+    if (selected)
+      document.getElementById(`match-${selected.id}`)?.scrollIntoView({ block: 'nearest' });
     // Keyed on the id: a refetch returns a new object and must not scroll again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected?.id]);
 
-  const unreadCount = groupId !== undefined ? (stats?.unreadByGroup[groupId] ?? 0) : (stats?.unreadTotal ?? 0);
+  const unreadCount =
+    groupId !== undefined ? (stats?.unreadByGroup[groupId] ?? 0) : (stats?.unreadTotal ?? 0);
   const filtering = Boolean(query || from || to);
 
   const resetSearch = () => {
@@ -189,7 +191,11 @@ export function MatchFeed({ groupId, title }: Props): JSX.Element {
           {isLoading && <SkeletonRows />}
 
           {isError && (
-            <ErrorState title="Не удалось загрузить ленту." onRetry={() => void refetch()} retrying={isFetching}>
+            <ErrorState
+              title="Не удалось загрузить ленту."
+              onRetry={() => void refetch()}
+              retrying={isFetching}
+            >
               Сервер не ответил. Проверьте соединение и повторите попытку.
             </ErrorState>
           )}
@@ -225,7 +231,9 @@ export function MatchFeed({ groupId, title }: Props): JSX.Element {
           ))}
 
           {data?.nextCursor && (
-            <p className="feed__end">Показаны последние совпадения. Уточните поиск, чтобы увидеть более старые.</p>
+            <p className="feed__end">
+              Показаны последние совпадения. Уточните поиск, чтобы увидеть более старые.
+            </p>
           )}
         </div>
       </div>

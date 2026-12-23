@@ -44,9 +44,8 @@ export function getConsumer(id: number, db: DB = getDb()): ConsumerRow | undefin
 }
 
 export function findConsumerByToken(token: string, db: DB = getDb()): ConsumerRow | undefined {
-  return db
-    .prepare('SELECT * FROM consumers WHERE token_hash = ?')
-    .get(hashToken(token)) as ConsumerRow | undefined;
+  return db.prepare('SELECT * FROM consumers WHERE token_hash = ?').get(hashToken(token)) as
+    ConsumerRow | undefined;
 }
 
 /** Потребитель для интерфейса: без хэша токена, он клиенту ни к чему. */

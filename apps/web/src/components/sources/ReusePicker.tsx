@@ -46,12 +46,20 @@ export function ReusePicker({
 
   return (
     <div className="reuse-picker">
-      <Button variant="text" className="reuse-picker__toggle" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}>
+      <Button
+        variant="text"
+        className="reuse-picker__toggle"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setOpen(!open)}
+      >
         Добавить источник из другой подписки
       </Button>
 
       <div id={panelId} hidden={!open}>
-        <div aria-live="polite">{isLoading && <p className="reuse-picker__status">Загружаю источники…</p>}</div>
+        <div aria-live="polite">
+          {isLoading && <p className="reuse-picker__status">Загружаю источники…</p>}
+        </div>
 
         {isError && (
           <Note
@@ -74,7 +82,9 @@ export function ReusePicker({
         )}
 
         {known && available.length === 0 && (
-          <p className="reuse-picker__status">Все известные источники уже добавлены в эту подписку.</p>
+          <p className="reuse-picker__status">
+            Все известные источники уже добавлены в эту подписку.
+          </p>
         )}
 
         {available.length > 0 && (
@@ -85,7 +95,9 @@ export function ReusePicker({
                 <li key={source.id} className="reuse-picker__item">
                   <span className="reuse-picker__text">
                     <span className="reuse-picker__name">{name}</span>
-                    {source.group_names && <span className="reuse-picker__where">уже в: {source.group_names}</span>}
+                    {source.group_names && (
+                      <span className="reuse-picker__where">уже в: {source.group_names}</span>
+                    )}
                   </span>
                   <Button
                     size="sm"
@@ -102,7 +114,12 @@ export function ReusePicker({
         )}
 
         {open && (
-          <Button variant="text" size="sm" className="reuse-picker__close" onClick={() => setOpen(false)}>
+          <Button
+            variant="text"
+            size="sm"
+            className="reuse-picker__close"
+            onClick={() => setOpen(false)}
+          >
             Свернуть
           </Button>
         )}

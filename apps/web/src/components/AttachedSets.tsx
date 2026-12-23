@@ -71,13 +71,18 @@ export function AttachedSets({
             {readOnly ? (
               <Chip>{set.name}</Chip>
             ) : (
-              <Chip onRemove={() => detach.mutate(set.id)} removeLabel={`Отключить набор «${set.name}»`}>
+              <Chip
+                onRemove={() => detach.mutate(set.id)}
+                removeLabel={`Отключить набор «${set.name}»`}
+              >
                 {set.name}
               </Chip>
             )}
           </li>
         ))}
-        {attachedList.length === 0 && <li className="attached-sets__none">Пока ни один набор не подключён.</li>}
+        {attachedList.length === 0 && (
+          <li className="attached-sets__none">Пока ни один набор не подключён.</li>
+        )}
         {!readOnly && available.length > 0 && (
           <li className="attached-sets__pick">
             <Select

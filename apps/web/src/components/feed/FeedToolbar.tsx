@@ -61,7 +61,12 @@ export function FeedToolbar({
           </>
         )}
         <span className="feed-toolbar__grow" />
-        <Button variant="text" onClick={onReadAll} disabled={unreadCount === 0 || readAllPending} aria-busy={readAllPending || undefined}>
+        <Button
+          variant="text"
+          onClick={onReadAll}
+          disabled={unreadCount === 0 || readAllPending}
+          aria-busy={readAllPending || undefined}
+        >
           Прочитать всё
         </Button>
       </div>
@@ -74,7 +79,14 @@ export function FeedToolbar({
           onSearchSubmit();
         }}
       >
-        <SearchField ref={searchRef} label="Поиск по архиву" placeholder="Поиск по архиву" value={search} onChange={onSearchChange} onClear={onSearchClear} />
+        <SearchField
+          ref={searchRef}
+          label="Поиск по архиву"
+          placeholder="Поиск по архиву"
+          value={search}
+          onChange={onSearchChange}
+          onClear={onSearchClear}
+        />
       </form>
 
       <div className="feed-toolbar__filters">
@@ -100,8 +112,20 @@ export function FeedToolbar({
       </div>
 
       <div className="feed-toolbar__period" id="feed-period" hidden={!periodOpen}>
-        <TextField label="Показать с даты" hideLabel type="date" value={from} onChange={(event) => onFromChange(event.target.value)} />
-        <TextField label="Показать по дату" hideLabel type="date" value={to} onChange={(event) => onToChange(event.target.value)} />
+        <TextField
+          label="Показать с даты"
+          hideLabel
+          type="date"
+          value={from}
+          onChange={(event) => onFromChange(event.target.value)}
+        />
+        <TextField
+          label="Показать по дату"
+          hideLabel
+          type="date"
+          value={to}
+          onChange={(event) => onToChange(event.target.value)}
+        />
       </div>
     </div>
   );
