@@ -20,7 +20,10 @@ const listQuery = z.object({
   q: z.string().trim().optional(),
   from: z.coerce.number().int().optional(),
   to: z.coerce.number().int().optional(),
-  cursor: z.coerce.number().int().positive().optional(),
+  cursor: z
+    .string()
+    .regex(/^\d+\.\d+$/)
+    .optional(),
   limit: z.coerce.number().int().min(1).max(200).optional(),
 });
 

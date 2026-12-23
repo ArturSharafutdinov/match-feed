@@ -556,4 +556,12 @@ export const migrations: Migration[] = [
   CREATE INDEX idx_sources_due ON sources(next_check_at);
   `,
   },
+
+  // 014. The feed is ordered by the date of the post.
+  {
+    legacyRename: false,
+    sql: `
+  CREATE INDEX idx_matches_date ON matches(message_date, id);
+  `,
+  },
 ];

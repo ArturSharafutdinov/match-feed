@@ -126,7 +126,7 @@ export interface Match {
 
 export interface MatchPage {
   items: Match[];
-  nextCursor: number | null;
+  nextCursor: string | null;
 }
 
 export interface Stats {

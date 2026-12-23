@@ -12,7 +12,8 @@ export interface MatchFilter {
   /** Bounds on the date of the message itself, in Unix seconds. */
   from?: number;
   to?: number;
-  cursor?: number;
+  /** `nextCursor` of the previous page. */
+  cursor?: string;
   limit?: number;
 }
 
@@ -28,7 +29,7 @@ const MAX_LIMIT = 200;
 
 export interface MatchPage {
   items: MatchView[];
-  nextCursor: number | null;
+  nextCursor: string | null;
 }
 
 /**
@@ -70,8 +71,9 @@ export function queryMatches(filter: MatchFilter): MatchPage {
     params.push(filter.to);
   }
   if (filter.cursor !== undefined) {
-    where.push('m.id < ?');
-    params.push(filter.cursor);
+    // The position itself rather than the id of a row, which may be gone by now.
+    where.push('(m.message_date, m.id) < (?, ?)');
+    params.push(...filter.cursor.split('.').map(Number));
   }
 
   const fts = ftsExpression(filter.query);
@@ -96,7 +98,7 @@ export function queryMatches(filter: MatchFilter): MatchPage {
          LEFT JOIN member_matches mm
                 ON mm.member_id = sm.id AND mm.match_id = m.id
         WHERE ${where.join(' AND ')}
-        ORDER BY m.id DESC
+        ORDER BY m.message_date DESC, m.id DESC
         LIMIT ?`,
     )
     .all(...params, limit + 1) as (MatchView & { viewer_read: number })[];
@@ -110,7 +112,7 @@ export function queryMatches(filter: MatchFilter): MatchPage {
   const last = page.at(-1);
   return {
     items: page,
-    nextCursor: items.length > limit && last ? last.id : null,
+    nextCursor: items.length > limit && last ? `${last.message_date}.${last.id}` : null,
   };
 }
 

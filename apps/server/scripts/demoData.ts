@@ -266,7 +266,8 @@ export function seed(): number {
     }
   }
 
-  // Oldest first: the feed lists matches in the order they arrived, as polling does.
+  // Oldest first, as polling delivers them: ids then grow with the date, and the
+  // original of a repost is stored before the repost.
   found.sort((a, b) => a.messageDate - b.messageDate);
   for (const [index, { username, ...match }] of found.entries()) {
     const subscription = getSubscription(match.subscriptionId);
