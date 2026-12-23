@@ -12,19 +12,19 @@
   "dependencies": {
     "@fastify/cookie": "^11.1.2",
     "@fastify/cors": "^10.0.1",
-    "@fastify/static": "^8.0.3",
+    "@fastify/static": "^10.1.12",
     "better-sqlite3": "^13.0.3",
-    "fastify": "^5.2.0",
+    "fastify": "^5.12.10",
     "grammy": "^1.32.0",
     "input": "^1.0.1",
     "telegram": "^2.26.22",
     "tsx": "^4.19.2",
-    "zod": "^3.24.1"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.12",
     "@types/node": "^22.10.2",
     "typescript": "^5.7.2",
-    "vitest": "^2.1.8"
+    "vitest": "^4.1.12"
   }
 }
