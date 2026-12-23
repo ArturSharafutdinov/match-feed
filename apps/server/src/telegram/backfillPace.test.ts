@@ -30,7 +30,7 @@ describe('pause after FLOOD_WAIT', () => {
     expect(currentPause(now + 1)).toEqual({ reason: 'flood', until: now + 120 + 15 * MIN });
   });
 
-  it('keeps a term over an hour: the shared queue caps it, the backfill does not', () => {
+  it('keeps a term over an hour', () => {
     const now = nowSec();
     const until = holdAfterFlood(6 * HOUR, now);
     expect(until).toBe(now + 6 * HOUR + 15 * MIN);
@@ -87,8 +87,8 @@ describe('pause after FLOOD_WAIT', () => {
     const hold = currentPause();
     expect(hold?.reason).toBe('flood');
     expect(hold!.until).toBeGreaterThanOrEqual(before + 7200 + 15 * MIN);
-    // …while the shared queue, as before, waits an hour at most.
-    expect(floodWaitUntil()!).toBeLessThanOrEqual(nowSec() + HOUR + 5);
+    // …and the shared queue the term itself.
+    expect(floodWaitUntil()!).toBeGreaterThanOrEqual(before + 7200);
   });
 });
 

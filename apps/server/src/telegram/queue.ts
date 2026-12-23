@@ -10,22 +10,20 @@ import { UserError } from './errors.js';
  * Requests to Telegram run strictly one at a time with a pause between them. Do
  * not parallelise or retry in a loop: the account quickly gets a FLOOD_WAIT of
  * tens of minutes, or at worst a restriction of the account itself. A FLOOD_WAIT
- * stops the whole queue, not only the request that failed.
+ * stops the whole queue, not only the request that failed, for the whole term
+ * Telegram names. Requests made meanwhile are refused at once: the term can be
+ * hours, and neither a page load nor the scheduler should hang that long.
  */
 
 const MIN_DELAY_MS = 1500;
 const JITTER_MS = 1500;
 const FLOOD_WAIT_KEY = 'flood_wait_until';
-/**
- * Waiting longer than this is pointless: the task goes back to the schedule. The
- * history backfill ignores this cap and waits out the full term (backfillPace.ts).
- */
-const MAX_FLOOD_WAIT_SEC = 3600;
 
 type Task<T> = () => Promise<T>;
 
 interface QueueItem {
   run: () => Promise<void>;
+  refuse: (error: FloodWaitPause) => void;
 }
 
 const pending: QueueItem[] = [];
@@ -61,6 +59,7 @@ export function enqueue<T>(task: Task<T>): Promise<T> {
           reject(error);
         }
       },
+      refuse: reject,
     });
     void drain();
   });
@@ -73,7 +72,12 @@ async function drain(): Promise<void> {
     while (pending.length > 0) {
       const item = pending.shift();
       if (!item) break;
-      await respectPause();
+      const until = floodWaitUntil();
+      if (until !== null) {
+        item.refuse(new FloodWaitPause(until - nowSec()));
+        continue;
+      }
+      await keepDistance();
       await item.run();
     }
   } finally {
@@ -81,13 +85,8 @@ async function drain(): Promise<void> {
   }
 }
 
-/** The pause between requests plus the global pause after FLOOD_WAIT. */
-async function respectPause(): Promise<void> {
-  const until = floodWaitUntil();
-  if (until !== null) {
-    await sleep((until - nowSec()) * 1000 + 500);
-  }
-
+/** The pause between one request and the next. */
+async function keepDistance(): Promise<void> {
   const elapsed = Date.now() - lastCallAt;
   const wait = MIN_DELAY_MS + Math.random() * JITTER_MS - elapsed;
   if (wait > 0) await sleep(wait);
@@ -101,7 +100,8 @@ async function callWithFloodGuard<T>(task: Task<T>): Promise<T> {
     if (seconds === null) throw error;
 
     // Pause the whole queue: the problem is the account, not this request.
-    setState(FLOOD_WAIT_KEY, String(nowSec() + Math.min(seconds, MAX_FLOOD_WAIT_SEC) + 5));
+    // A few seconds of margin on top of the term.
+    setState(FLOOD_WAIT_KEY, String(nowSec() + seconds + 5));
     // The failure belongs to the account wherever it came from: the history
     // backfill cools down after it for longer than live polling.
     holdAfterFlood(seconds);
@@ -112,7 +112,9 @@ async function callWithFloodGuard<T>(task: Task<T>): Promise<T> {
 }
 
 export function floodWaitSeconds(error: unknown): number | null {
-  if (error instanceof errors.FloodWaitError) return error.seconds;
+  if (error instanceof FloodWaitPause || error instanceof errors.FloodWaitError) {
+    return error.seconds;
+  }
   const message = error instanceof Error ? error.message : String(error);
   const match = /FLOOD_WAIT_(\d+)/.exec(message);
   return match?.[1] ? Number(match[1]) : null;

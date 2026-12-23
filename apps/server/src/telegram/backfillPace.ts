@@ -10,10 +10,10 @@ import { nowSec } from '../db/types.js';
  *
  * 1. A pause between backfill steps, on top of the queue’s.
  * 2. A limit on backfill requests per hour.
- * 3. A cool-down after FLOOD_WAIT: the whole term Telegram named is waited out
- *    (the shared queue caps it at an hour) plus some more, and repeated failures
- *    within a day make the pause grow. Returning to the old pace right away
- *    means running into the next, longer one.
+ * 3. A cool-down after FLOOD_WAIT: on top of the term Telegram named, which the
+ *    shared queue waits out too, the backfill stays silent for a while longer,
+ *    and repeated failures within a day make that grow. Returning to the old pace
+ *    right away means running into the next, longer one.
  *
  * The state is kept in the database: after a restart the backfill must not forget
  * that Telegram has just asked it to slow down.

@@ -213,13 +213,14 @@ All MTProto calls go through [one queue](../apps/server/src/telegram/queue.ts):
 
 - One request at a time, with a random pause of 1.5 to 3 seconds.
 - A `FLOOD_WAIT` pauses the **whole queue**, because the limit is on the account, not on
-  the request. The pause is stored in the database, so a restart does not forget it, and
-  the web app shows it. The queue waits at most an hour before trying again. Waits of up
-  to a minute are absorbed by the Telegram library itself.
+  the request. The pause lasts as long as Telegram asked. It is stored in the database,
+  so a restart does not forget it, and the web app shows it. Waits of up to a minute are
+  absorbed by the Telegram library itself.
 - A username is resolved **once**, when the source is added; that call is limited much
   more strictly than reading. Polling uses the stored id and access hash.
 - Actions in the web app that need Telegram (adding a source, testing keywords) use the
-  same queue and wait their turn.
+  same queue. During a pause they are refused at once with a message saying how long to
+  wait, rather than left hanging.
 
 The [history backfill](../apps/server/src/poller/backfill.ts) reads hundreds of pages,
 so it is [paced separately](../apps/server/src/telegram/backfillPace.ts) on top of the
