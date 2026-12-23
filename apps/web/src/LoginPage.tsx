@@ -8,6 +8,7 @@ import {
   type LoginPhase,
 } from './components/login/LoginChat';
 import './login/login-page.css';
+import { LanguageSwitcher } from './i18n/LanguageSwitcher';
 
 const COPIED_FOR_MS = 2000;
 
@@ -167,6 +168,7 @@ export function LoginPage({ onLoggedIn }: { onLoggedIn: () => void }): JSX.Eleme
             <p className="login__invite">
               <strong>Нет доступа?</strong> Нужна ссылка-приглашение от администратора.
             </p>
+            <LanguageSwitcher className="login__language" />
           </div>
         </div>
 

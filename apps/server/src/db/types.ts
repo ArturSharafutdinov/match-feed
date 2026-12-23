@@ -23,6 +23,8 @@ export interface UserRow {
   is_admin: number;
   created_at: number;
   last_seen_at: number | null;
+  /** `en` or `ru`; NULL until Telegram tells us or the user chooses. */
+  locale: string | null;
 }
 
 export interface InviteRow {

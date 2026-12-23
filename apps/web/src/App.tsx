@@ -1,4 +1,5 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { setLocale } from './i18n/locale';
 import { Route, Routes } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Layout } from './components/Layout';
@@ -21,6 +22,11 @@ export function App(): JSX.Element {
     // Отсутствие сессии — обычное состояние, а не сбой: повторять запрос незачем.
     retry: (_count, error) => !(error instanceof UnauthorizedError),
   });
+
+  // The account's language wins over the browser's: it may have been chosen in the bot.
+  useEffect(() => {
+    if (me?.locale) setLocale(me.locale);
+  }, [me?.locale]);
 
   if (isLoading) return <BootScreen />;
 

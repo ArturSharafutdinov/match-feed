@@ -7,7 +7,7 @@ import {
   type Keyword,
   type KeywordKind,
 } from '../../api';
-import { plural } from '../../format';
+import { pluralRu } from '../../i18n/plural';
 import {
   BULK_LIMIT,
   findConflicts,
@@ -60,7 +60,7 @@ function quote(terms: string[]): string {
   return terms.length > SHOWN ? `${shown} и ещё ${terms.length - SHOWN}` : shown;
 }
 
-const wordsOf = (count: number): string => plural(count, ['слово', 'слова', 'слов']);
+const wordsOf = (count: number): string => pluralRu(count, ['слово', 'слова', 'слов']);
 
 /** Текст ошибки сервера как законченное предложение: точка нужна, когда её нет. */
 const sentence = (text: string): string => (/[.!?…]$/.test(text) ? text : `${text}.`);

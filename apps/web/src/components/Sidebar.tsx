@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type Subscription } from '../api';
+import { LanguageSwitcher } from '../i18n/LanguageSwitcher';
 import { cx } from '../lib/cx';
 import { Avatar } from './ui/Avatar';
 import { Button } from './ui/Button';
@@ -201,7 +202,11 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }): JSX.Element {
           )}
         </ul>
 
-        <ul className="sidebar__list sidebar__foot">
+        <div className="sidebar__foot">
+          <LanguageSwitcher signedIn className="sidebar__language" />
+        </div>
+
+        <ul className="sidebar__list">
           <li>
             <NavLink to="/guide" className={quietClass}>
               <span className="sidebar__name">Как это работает</span>

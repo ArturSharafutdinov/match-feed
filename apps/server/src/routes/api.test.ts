@@ -219,7 +219,7 @@ describe('источники', () => {
     });
 
     expect(response.statusCode).toBe(400);
-    expect(response.json().error).toContain('приватный');
+    expect(response.json().error).toContain('private chat');
     expect(getDb().prepare('SELECT COUNT(*) AS n FROM sources').get()).toEqual({ n: 0 });
   });
 });

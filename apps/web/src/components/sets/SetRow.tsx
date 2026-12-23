@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type SourceSet } from '../../api';
-import { plural } from '../../format';
+import { pluralRu } from '../../i18n/plural';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
@@ -74,9 +74,9 @@ export function SetRow({ set, onChange }: { set: SourceSet; onChange: () => void
             <b className="set-row__name">{set.name}</b>
             <span className="set-row__meta">
               <span>
-                {set.source_count} {plural(set.source_count, SOURCE_FORMS)}
+                {set.source_count} {pluralRu(set.source_count, SOURCE_FORMS)}
                 {set.subscription_count > 0 &&
-                  `, в ${set.subscription_count} ${plural(set.subscription_count, SUBSCRIPTION_FORMS)}`}
+                  `, в ${set.subscription_count} ${pluralRu(set.subscription_count, SUBSCRIPTION_FORMS)}`}
               </span>
               {!mine && <Pill>от {set.owner_name ?? 'другого участника'}</Pill>}
               {mine && set.is_shared === 1 && <Pill variant="soft">общий</Pill>}

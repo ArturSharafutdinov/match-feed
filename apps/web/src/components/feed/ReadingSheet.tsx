@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api, type Match } from '../../api';
-import { plural } from '../../format';
+import { pluralRu } from '../../i18n/plural';
 import { cx } from '../../lib/cx';
 import { sourceName, termsOf } from '../../lib/match';
 import { Avatar } from '../ui/Avatar';
@@ -226,7 +226,7 @@ function Duplicates({ match }: { match: Match }): JSX.Element {
           ))}
         </span>
         <span className="reading-sheet__dups-text">
-          Это же сообщение ещё в {count} {plural(count, DUPLICATE_FORMS)}
+          Это же сообщение ещё в {count} {pluralRu(count, DUPLICATE_FORMS)}
         </span>
         <IconChevronDown className="reading-sheet__dups-chevron" />
       </button>

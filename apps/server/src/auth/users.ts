@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { getConfig } from '../config.js';
 import { getDb } from '../db/index.js';
 import { nowSec, type InviteRow, type UserRow } from '../db/types.js';
+import { localeFromTag, parseLocale, type Locale } from '../i18n/locale.js';
 
 /** Приглашение действует неделю — этого хватает, чтобы передать ссылку. */
 const INVITE_TTL_SEC = 7 * 24 * 3600;
@@ -34,6 +35,8 @@ export interface Identity {
   telegramUserId: string;
   telegramChatId: string;
   displayName: string | null;
+  /** The language of the user's Telegram client, e.g. `ru`. */
+  languageCode?: string;
 }
 
 /**
@@ -61,7 +64,8 @@ export function resolveUser(identity: Identity): UserRow | null {
   const existing = findByTelegramId(identity.telegramUserId);
   if (existing) {
     touch(existing.id, identity);
-    return existing;
+    adoptLocale(existing.id, identity);
+    return getUser(existing.id) ?? null;
   }
 
   const owner = unclaimedOwner();
@@ -78,6 +82,7 @@ export function resolveUser(identity: Identity): UserRow | null {
     )
     .run(identity.telegramUserId, identity.telegramChatId, identity.displayName, owner.id);
 
+  adoptLocale(owner.id, identity);
   return getUser(owner.id) ?? null;
 }
 
@@ -106,7 +111,9 @@ export function registerWithInvite(code: string, identity: Identity): UserRow | 
     return userId;
   });
 
-  return getUser(create()) ?? null;
+  const userId = create();
+  adoptLocale(userId, identity);
+  return getUser(userId) ?? null;
 }
 
 export function createInvite(createdBy: number): InviteRow {
@@ -145,4 +152,22 @@ function touch(userId: number, identity: Identity): void {
       'UPDATE users SET telegram_chat_id = ?, display_name = ?, last_seen_at = ? WHERE id = ?',
     )
     .run(identity.telegramChatId, identity.displayName, nowSec(), userId);
+}
+
+export function setUserLocale(userId: number, locale: Locale): void {
+  getDb().prepare('UPDATE users SET locale = ? WHERE id = ?').run(locale, userId);
+}
+
+/** The language to write to this user in. */
+export function localeOfUser(userId: number): Locale {
+  return localeFromTag(getUser(userId)?.locale);
+}
+
+/** Takes the language from Telegram the first time; a choice made later is not overwritten. */
+function adoptLocale(userId: number, identity: Identity): void {
+  const locale = parseLocale(identity.languageCode) ?? (identity.languageCode ? 'en' : null);
+  if (!locale) return;
+  getDb()
+    .prepare('UPDATE users SET locale = ? WHERE id = ? AND locale IS NULL')
+    .run(locale, userId);
 }

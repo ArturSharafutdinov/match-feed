@@ -18,7 +18,7 @@ export interface PeerInfo {
  */
 export function inputPeer(source: SourceRow): Api.InputPeerChannel {
   if (!source.tg_peer_id || !source.access_hash) {
-    throw new UserError(`Источник ${source.id} не резолвлен`);
+    throw new UserError('source_not_resolved', source.id);
   }
   return new Api.InputPeerChannel({
     channelId: BigInt(source.tg_peer_id) as unknown as bigInt.BigInteger,
@@ -29,19 +29,16 @@ export function inputPeer(source: SourceRow): Api.InputPeerChannel {
 export function describeEntity(entity: unknown): PeerInfo {
   if (!(entity instanceof Api.Channel)) {
     if (entity instanceof Api.User) {
-      throw new UserError('Это пользователь, а не группа или канал');
+      throw new UserError('is_user');
     }
     if (entity instanceof Api.Chat) {
-      throw new UserError(
-        'Это обычная группа без публичного адреса. Поддерживаются только публичные ' +
-          'группы и каналы.',
-      );
+      throw new UserError('basic_group');
     }
-    throw new UserError('Неизвестный тип источника');
+    throw new UserError('unknown_source_kind');
   }
 
   if (!entity.accessHash) {
-    throw new UserError('Telegram не выдал access_hash для источника');
+    throw new UserError('no_access_hash');
   }
 
   return {

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams, Navigate } from 'react-router-dom';
 import { api } from './api';
-import { plural } from './format';
+import { pluralRu } from './i18n/plural';
 import { KeywordsTab } from './components/KeywordsTab';
 import { MatchFeed } from './components/MatchFeed';
 import { SettingsTab } from './components/SettingsTab';
@@ -95,15 +95,15 @@ export function SubscriptionPage(): JSX.Element {
   if (!own) parts.push(`Ведёт ${subscription.owner_name ?? 'другой участник'}, только чтение`);
   else if (subscription.member_count > 0)
     parts.push(
-      `Доступ у ${subscription.member_count} ${plural(subscription.member_count, MEMBER_GENITIVE_FORMS)}`,
+      `Доступ у ${subscription.member_count} ${pluralRu(subscription.member_count, MEMBER_GENITIVE_FORMS)}`,
     );
   if (sources) {
     parts.push(
       sources.length === 0
         ? 'Источников пока нет'
-        : `${sources.length} ${plural(sources.length, SOURCE_FORMS)}`,
+        : `${sources.length} ${pluralRu(sources.length, SOURCE_FORMS)}`,
     );
-    if (sets && sets.length > 0) parts.push(`${sets.length} ${plural(sets.length, SET_FORMS)}`);
+    if (sets && sets.length > 0) parts.push(`${sets.length} ${pluralRu(sets.length, SET_FORMS)}`);
   }
 
   return (

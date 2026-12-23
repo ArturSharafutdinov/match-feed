@@ -1,5 +1,6 @@
 import type { Match } from '../../api';
-import { highlight, plural, timeAgo } from '../../format';
+import { highlight, timeAgo } from '../../format';
+import { pluralRu } from '../../i18n/plural';
 import { cx } from '../../lib/cx';
 import { sourceName, termsOf } from '../../lib/match';
 import { Avatar } from '../ui/Avatar';
@@ -66,7 +67,7 @@ export function MatchRow({ match, selected, onSelect, onRead }: MatchRowProps): 
                   +{duplicates}
                 </span>
                 <span className="sr-only">
-                  ещё в {duplicates} {plural(duplicates, DUPLICATE_FORMS)}
+                  ещё в {duplicates} {pluralRu(duplicates, DUPLICATE_FORMS)}
                 </span>
               </>
             )}

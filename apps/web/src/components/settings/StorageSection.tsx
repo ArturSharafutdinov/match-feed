@@ -1,5 +1,5 @@
 import type { Subscription } from '../../api';
-import { plural } from '../../format';
+import { pluralRu } from '../../i18n/plural';
 import { TextField } from '../ui/TextField';
 import type { SettingsSave } from './useSettingsSave';
 
@@ -80,7 +80,7 @@ export function StorageSection({
         <li>
           {subscription.retention_days === 0
             ? 'Прочитанное хранится без срока.'
-            : `Прочитанное хранится ${subscription.retention_days} ${plural(subscription.retention_days, ['день', 'дня', 'дней'])}, непрочитанное не удаляется.`}
+            : `Прочитанное хранится ${subscription.retention_days} ${pluralRu(subscription.retention_days, ['день', 'дня', 'дней'])}, непрочитанное не удаляется.`}
         </li>
       </ul>
     </section>

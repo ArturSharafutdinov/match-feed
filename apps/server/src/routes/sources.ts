@@ -16,7 +16,8 @@ import { ownedBinding, ownedSubscription, readableSubscription } from '../auth/a
 import { nowSec } from '../db/types.js';
 import { parseSourceInput, UnsupportedSourceError } from '../telegram/link.js';
 import { resolveSource } from '../telegram/resolve.js';
-import { userMessage } from '../telegram/errors.js';
+import { storedError } from '../telegram/errors.js';
+import { renderError } from '../i18n/errors.js';
 import { testSource } from '../poller/processSource.js';
 import { publish } from '../notify/feed.js';
 import { FloodWaitPause } from '../telegram/queue.js';
@@ -82,7 +83,7 @@ export async function sourceRoutes(app: FastifyInstance): Promise<void> {
       username = parseSourceInput(body.input).username;
     } catch (error) {
       if (error instanceof UnsupportedSourceError) {
-        return reply.code(400).send({ error: error.message });
+        return reply.code(400).send({ error: renderError(error.stored, request.locale) });
       }
       throw error;
     }
@@ -171,7 +172,11 @@ export async function sourceRoutes(app: FastifyInstance): Promise<void> {
       );
       if (!binding) return reply;
       if (binding.status !== 'ok') {
-        return reply.code(409).send({ error: binding.last_error ?? 'Источник ещё не готов' });
+        return reply.code(409).send({
+          error: binding.last_error
+            ? renderError(binding.last_error, request.locale)
+            : 'Источник ещё не готов',
+        });
       }
 
       const source = getSource(binding.source_id);
@@ -181,11 +186,9 @@ export async function sourceRoutes(app: FastifyInstance): Promise<void> {
         return { hits: await testSource(source, binding) };
       } catch (error) {
         if (error instanceof FloodWaitPause) {
-          return reply
-            .code(429)
-            .send({ error: `Telegram просит подождать ${Math.ceil(error.seconds / 60)} мин` });
+          return reply.code(429).send({ error: renderError(error.stored, request.locale) });
         }
-        return reply.code(502).send({ error: userMessage(error) });
+        return reply.code(502).send({ error: renderError(storedError(error), request.locale) });
       }
     },
   );

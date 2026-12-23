@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { api, type Subscription } from '../../api';
-import { plural } from '../../format';
+import { pluralRu } from '../../i18n/plural';
 import { Button } from '../ui/Button';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { Note } from '../ui/Note';
@@ -42,7 +42,7 @@ export function DeleteSection({ subscription }: { subscription: Subscription }):
             <>
               {' '}
               Сейчас ею пользуются ещё {subscription.member_count}{' '}
-              {plural(subscription.member_count, MEMBER_FORMS)}: они тоже её потеряют.
+              {pluralRu(subscription.member_count, MEMBER_FORMS)}: они тоже её потеряют.
             </>
           )}
         </p>
@@ -72,7 +72,7 @@ export function DeleteSection({ subscription }: { subscription: Subscription }):
               <>
                 {' '}
                 Её потеряют и {subscription.member_count}{' '}
-                {plural(subscription.member_count, MEMBER_FORMS)}, у которых она подключена.
+                {pluralRu(subscription.member_count, MEMBER_FORMS)}, у которых она подключена.
               </>
             )}{' '}
             Это нельзя отменить.

@@ -1,3 +1,5 @@
+import { getLocale, type Locale } from './i18n/locale';
+
 export type DeliveryMode = 'instant' | 'digest' | 'silent';
 export type KeywordKind = 'include' | 'require' | 'exclude';
 export type SourceStatus = 'pending' | 'ok' | 'needs_join' | 'error';
@@ -138,6 +140,7 @@ export interface Me {
   name: string | null;
   isAdmin: boolean;
   telegramLinked: boolean;
+  locale: Locale;
 }
 
 export interface LoginCode {
@@ -209,7 +212,11 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     ...init,
     // Сессия живёт в куке, её нужно слать вместе с запросом.
     credentials: 'include',
-    headers: { ...(init?.body ? { 'Content-Type': 'application/json' } : {}), ...init?.headers },
+    headers: {
+      'X-Locale': getLocale(),
+      ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+      ...init?.headers,
+    },
   });
 
   if (response.status === 401) throw new UnauthorizedError('Требуется вход');
@@ -228,6 +235,8 @@ const json = (body: unknown): RequestInit => ({ body: JSON.stringify(body) });
 
 export const api = {
   me: () => request<Me>('/api/auth/me'),
+  saveLocale: (locale: Locale) =>
+    request<void>('/api/me/locale', { method: 'PUT', ...json({ locale }) }),
   requestLoginCode: () => request<LoginCode>('/api/auth/login-code', { method: 'POST' }),
   pollLogin: ({ code, secret }: LoginCode) =>
     request<{ status: 'pending' | 'ok'; user?: Me }>(`/api/auth/poll?code=${code}`, {

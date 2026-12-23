@@ -24,7 +24,7 @@ import {
   type Pause,
 } from '../telegram/backfillPace.js';
 import { applyToSubscription } from './processSource.js';
-import { userMessage } from '../telegram/errors.js';
+import { storedError } from '../telegram/errors.js';
 
 /**
  * Стартовая выгрузка истории за N дней.
@@ -76,7 +76,7 @@ export async function runBackfill(budgetMs: number = BUDGET_MS): Promise<void> {
       // Пауза у Telegram общая для всей очереди — выгрузка не виновата, и
       // помечать связь сбойной нельзя: после паузы она продолжится сама.
       if (error instanceof FloodWaitPause) throw error;
-      failBackfill(binding.binding_id, userMessage(error));
+      failBackfill(binding.binding_id, storedError(error));
       console.error(
         `[backfill] ${binding.username ?? binding.source_id}:`,
         (error as Error).message,

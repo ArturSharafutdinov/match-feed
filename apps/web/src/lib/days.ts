@@ -1,18 +1,32 @@
-const dayMonth = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' });
+import { getLocale, type Locale } from '../i18n/locale';
 
-/** Заголовок дня: «Сегодня, 5 октября», «Вчера, 4 октября» или просто «3 октября». */
+const text: Record<Locale, { today: string; yesterday: string; format: Intl.DateTimeFormat }> = {
+  en: {
+    today: 'Today',
+    yesterday: 'Yesterday',
+    format: new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long' }),
+  },
+  ru: {
+    today: 'Сегодня',
+    yesterday: 'Вчера',
+    format: new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' }),
+  },
+};
+
+/** A day heading: “Today, 5 October”, “Yesterday, 4 October” or just “3 October”. */
 function dayLabel(unixSeconds: number, now: Date = new Date()): string {
+  const { today, yesterday, format } = text[getLocale()];
   const date = new Date(unixSeconds * 1000);
-  const text = dayMonth.format(date);
-  const yesterday = new Date(now);
-  yesterday.setDate(now.getDate() - 1);
+  const day = format.format(date);
+  const previous = new Date(now);
+  previous.setDate(now.getDate() - 1);
 
-  if (date.toDateString() === now.toDateString()) return `Сегодня, ${text}`;
-  if (date.toDateString() === yesterday.toDateString()) return `Вчера, ${text}`;
-  return text;
+  if (date.toDateString() === now.toDateString()) return `${today}, ${day}`;
+  if (date.toDateString() === previous.toDateString()) return `${yesterday}, ${day}`;
+  return day;
 }
 
-/** Разбивает уже отсортированный список на подряд идущие группы по дням. */
+/** Splits an already sorted list into consecutive runs by day. */
 export function groupByDay<T>(
   items: T[],
   timeOf: (item: T) => number,

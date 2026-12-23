@@ -10,6 +10,7 @@ import {
   touchConsumer,
 } from '../db/consumers.js';
 import { nowSec, type ConsumerRow, type MatchRow } from '../db/types.js';
+import { renderError } from '../i18n/errors.js';
 
 /**
  * Выдача постов внешним потребителям. Контракт описан в docs/consumer-contract.md.
@@ -226,7 +227,7 @@ export async function exportRoutes(app: FastifyInstance): Promise<void> {
           days: subscription?.backfill_days ?? 0,
           loaded: source.backfill_loaded,
           reached: iso(source.backfill_reached),
-          ...(source.backfill_error ? { error: source.backfill_error } : {}),
+          ...(source.backfill_error ? { error: renderError(source.backfill_error, 'en') } : {}),
         },
       })),
     };

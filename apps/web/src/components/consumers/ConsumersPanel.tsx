@@ -1,7 +1,8 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type Consumer, type Subscription } from '../../api';
-import { plural, timeAgo } from '../../format';
+import { timeAgo } from '../../format';
+import { pluralRu } from '../../i18n/plural';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
@@ -19,7 +20,7 @@ const COPIED_FOR_MS = 2000;
 const DATE = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' });
 
 const depthLabel = (days: number): string =>
-  days === 0 ? 'Не подтягивать' : `За ${days} ${plural(days, ['день', 'дня', 'дней'])}`;
+  days === 0 ? 'Не подтягивать' : `За ${days} ${pluralRu(days, ['день', 'дня', 'дней'])}`;
 
 /** Токен только что созданного сервиса: после закрытия плашки увидеть его снова нельзя. */
 interface Issued {
@@ -167,9 +168,9 @@ export function ConsumersPanel({ subscription }: { subscription: Subscription })
       {progress && progress.total > 0 && (
         <p className="consumers__progress" role="status">
           {progress.active > 0
-            ? `Подтягиваю историю: готово ${progress.done} из ${progress.total} ${plural(progress.total, SOURCE_OF_FORMS)}.`
+            ? `Подтягиваю историю: готово ${progress.done} из ${progress.total} ${pluralRu(progress.total, SOURCE_OF_FORMS)}.`
             : progress.failed > 0
-              ? `Не удалось подтянуть историю у ${progress.failed} ${plural(progress.failed, SOURCE_OF_FORMS)}.`
+              ? `Не удалось подтянуть историю у ${progress.failed} ${pluralRu(progress.failed, SOURCE_OF_FORMS)}.`
               : 'История подтянута.'}
           {progress.failed > 0 && progress.active === 0 && (
             <>
@@ -337,7 +338,9 @@ function describe(consumer: Consumer): string {
     return `Отозван ${DATE.format(new Date(consumer.revoked_at * 1000))}`;
 
   const waiting =
-    consumer.lag === 0 ? 'Всё забрано' : `Ждёт ${consumer.lag} ${plural(consumer.lag, POST_FORMS)}`;
+    consumer.lag === 0
+      ? 'Всё забрано'
+      : `Ждёт ${consumer.lag} ${pluralRu(consumer.lag, POST_FORMS)}`;
   const seen =
     consumer.last_seen_at === null ? 'ещё не заходил' : `заходил ${timeAgo(consumer.last_seen_at)}`;
   const stale = consumer.active ? '' : '. Не заходит больше месяца, поэтому архив его не ждёт';

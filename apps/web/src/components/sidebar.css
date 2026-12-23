@@ -153,6 +153,10 @@
   padding-top: var(--s-4);
 }
 
+.sidebar__language {
+  margin: 0 var(--s-2) var(--s-2);
+}
+
 .sidebar__scrim {
   display: none;
 }

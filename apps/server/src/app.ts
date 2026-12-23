@@ -7,6 +7,7 @@ import { resolve } from 'node:path';
 import { ZodError } from 'zod';
 import { repoRoot, trustedProxies } from './config.js';
 import { registerSecurityHeaders } from './securityHeaders.js';
+import { registerRequestLocale } from './i18n/request.js';
 import { registerAuth } from './auth/plugin.js';
 import { authRoutes } from './routes/auth.js';
 import { subscriptionRoutes } from './routes/subscriptions.js';
@@ -34,6 +35,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   });
   await app.register(cookie);
   registerAuth(app);
+  registerRequestLocale(app);
 
   app.setErrorHandler((error: unknown, request, reply) => {
     if (error instanceof ZodError) {

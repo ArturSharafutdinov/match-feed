@@ -1,6 +1,7 @@
 import { GrammyError, InlineKeyboard, type Context } from 'grammy';
 import { findByTelegramId } from '../auth/users.js';
 import type { UserRow } from '../db/types.js';
+import { localeFromTag, type Locale } from '../i18n/locale.js';
 import type { MatchMessage } from './botMatches.js';
 
 /** Общее для обработчиков бота и доставки уведомлений. */
@@ -15,6 +16,11 @@ export const MAX_MESSAGE = 3500;
  */
 export function registeredUser(ctx: Context): UserRow | undefined {
   return ctx.from ? findByTelegramId(String(ctx.from.id)) : undefined;
+}
+
+/** The sender's language: their account's, or their Telegram client's before they have one. */
+export function localeOf(ctx: Context): Locale {
+  return localeFromTag(registeredUser(ctx)?.locale ?? ctx.from?.language_code);
 }
 
 /** Вход и подписки только в личном чате: в группе кнопки нажмёт кто угодно, а ответ увидят все. */

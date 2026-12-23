@@ -2,6 +2,7 @@ import { Bot } from 'grammy';
 import { getConfig } from '../config.js';
 import { handleEvent } from './botDelivery.js';
 import { registerLoginHandlers } from './botLoginHandlers.js';
+import { registerLanguageHandlers } from './botLanguage.js';
 import { handleMatchButton } from './botMatchHandlers.js';
 import { handleSubscriptionsButton, showSubscriptions } from './botSubscriptionHandlers.js';
 import { SUBSCRIPTIONS_BUTTON } from './botSubscriptions.js';
@@ -53,6 +54,7 @@ export const BOT_COMMANDS = [
   { command: 'subscriptions', description: 'Мои подписки: статус и включение' },
   { command: 'login', description: 'Войти в приложение: /login и код' },
   { command: 'start', description: 'Начало работы' },
+  { command: 'language', description: 'Language / Язык' },
 ];
 
 /** Команды попадают в меню бота. Сбой здесь не страшен: кнопка и ввод команды работают и без меню. */
@@ -67,6 +69,7 @@ async function publishCommands(target: Bot | null): Promise<void> {
 /** Все обработчики бота. Отдельной функцией, чтобы их можно было проверить на настоящем `Bot` без сети. */
 export function registerHandlers(bot: Bot): void {
   registerLoginHandlers(bot);
+  registerLanguageHandlers(bot);
 
   bot.command('stop', async (ctx) => {
     await ctx.reply(

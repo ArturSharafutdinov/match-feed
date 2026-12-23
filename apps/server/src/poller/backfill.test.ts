@@ -386,9 +386,7 @@ describe('устойчивость', () => {
     await runBackfill(5000);
 
     expect(binding(broken.bindingId).backfill_state).toBe('failed');
-    expect(binding(broken.bindingId).backfill_error).toBe(
-      'Группа или канал закрыты для аккаунта парсера.',
-    );
+    expect(binding(broken.bindingId).backfill_error).toBe('["channel_private",""]');
     expect(binding(healthy.bindingId).backfill_state).toBe('failed');
 
     // Ошибка исправлена — повтор ставит их в очередь и выгрузка завершается.

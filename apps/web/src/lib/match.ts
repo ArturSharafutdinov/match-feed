@@ -1,6 +1,7 @@
 import type { Match } from '../api';
+import { getLocale } from '../i18n/locale';
 
-/** Слова, которые сработали в сообщении. Сервер отдаёт их JSON-строкой. */
+/** The words that matched. The server sends them as a JSON string. */
 export function termsOf(match: Match): string[] {
   try {
     const parsed: unknown = JSON.parse(match.matched_terms);
@@ -12,7 +13,8 @@ export function termsOf(match: Match): string[] {
   }
 }
 
-/** Название источника для подписи: заголовок, иначе @username, иначе «Источник». */
+/** The label of a source: its title, else its @username, else a generic word. */
 export function sourceName(match: Pick<Match, 'source_title' | 'source_username'>): string {
-  return match.source_title ?? match.source_username ?? 'Источник';
+  const fallback = { en: 'Source', ru: 'Источник' }[getLocale()];
+  return match.source_title ?? match.source_username ?? fallback;
 }

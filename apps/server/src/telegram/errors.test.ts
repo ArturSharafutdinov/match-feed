@@ -1,40 +1,54 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { userMessage, UserError } from './errors.js';
+import { renderError } from '../i18n/errors.js';
+import { storedError, UserError } from './errors.js';
 import { UnsupportedSourceError } from './link.js';
 
 afterEach(() => vi.restoreAllMocks());
 
-describe('userMessage', () => {
-  it('passes our own messages through', () => {
-    expect(userMessage(new UserError('Пустая ссылка'))).toBe('Пустая ссылка');
-    expect(userMessage(new UnsupportedSourceError('Приватная ссылка'))).toBe('Приватная ссылка');
+const rpc = (code: string) =>
+  Object.assign(new Error(`400: ${code} (caused by channels.GetHistory)`), { errorMessage: code });
+
+describe('storedError', () => {
+  it('keeps the code of our own errors, readable in both languages', () => {
+    const stored = storedError(new UnsupportedSourceError('empty_link'));
+
+    expect(renderError(stored, 'en')).toBe('The link is empty');
+    expect(renderError(stored, 'ru')).toBe('Пустая ссылка');
+    expect(new UserError('flood_wait', 5).message).toBe('Telegram asks to wait 5 min');
   });
 
-  it('explains a known Telegram code', () => {
-    const error = Object.assign(new Error('400: CHANNEL_PRIVATE (caused by channels.GetHistory)'), {
-      errorMessage: 'CHANNEL_PRIVATE',
-    });
-    expect(userMessage(error)).toBe('Группа или канал закрыты для аккаунта парсера.');
+  it('maps a known Telegram code', () => {
+    expect(renderError(storedError(rpc('CHANNEL_PRIVATE')), 'en')).toBe(
+      'The group or channel is closed to the reader account.',
+    );
   });
 
   it('keeps only the code of an unknown RPC error', () => {
-    const error = Object.assign(new Error('400: SOMETHING_NEW (caused by messages.Search)'), {
-      errorMessage: 'SOMETHING_NEW',
-    });
-    expect(userMessage(error)).toBe('Telegram отклонил запрос (SOMETHING_NEW).');
+    expect(renderError(storedError(rpc('SOMETHING_NEW')), 'en')).toBe(
+      'Telegram rejected the request (SOMETHING_NEW).',
+    );
   });
 
   it('recognises a username that does not exist', () => {
-    expect(userMessage(new Error('No user has "nobody" as username'))).toBe(
-      'Такого адреса в Telegram нет.',
-    );
+    const stored = storedError(new Error('No user has "nobody" as username'));
+    expect(renderError(stored, 'en')).toBe('There is no such address on Telegram.');
   });
 
   it('hides anything else and logs it', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const message = userMessage(new Error('connect ECONNREFUSED 10.0.0.5:443'));
+    const stored = storedError(new Error('connect ECONNREFUSED 10.0.0.5:443'));
 
-    expect(message).toBe('Не удалось получить ответ от Telegram. Попробуйте позже.');
+    expect(renderError(stored, 'en')).toBe(
+      'Could not get a response from Telegram. Try again later.',
+    );
+    expect(stored).not.toContain('10.0.0.5');
     expect(log).toHaveBeenCalledOnce();
+  });
+});
+
+describe('renderError', () => {
+  it('returns text written by an earlier version unchanged', () => {
+    expect(renderError('Источник недоступен', 'en')).toBe('Источник недоступен');
+    expect(renderError('["no_such_code",""]', 'en')).toBe('["no_such_code",""]');
   });
 });

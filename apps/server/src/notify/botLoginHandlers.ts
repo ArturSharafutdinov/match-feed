@@ -160,5 +160,6 @@ function identityOf(ctx: Context): Identity | null {
     telegramUserId: String(ctx.from.id),
     telegramChatId: String(ctx.chat.id),
     displayName: name || ctx.from.username || null,
+    languageCode: ctx.from.language_code,
   };
 }

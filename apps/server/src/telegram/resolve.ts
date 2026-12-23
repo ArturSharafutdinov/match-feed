@@ -4,7 +4,8 @@ import { getClient } from './client.js';
 import { enqueue, floodWaitSeconds } from './queue.js';
 import { describeEntity } from './peer.js';
 import { parseSourceInput } from './link.js';
-import { userMessage } from './errors.js';
+import { storedError } from './errors.js';
+import { encodeError } from '../i18n/errors.js';
 
 export interface ResolveOutcome {
   status: SourceStatus;
@@ -46,8 +47,8 @@ export async function resolveSource(source: SourceRow): Promise<ResolveOutcome> 
     const seconds = floodWaitSeconds(error);
     const message =
       seconds !== null
-        ? `Telegram просит подождать ${Math.ceil(seconds / 60)} мин. Нажмите «Повторить» позже.`
-        : userMessage(error);
+        ? encodeError('resolve_flood_wait', String(Math.ceil(seconds / 60)))
+        : storedError(error);
     return finish(source.id, 'error', message);
   }
 }
@@ -64,12 +65,7 @@ async function probeAccess(source: SourceRow): Promise<ResolveOutcome> {
     });
 
     if (messages.length === 0) {
-      return finish(
-        source.id,
-        'needs_join',
-        'История недоступна без вступления в группу. Вступите в неё с аккаунта парсера ' +
-          'и нажмите «Повторить».',
-      );
+      return finish(source.id, 'needs_join', encodeError('history_closed'));
     }
     return finish(source.id, 'ok', null);
   } catch (error) {
@@ -78,7 +74,7 @@ async function probeAccess(source: SourceRow): Promise<ResolveOutcome> {
       // Резолв уже прошёл и сохранён — источник рабочий, просто сейчас пауза.
       return finish(source.id, 'ok', null);
     }
-    return finish(source.id, 'needs_join', userMessage(error));
+    return finish(source.id, 'needs_join', storedError(error));
   }
 }
 

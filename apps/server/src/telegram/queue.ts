@@ -34,7 +34,7 @@ let lastCallAt = 0;
 
 export class FloodWaitPause extends UserError {
   constructor(public readonly seconds: number) {
-    super(`Telegram просит подождать ${seconds} с`);
+    super('flood_wait', Math.ceil(seconds / 60));
     this.name = 'FloodWaitPause';
   }
 }

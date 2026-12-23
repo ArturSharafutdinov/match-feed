@@ -10,7 +10,16 @@ import {
   SESSION_TTL_SEC,
 } from '../auth/session.js';
 import { currentUser, requireAdmin } from '../auth/plugin.js';
-import { createInvite, listInvites, listUsers, revokeInvite } from '../auth/users.js';
+import {
+  createInvite,
+  listInvites,
+  listUsers,
+  revokeInvite,
+  setUserLocale,
+} from '../auth/users.js';
+import { localeFromTag } from '../i18n/locale.js';
+
+const localeBody = z.object({ locale: z.enum(['en', 'ru']) });
 
 const pollQuery = z.object({ code: z.string().trim().min(4).max(10) });
 
@@ -88,6 +97,12 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     reply.code(204);
   });
 
+  /** The language chosen in the web app; the bot uses it too. */
+  app.put('/api/me/locale', async (request, reply) => {
+    setUserLocale(currentUser(request).id, localeBody.parse(request.body).locale);
+    reply.code(204);
+  });
+
   app.get('/api/whoami', async (request) => publicUser(currentUser(request)));
 }
 
@@ -108,10 +123,12 @@ function publicUser(user: {
   display_name: string | null;
   is_admin: number;
   telegram_chat_id: string | null;
+  locale: string | null;
 }) {
   return {
     id: user.id,
     name: user.display_name,
+    locale: localeFromTag(user.locale),
     isAdmin: user.is_admin === 1,
     // Есть ли куда слать уведомления — интерфейсу этого достаточно.
     telegramLinked: Boolean(user.telegram_chat_id),

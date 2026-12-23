@@ -17,10 +17,7 @@ export function createClient(session: string): TelegramClient {
 
 class NoSessionError extends UserError {
   constructor() {
-    super(
-      'Нет сессии Telegram. Выполните `pnpm tg:login` в корне проекта — понадобится номер ' +
-        'телефона, код из Telegram и пароль двухфакторной аутентификации.',
-    );
+    super('no_session');
     this.name = 'NoSessionError';
   }
 }
@@ -35,9 +32,7 @@ export async function getClient(): Promise<TelegramClient> {
   await created.connect();
 
   if (!(await created.isUserAuthorized())) {
-    throw new UserError(
-      'Сессия Telegram недействительна или отозвана. Выполните `pnpm tg:login` заново.',
-    );
+    throw new UserError('session_invalid');
   }
 
   client = created;

@@ -513,4 +513,14 @@ export const migrations: Migration[] = [
   CREATE INDEX idx_subscription_sources_source ON subscription_sources(source_id);
   `,
   },
+
+  // 012. Interface language of an account. Accounts that already exist have been
+  // using the Russian interface and keep it.
+  {
+    legacyRename: false,
+    sql: `
+  ALTER TABLE users ADD COLUMN locale TEXT;
+  UPDATE users SET locale = 'ru' WHERE telegram_user_id IS NOT NULL;
+  `,
+  },
 ];

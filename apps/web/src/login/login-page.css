@@ -149,3 +149,7 @@
     font-size: var(--fs-16);
   }
 }
+
+.login__language {
+  margin-top: var(--s-5);
+}
