@@ -27,33 +27,23 @@ const PUBLIC_API = new Set([
  */
 export function registerAuth(app: FastifyInstance): void {
   app.addHook('preHandler', async (request) => {
-    const url = request.url.split('?')[0] ?? '';
-    if (!url.startsWith('/api/')) return;
+    // The pattern of the route that matched, not the address as sent: the router
+    // decodes it first, so `/%61pi/…` reaches the same handler as `/api/…`.
+    // Unmatched addresses have no pattern and end up in the not-found handler.
+    const route = request.routeOptions.url;
+    if (!route?.startsWith('/api/')) return;
 
     // The export API has no sessions: it has its own token, checked by its
-    // plugin. This is the only exception to the list above, limited to one
-    // prefix. The path is checked both as received and with `..` collapsed, so
-    // that an address like `/api/export/v1/../subscriptions` cannot skip the
-    // session check even if the router ever starts resolving it.
-    if (url.startsWith(EXPORT_PREFIX) && normalizedPath(request.url).startsWith(EXPORT_PREFIX))
-      return;
+    // plugin. This is the only exception to the list below, limited to one prefix.
+    if (route.startsWith(EXPORT_PREFIX)) return;
 
     request.user = userForToken(request.cookies[SESSION_COOKIE]) ?? undefined;
 
-    if (PUBLIC_API.has(url)) return;
+    if (PUBLIC_API.has(route)) return;
     if (!request.user) {
       throw new ApiError(401, (t) => t.signInRequired);
     }
   });
-}
-
-/** The path with `.` and `..` collapsed, as a browser or the WHATWG parser reads it. */
-function normalizedPath(rawUrl: string): string {
-  try {
-    return new URL(rawUrl, 'http://localhost').pathname;
-  } catch {
-    return '';
-  }
 }
 
 /** The user of the request. Call it only behind a protected route. */

@@ -227,3 +227,20 @@ describe('security headers', () => {
     abort.abort();
   });
 });
+
+describe('the session check', () => {
+  // The router decodes `%61` to `a` before matching, so the check must look at the
+  // route that matched and not at the address as it was sent.
+  it('covers a protected route however its address is spelled', async () => {
+    const target = await start();
+
+    for (const url of [
+      '/%61pi/subscriptions',
+      '/api/%73ubscriptions',
+      '/%61pi/matches/1/duplicates',
+    ]) {
+      const response = await target.inject({ method: 'GET', url });
+      expect(response.statusCode, url).toBe(401);
+    }
+  });
+});
