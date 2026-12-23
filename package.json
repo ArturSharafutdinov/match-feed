@@ -7,6 +7,7 @@
     "build": "pnpm --filter \"./apps/*\" build",
     "test": "pnpm --filter server test",
     "tg:login": "pnpm --filter server run tg:login",
+    "demo": "pnpm --filter web build && pnpm --filter server run demo",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check ."

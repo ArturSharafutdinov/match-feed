@@ -7,7 +7,8 @@
     "start": "tsx src/index.ts",
     "build": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "tg:login": "tsx scripts/login.ts"
+    "tg:login": "tsx scripts/login.ts",
+    "demo": "tsx scripts/demo.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.2",

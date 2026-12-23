@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { setLocale, useText } from './i18n/locale';
-import { Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Layout } from './components/Layout';
 import { BootScreen } from './components/shell/BootScreen';
@@ -69,6 +69,8 @@ function Workspace({ isAdmin }: { isAdmin: boolean }): JSX.Element {
         <Route path="/source-sets" element={<SourceSetsPage />} />
         <Route path="/access" element={<InvitesPage />} />
         <Route path="/guide" element={<GuidePage />} />
+        {/* Old bookmarks and typos land in the feed, not on an empty screen. */}
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Layout>
   );
