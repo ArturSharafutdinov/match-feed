@@ -21,7 +21,7 @@ const BUTTON_NAME_LIMIT = 24;
 const ACTIVE = '🟢';
 const INACTIVE = '⚪️';
 
-export interface BotButton {
+interface BotButton {
   text: string;
   /** Данные, которые вернутся при нажатии. Лимит Telegram — 64 байта. */
   data: string;

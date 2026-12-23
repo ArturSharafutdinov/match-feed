@@ -15,7 +15,7 @@ export function createClient(session: string): TelegramClient {
   });
 }
 
-export class NoSessionError extends UserError {
+class NoSessionError extends UserError {
   constructor() {
     super(
       'Нет сессии Telegram. Выполните `pnpm tg:login` в корне проекта — понадобится номер ' +

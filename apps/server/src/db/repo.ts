@@ -26,39 +26,6 @@ export function getSubscription(id: number, db: DB = getDb()): SubscriptionRow |
     | undefined;
 }
 
-/**
- * Группа поиска, если она принадлежит этому пользователю.
- *
- * Единственная точка проверки владения в HTTP-слое: всё остальное (источники,
- * слова, совпадения) висит на группе, поэтому проверять достаточно её.
- */
-export function getOwnedSubscription(
-  id: number,
-  userId: number,
-  db: DB = getDb(),
-): SubscriptionRow | undefined {
-  return db
-    .prepare('SELECT * FROM subscriptions WHERE id = ? AND user_id = ?')
-    .get(id, userId) as SubscriptionRow | undefined;
-}
-
-/** Связь источника с группой, если группа принадлежит этому пользователю. */
-export function getOwnedBinding(
-  bindingId: number,
-  userId: number,
-  db: DB = getDb(),
-): BoundSource | undefined {
-  return db
-    .prepare(
-      `SELECT ${BOUND_SOURCE_COLUMNS}
-         FROM group_sources gs
-         JOIN sources s ON s.id = gs.source_id
-         JOIN subscriptions g ON g.id = gs.subscription_id
-        WHERE gs.id = ? AND g.user_id = ?`,
-    )
-    .get(bindingId, userId) as BoundSource | undefined;
-}
-
 const BOUND_SOURCE_COLUMNS = `
   s.*,
   gs.id AS binding_id,
@@ -420,11 +387,4 @@ export function findCrossPostOriginal(
 
 export function getMatch(id: number, db: DB = getDb()): MatchRow | undefined {
   return db.prepare('SELECT * FROM matches WHERE id = ?').get(id) as MatchRow | undefined;
-}
-
-export function countDuplicates(matchId: number, db: DB = getDb()): number {
-  const row = db
-    .prepare('SELECT COUNT(*) AS n FROM matches WHERE dup_of_match_id = ?')
-    .get(matchId) as { n: number };
-  return row.n;
 }

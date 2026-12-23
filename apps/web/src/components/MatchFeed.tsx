@@ -150,6 +150,8 @@ export function MatchFeed({ groupId, title }: Props): JSX.Element {
   // Выбранная строка остаётся в поле зрения при переходе клавишами.
   useEffect(() => {
     if (selected) document.getElementById(`match-${selected.id}`)?.scrollIntoView({ block: 'nearest' });
+    // Keyed on the id: a refetch returns a new object and must not scroll again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected?.id]);
 
   const unreadCount = groupId !== undefined ? (stats?.unreadByGroup[groupId] ?? 0) : (stats?.unreadTotal ?? 0);

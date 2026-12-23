@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { cx } from '../../lib/cx';
 import './empty-state.css';
 
-export interface EmptyStateStep {
+interface EmptyStateStep {
   title: string;
   text: string;
 }

@@ -53,7 +53,7 @@ function fail(reply: FastifyReply, status: number, code: string, message: string
   return reply.code(status).send({ error: message, code });
 }
 
-export function iso(seconds: number | null): string | null {
+function iso(seconds: number | null): string | null {
   if (seconds === null) return null;
   return new Date(seconds * 1000).toISOString().replace('.000Z', 'Z');
 }

@@ -2,7 +2,7 @@ import { NavLink } from 'react-router-dom';
 import { cx } from '../../lib/cx';
 import './tabs.css';
 
-export interface TabItem {
+interface TabItem {
   to: string;
   label: string;
   /** Совпадать только с точным адресом (для первой вкладки, чей путь — префикс остальных). */

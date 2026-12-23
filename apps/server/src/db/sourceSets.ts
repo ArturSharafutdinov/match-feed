@@ -218,7 +218,7 @@ export function detachSet(subscriptionId: number, sourceSetId: number): void {
  * в нём не состоят. Источники, добавленные в подписку вручную, не трогаются:
  * у них `from_source_set_id` пуст.
  */
-export function syncSubscription(subscriptionId: number): void {
+function syncSubscription(subscriptionId: number): void {
   const db = getDb();
 
   const run = db.transaction(() => {
@@ -280,7 +280,7 @@ export function syncSubscription(subscriptionId: number): void {
 }
 
 /** Пересобирает все подписки, где используется этот набор. */
-export function syncSet(sourceSetId: number): void {
+function syncSet(sourceSetId: number): void {
   const subscriptions = getDb()
     .prepare('SELECT subscription_id AS id FROM subscription_source_sets WHERE source_set_id = ?')
     .all(sourceSetId) as { id: number }[];

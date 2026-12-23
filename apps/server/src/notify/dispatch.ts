@@ -112,7 +112,7 @@ export function pendingMatches(subscriptionId: number): MatchRow[] {
  * Результат записывается в `member_matches` — это и есть его личное «прочитано»
  * и «уже отправлено».
  */
-export function dispatchToMembers(group: SubscriptionRow, match: MatchRow): void {
+function dispatchToMembers(group: SubscriptionRow, match: MatchRow): void {
   for (const member of listMemberRows(group.id)) {
     const effective = applyMemberThrottle(member, group);
 

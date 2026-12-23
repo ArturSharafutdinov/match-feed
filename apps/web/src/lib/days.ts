@@ -1,7 +1,7 @@
 const dayMonth = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' });
 
 /** Заголовок дня: «Сегодня, 5 октября», «Вчера, 4 октября» или просто «3 октября». */
-export function dayLabel(unixSeconds: number, now: Date = new Date()): string {
+function dayLabel(unixSeconds: number, now: Date = new Date()): string {
   const date = new Date(unixSeconds * 1000);
   const text = dayMonth.format(date);
   const yesterday = new Date(now);

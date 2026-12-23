@@ -16,7 +16,7 @@ const createBody = z.object({
 });
 
 /** За один раз можно добавить не больше стольких слов: список из подборки, а не выгрузка словаря. */
-export const BULK_LIMIT = 300;
+const BULK_LIMIT = 300;
 
 const bulkBody = z.object({
   require: z.array(z.string().max(1000)).default([]),
@@ -26,7 +26,7 @@ const bulkBody = z.object({
 
 type BulkKind = keyof z.infer<typeof bulkBody>;
 
-export type SkipReason = 'duplicate' | 'too_long' | 'only_punctuation';
+type SkipReason = 'duplicate' | 'too_long' | 'only_punctuation';
 
 const BULK_KINDS: BulkKind[] = ['require', 'include', 'exclude'];
 

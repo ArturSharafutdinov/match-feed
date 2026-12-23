@@ -130,7 +130,7 @@ export interface TestHit {
   terms: string[];
 }
 
-export class ApiError extends Error {}
+class ApiError extends Error {}
 export class UnauthorizedError extends ApiError {}
 
 export interface Me {

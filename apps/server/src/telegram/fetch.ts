@@ -19,7 +19,7 @@ export interface FetchedPost {
 /** Сколько последних сообщений смотрим при первом подключении источника. */
 export const INITIAL_SCAN = 50;
 /** Потолок за один тик: остаток доберём следующим. */
-export const MAX_PER_TICK = 200;
+const MAX_PER_TICK = 200;
 
 /** Страница стартовой выгрузки: потолок одного запроса истории у Telegram. */
 export const HISTORY_PAGE = 100;

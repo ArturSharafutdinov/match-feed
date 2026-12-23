@@ -3,7 +3,7 @@ import type { SourceStatus } from '../../api';
 import './status-pill.css';
 
 /** Подписи статусов: одна карта на всё приложение. */
-export const STATUS_LABEL: Record<SourceStatus, string> = {
+const STATUS_LABEL: Record<SourceStatus, string> = {
   ok: 'работает',
   pending: 'проверяется',
   needs_join: 'нужно вступить',

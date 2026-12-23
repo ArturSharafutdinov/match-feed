@@ -146,7 +146,7 @@ export function destroySession(token: string | undefined): void {
   getDb().prepare('DELETE FROM sessions WHERE token_hash = ?').run(hash(token));
 }
 
-export function purgeExpired(): void {
+function purgeExpired(): void {
   const db = getDb();
   db.prepare('DELETE FROM login_codes WHERE expires_at <= ?').run(nowSec());
   db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(nowSec());

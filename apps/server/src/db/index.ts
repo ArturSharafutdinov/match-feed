@@ -19,14 +19,6 @@ export function getDb(): DB {
   return db;
 }
 
-/** Только для тестов: изолированная база в памяти. */
-export function createMemoryDb(): DB {
-  const memory = new Database(':memory:');
-  memory.pragma('foreign_keys = ON');
-  runMigrations(memory);
-  return memory;
-}
-
 /**
  * Применяет недостающие миграции. `upTo` ограничивает применение первыми N —
  * это нужно тестам, чтобы получить базу в состоянии «до» и проверить переезд
@@ -71,7 +63,7 @@ function applyMigrations(target: DB, current: number, upTo: number): void {
       target.exec('COMMIT');
     } catch (error) {
       target.exec('ROLLBACK');
-      throw new Error(`Миграция ${version + 1} упала: ${(error as Error).message}`);
+      throw new Error(`Миграция ${version + 1} упала: ${(error as Error).message}`, { cause: error });
     }
   }
 }

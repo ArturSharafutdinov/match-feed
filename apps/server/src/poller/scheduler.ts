@@ -31,7 +31,7 @@ export function stopScheduler(): void {
   timer = null;
 }
 
-export async function tick(): Promise<void> {
+async function tick(): Promise<void> {
   if (ticking) return;
   if (!hasSession()) return;
 

@@ -76,7 +76,7 @@ function ownedConsumer(rawId: string, userId: number) {
   return owner?.user_id === userId ? consumer : null;
 }
 
-export interface BackfillProgress {
+interface BackfillProgress {
   /** Связей, для которых выгрузка вообще запрашивалась. */
   total: number;
   done: number;

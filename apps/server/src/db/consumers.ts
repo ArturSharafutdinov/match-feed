@@ -11,11 +11,11 @@ import { nowSec, type ConsumerRow } from './types.js';
  */
 
 /** Префикс помогает сканерам секретов находить токен, попавший в репозиторий. */
-export const TOKEN_PREFIX = 'mf_';
+const TOKEN_PREFIX = 'mf_';
 /** Потребитель, не заходивший дольше этого срока, не держит чистку архива. */
 export const ABANDONED_AFTER_DAYS = 30;
 
-export function hashToken(token: string): string {
+function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
 
@@ -70,7 +70,7 @@ export function listConsumers(subscriptionId: number, db: DB = getDb()): Consume
   return rows.map((row) => summarize(row, db));
 }
 
-export function isActive(consumer: ConsumerRow): boolean {
+function isActive(consumer: ConsumerRow): boolean {
   if (consumer.revoked_at !== null) return false;
   const seen = consumer.last_seen_at ?? consumer.created_at;
   return seen >= nowSec() - ABANDONED_AFTER_DAYS * 24 * 3600;

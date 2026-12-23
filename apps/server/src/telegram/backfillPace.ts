@@ -54,7 +54,7 @@ let settings: PaceSettings = { ...DEFAULTS };
 /** Когда можно делать следующий шаг; в памяти: после перезапуска ждать нечего. */
 let stepDueAt = 0;
 
-export type PauseReason = 'flood' | 'limit';
+type PauseReason = 'flood' | 'limit';
 
 export interface Pause {
   reason: PauseReason;

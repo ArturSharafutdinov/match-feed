@@ -1,9 +1,9 @@
 export type DeliveryMode = 'instant' | 'digest' | 'silent';
 export type SourceStatus = 'pending' | 'ok' | 'needs_join' | 'error';
 export type SourceKind = 'channel' | 'supergroup';
-export type KeywordKind = 'include' | 'require' | 'exclude';
+type KeywordKind = 'include' | 'require' | 'exclude';
 /** Ход стартовой выгрузки истории для связи подписки с источником. */
-export type BackfillState = 'none' | 'pending' | 'running' | 'done' | 'failed';
+type BackfillState = 'none' | 'pending' | 'running' | 'done' | 'failed';
 /** Откуда пост: из обычного опроса или из стартовой выгрузки истории. */
 export type MatchOrigin = 'live' | 'backfill';
 
@@ -80,7 +80,7 @@ export interface SourceRow {
 }
 
 /** Связь источника с группой поиска и настройки, специфичные для этой пары. */
-export interface GroupSourceRow {
+interface GroupSourceRow {
   id: number;
   subscription_id: number;
   source_id: number;

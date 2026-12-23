@@ -4,7 +4,7 @@ import { getDb } from '../db/index.js';
 import { nowSec, type InviteRow, type UserRow } from '../db/types.js';
 
 /** Приглашение действует неделю — этого хватает, чтобы передать ссылку. */
-export const INVITE_TTL_SEC = 7 * 24 * 3600;
+const INVITE_TTL_SEC = 7 * 24 * 3600;
 
 export function getUser(id: number): UserRow | undefined {
   return getDb().prepare('SELECT * FROM users WHERE id = ?').get(id) as UserRow | undefined;

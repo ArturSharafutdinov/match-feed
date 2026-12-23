@@ -5,7 +5,7 @@ import { MAX_TERM_LENGTH } from './selection';
  * Вид слова в том виде, как его сравнивает сервер (`matching/normalize.ts`): регистр, «ё» и знаки
  * препинания не важны. По нему находим дубли заранее, до отправки: «Vue.js» и «vue js» — одно слово.
  */
-export function normalizeTerm(term: string): string {
+function normalizeTerm(term: string): string {
   return term
     .normalize('NFKC')
     .toLowerCase()
