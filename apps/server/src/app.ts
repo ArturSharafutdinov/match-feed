@@ -1,11 +1,12 @@
 import Fastify, { type FastifyInstance } from 'fastify';
-import cors from '@fastify/cors';
+import rateLimit from '@fastify/rate-limit';
 import cookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ZodError } from 'zod';
-import { repoRoot } from './config.js';
+import { repoRoot, trustedProxies } from './config.js';
+import { registerSecurityHeaders } from './securityHeaders.js';
 import { registerAuth } from './auth/plugin.js';
 import { authRoutes } from './routes/auth.js';
 import { subscriptionRoutes } from './routes/subscriptions.js';
@@ -19,23 +20,32 @@ import { matchRoutes } from './routes/matches.js';
 import { eventRoutes } from './routes/events.js';
 
 export async function buildApp(): Promise<FastifyInstance> {
-  const app = Fastify({ logger: false });
-  // credentials нужен, чтобы браузер отправлял сессионную куку.
-  await app.register(cors, { origin: true, credentials: true });
+  const app = Fastify({ logger: false, trustProxy: trustedProxies() });
+  // No CORS on purpose: the web app is same-origin both in production and in
+  // development (Vite proxies /api), and export consumers are server-side.
+  await registerSecurityHeaders(app);
+  await app.register(rateLimit, {
+    global: false,
+    errorResponseBuilder: (_request, context) =>
+      Object.assign(
+        new Error(`Слишком много запросов, повторите через ${Math.ceil(context.ttl / 1000)} с`),
+        { statusCode: context.statusCode },
+      ),
+  });
   await app.register(cookie);
   registerAuth(app);
 
-  app.setErrorHandler((error: unknown, _request, reply) => {
+  app.setErrorHandler((error: unknown, request, reply) => {
     if (error instanceof ZodError) {
       return reply.code(400).send({ error: 'Некорректные данные', issues: error.issues });
     }
     const status = (error as { statusCode?: number }).statusCode;
-    const message = error instanceof Error ? error.message : String(error);
     if (status && status >= 400 && status < 500) {
-      return reply.code(status).send({ error: message });
+      return reply.code(status).send({ error: (error as Error).message });
     }
-    console.error('[api]', message);
-    return reply.code(500).send({ error: message });
+    // Internal messages can name files, queries or library internals: log only.
+    console.error('[api]', request.method, request.routeOptions.url, error);
+    return reply.code(500).send({ error: 'Внутренняя ошибка сервера' });
   });
 
   await app.register(authRoutes);

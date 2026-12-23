@@ -7,10 +7,14 @@ import { startDigestLoop, stopDigestLoop } from './notify/digest.js';
 import { startRetentionLoop } from './maintenance/retention.js';
 import { closeEventStreams } from './routes/events.js';
 import { startBot, stopBot } from './notify/bot.js';
+import { ownershipWarning } from './auth/users.js';
 
 async function main(): Promise<void> {
   const config = getConfig();
   getDb();
+
+  const warning = ownershipWarning();
+  if (warning) console.warn(`[auth] ${warning}`);
 
   const app = await buildApp();
   await app.listen({ port: config.PORT, host: config.HOST });

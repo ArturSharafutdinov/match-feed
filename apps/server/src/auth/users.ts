@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { getConfig } from '../config.js';
 import { getDb } from '../db/index.js';
 import { nowSec, type InviteRow, type UserRow } from '../db/types.js';
 
@@ -37,11 +38,25 @@ export interface Identity {
 }
 
 /**
+ * The startup warning for an install that anyone could take over: nobody owns it
+ * yet and OWNER_TELEGRAM_ID does not say who may.
+ */
+export function ownershipWarning(): string | null {
+  if (getConfig().OWNER_TELEGRAM_ID || !unclaimedOwner()) return null;
+  return (
+    'WARNING: this install has no owner yet. The first person to send /start to the bot ' +
+    'becomes administrator. Set OWNER_TELEGRAM_ID in .env to restrict this.'
+  );
+}
+
+/**
  * Находит пользователя по телеграм-аккаунту.
  *
  * Первый обратившийся занимает запись владельца и получает права администратора.
  * Остальным нужен код приглашения — открытой регистрации нет намеренно: все
  * пользователи делят один аккаунт-парсер и его лимиты.
+ *
+ * With OWNER_TELEGRAM_ID set, only that account can claim the owner record.
  */
 export function resolveUser(identity: Identity): UserRow | null {
   const existing = findByTelegramId(identity.telegramUserId);
@@ -52,6 +67,9 @@ export function resolveUser(identity: Identity): UserRow | null {
 
   const owner = unclaimedOwner();
   if (!owner) return null;
+
+  const allowed = getConfig().OWNER_TELEGRAM_ID;
+  if (allowed && allowed !== identity.telegramUserId) return null;
 
   getDb()
     .prepare(

@@ -95,7 +95,7 @@ export function LoginChat({ phase, code, remaining, total, botUrl, copy, error, 
                 <i />
                 <i />
               </span>
-              <span className="sr-only">Бот ответит здесь, когда вы отправите код</span>
+              <span className="sr-only">Бот попросит подтвердить вход, когда вы отправите код</span>
             </div>
           </>
         )}

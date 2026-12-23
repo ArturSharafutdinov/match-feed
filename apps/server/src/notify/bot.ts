@@ -9,7 +9,9 @@ import {
   resolveUser,
   type Identity,
 } from '../auth/users.js';
-import { claimLoginCode } from '../auth/session.js';
+import { confirmLogin, rejectLogin, requestLogin } from '../auth/session.js';
+import { createAttemptLimiter } from './attemptLimiter.js';
+import { loginConfirmMessage, parseLoginAction } from './botLogin.js';
 import type { MatchRow, UserRow } from '../db/types.js';
 import { listStatuses, setActive, type SetActiveResult } from '../subscriptions/state.js';
 import {
@@ -31,7 +33,7 @@ import { enqueueSend } from './outbox.js';
  * Телеграм-бот: вход в приложение и доставка уведомлений.
  *
  * Читать группы бот не может и не должен — этим занимается MTProto-клиент.
- * Здесь три вещи: подтверждение кода входа, отправка найденного адресату (с
+ * Здесь три вещи: подтверждение входа, отправка найденного адресату (с
  * кнопкой «Просмотрено» под каждой находкой) и управление подписками кнопками.
  */
 
@@ -45,6 +47,10 @@ const MAX_MESSAGE = 3500;
 const subscriptionsKeyboard = new Keyboard().text(SUBSCRIPTIONS_BUTTON).persistent().resized();
 
 const SUBSCRIPTIONS_HINT = 'Подписки: кнопка внизу чата или команда /subscriptions.';
+
+/** Wrong codes a user may send before /login stops answering for a while. */
+export const MAX_BAD_CODES = 5;
+const BAD_CODE_WINDOW_SEC = 5 * 60;
 
 let bot: Bot | null = null;
 let unsubscribe: (() => void) | null = null;
@@ -138,8 +144,14 @@ export function registerHandlers(bot: Bot): void {
     );
   });
 
-  /** /login <код> — подтверждение входа, показанного в браузере. */
+  const badCodes = createAttemptLimiter(MAX_BAD_CODES, BAD_CODE_WINDOW_SEC);
+
+  /**
+   * /login <code> only asks: the session is granted by the confirm button, so a
+   * code someone talked the user into sending is not enough on its own.
+   */
   bot.command('login', async (ctx) => {
+    if (!isPrivate(ctx)) return;
     const identity = identityOf(ctx);
     if (!identity) return;
 
@@ -155,14 +167,27 @@ export function registerHandlers(bot: Bot): void {
       return;
     }
 
-    const ok = claimLoginCode(code, user.id);
-    await ctx.reply(
-      ok
-        ? `Подтверждено. Возвращайтесь в браузер — вход выполнен. ${SUBSCRIPTIONS_HINT}`
-        : 'Код не подошёл: он мог устареть или уже быть использован. Запросите новый.',
-      ok ? { reply_markup: subscriptionsKeyboard } : undefined,
-    );
+    if (badCodes.exhausted(user.id)) {
+      await ctx.reply('Слишком много неверных кодов. Подождите несколько минут.');
+      return;
+    }
+
+    if (!requestLogin(code, user.id)) {
+      badCodes.fail(user.id);
+      await ctx.reply('Код не подошёл: он мог устареть или уже быть использован. Запросите новый.');
+      return;
+    }
+
+    const message = loginConfirmMessage(code);
+    const keyboard = new InlineKeyboard()
+      .text(message.confirm.text, message.confirm.data)
+      .row()
+      .text(message.reject.text, message.reject.data);
+    await ctx.reply(message.text, { reply_markup: keyboard });
   });
+
+  /** Confirm and reject buttons under the login request. */
+  bot.callbackQuery(/^login:/, handleLoginButton);
 
   bot.command('stop', async (ctx) => {
     await ctx.reply(
@@ -208,6 +233,44 @@ async function showSubscriptions(ctx: Context): Promise<void> {
 
   const view = renderSubscriptions(listStatuses(user.id));
   await ctx.reply(view.text, { reply_markup: keyboardOf(view) });
+}
+
+async function handleLoginButton(ctx: Context): Promise<void> {
+  let toast: string | undefined;
+
+  try {
+    if (!isPrivate(ctx)) return;
+
+    const user = registeredUser(ctx);
+    if (!user) {
+      toast = 'Сначала нужно зарегистрироваться по ссылке-приглашению.';
+      return;
+    }
+
+    const action = parseLoginAction(ctx.callbackQuery?.data ?? '');
+    if (!action) return;
+
+    if (!action.confirm) {
+      rejectLogin(action.code, user.id);
+      await edit(
+        ctx,
+        'Вход отклонён, код больше не действует. Если это были вы, обновите страницу входа и получите новый.',
+      );
+      return;
+    }
+
+    if (!confirmLogin(action.code, user.id)) {
+      await edit(ctx, 'Код устарел или уже использован. Запросите новый на странице входа.');
+      return;
+    }
+
+    await edit(ctx, '✓ Вход подтверждён.');
+    await ctx.reply(`Подтверждено. Возвращайтесь в браузер — вход выполнен. ${SUBSCRIPTIONS_HINT}`, {
+      reply_markup: subscriptionsKeyboard,
+    });
+  } finally {
+    await ctx.answerCallbackQuery({ text: toast }).catch(() => undefined);
+  }
 }
 
 async function handleSubscriptionsButton(ctx: Context): Promise<void> {
@@ -284,8 +347,11 @@ async function handleMatchButton(ctx: Context): Promise<void> {
   }
 }
 
-/** Telegram отказывает, если новый текст и кнопки совпадают со старыми. Для нас это не ошибка. */
-async function edit(ctx: Context, text: string, keyboard: InlineKeyboard): Promise<void> {
+/**
+ * Telegram отказывает, если новый текст и кнопки совпадают со старыми. Для нас это не ошибка.
+ * Without `keyboard` the buttons under the message are removed.
+ */
+async function edit(ctx: Context, text: string, keyboard?: InlineKeyboard): Promise<void> {
   try {
     await ctx.editMessageText(text.slice(0, MAX_MESSAGE), {
       reply_markup: keyboard,

@@ -460,4 +460,15 @@ export const migrations: Migration[] = [
   ALTER TABLE group_sources ADD COLUMN backfill_reached INTEGER;
   ALTER TABLE group_sources ADD COLUMN backfill_error TEXT;
   ` },
+
+  // 010. Two-step login.
+  //
+  // `requested_by` is the user who sent /login and still has to press the confirm
+  // button; `user_id` is set only by that confirmation. `browser_hash` is the
+  // SHA-256 of a secret known only to the browser that asked for the code, so
+  // guessing the six digits is not enough to collect the session.
+  { legacyRename: false, sql: `
+  ALTER TABLE login_codes ADD COLUMN requested_by INTEGER REFERENCES users(id) ON DELETE CASCADE;
+  ALTER TABLE login_codes ADD COLUMN browser_hash TEXT;
+  ` },
 ];

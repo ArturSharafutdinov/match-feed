@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../app.js';
 import { getDb } from '../db/index.js';
-import { createSession, SESSION_COOKIE, createLoginCode, claimLoginCode } from './session.js';
+import { createSession, SESSION_COOKIE, createLoginCode, requestLogin, confirmLogin } from './session.js';
 import { createInvite, registerWithInvite, resolveUser } from './users.js';
 
 let app: FastifyInstance;
@@ -71,6 +71,14 @@ function seedSource(groupId: number, username: string): number {
   ).run(groupId, sourceId);
   return sourceId;
 }
+
+const confirmedBy = (code: string, userId: number): void => {
+  requestLogin(code, userId);
+  confirmLogin(code, userId);
+};
+
+const poll = (code: string, secret: string) =>
+  anonymous({ method: 'GET', url: `/api/auth/poll?code=${code}`, headers: { 'x-login-secret': secret } });
 
 describe('доступ без сессии', () => {
   it('закрыт для рабочих запросов', async () => {
@@ -232,30 +240,30 @@ describe('изоляция ленты', () => {
 
 describe('вход и приглашения', () => {
   it('код входа обменивается на сессию только после подтверждения в боте', async () => {
-    const { code } = createLoginCode();
+    const { code, secret } = createLoginCode();
 
-    const pending = await anonymous({ method: 'GET', url: `/api/auth/poll?code=${code}` });
+    const pending = await poll(code, secret);
     expect(pending.json()).toEqual({ status: 'pending' });
 
-    claimLoginCode(code, 2);
+    confirmedBy(code, 2);
 
-    const ok = await anonymous({ method: 'GET', url: `/api/auth/poll?code=${code}` });
+    const ok = await poll(code, secret);
     expect(ok.json().status).toBe('ok');
     expect(ok.cookies.some((c) => c.name === SESSION_COOKIE)).toBe(true);
   });
 
   it('код одноразовый', async () => {
-    const { code } = createLoginCode();
-    claimLoginCode(code, 2);
+    const { code, secret } = createLoginCode();
+    confirmedBy(code, 2);
 
-    await anonymous({ method: 'GET', url: `/api/auth/poll?code=${code}` });
-    const second = await anonymous({ method: 'GET', url: `/api/auth/poll?code=${code}` });
+    await poll(code, secret);
+    const second = await poll(code, secret);
     expect(second.json()).toEqual({ status: 'pending' });
   });
 
   it('неподтверждённый чужой код не даёт сессию', async () => {
-    const { code } = createLoginCode();
-    const response = await anonymous({ method: 'GET', url: `/api/auth/poll?code=${code}` });
+    const { code, secret } = createLoginCode();
+    const response = await poll(code, secret);
     expect(response.json()).toEqual({ status: 'pending' });
     expect(response.cookies.some((c) => c.name === SESSION_COOKIE)).toBe(false);
   });

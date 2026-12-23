@@ -7,8 +7,8 @@ import './login/login-page.css';
 const COPIED_FOR_MS = 2000;
 
 /**
- * Вход без паролей: браузер показывает код, пользователь подтверждает его
- * в боте, страница дожидается подтверждения и получает сессию.
+ * Вход без паролей: браузер показывает код, пользователь отправляет его боту и
+ * подтверждает вход кнопкой, страница дожидается этого и получает сессию.
  */
 export function LoginPage({ onLoggedIn }: { onLoggedIn: () => void }): JSX.Element {
   const [login, setLogin] = useState<LoginCode | null>(null);
@@ -41,7 +41,7 @@ export function LoginPage({ onLoggedIn }: { onLoggedIn: () => void }): JSX.Eleme
 
     const timer = setInterval(() => {
       void api
-        .pollLogin(login.code)
+        .pollLogin(login)
         .then((result) => {
           if (result.status === 'ok') onLoggedIn();
         })
@@ -135,8 +135,8 @@ export function LoginPage({ onLoggedIn }: { onLoggedIn: () => void }): JSX.Eleme
               </li>
               <li>
                 <div>
-                  <strong>Бот подтвердит вход</strong>
-                  <p>Он ответит, что код принят.</p>
+                  <strong>Подтвердите вход в боте</strong>
+                  <p>Нажмите кнопку под его ответом. Не подтверждайте код, который вам прислали.</p>
                 </div>
               </li>
               <li>

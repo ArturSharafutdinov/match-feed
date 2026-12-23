@@ -53,6 +53,16 @@ const schema = z.object({
         .replace(/^@/, ''),
     ),
   DB_PATH: z.string().default('./data/app.db'),
+  /**
+   * Numeric Telegram user ID of the only account allowed to claim ownership of a
+   * fresh install. Empty means the first person to message the bot becomes owner.
+   */
+  OWNER_TELEGRAM_ID: z.string().trim().regex(/^\d*$/).default(''),
+  /**
+   * Which peers may set X-Forwarded-For. Empty picks a default from APP_URL (see
+   * `trustedProxies`), `off` trusts nobody, anything else is a list of IPs/CIDRs.
+   */
+  TRUST_PROXY: z.string().trim().default(''),
 });
 
 export type Config = z.infer<typeof schema>;
@@ -71,6 +81,27 @@ export function getConfig(): Config {
   }
   cached = parsed.data;
   return cached;
+}
+
+/** The app itself only speaks HTTP, so an https APP_URL means TLS ends at a proxy. */
+export function isHttps(): boolean {
+  return getConfig().APP_URL.startsWith('https://');
+}
+
+/**
+ * The `trustProxy` setting for Fastify: it decides whose X-Forwarded-For defines
+ * the client IP that rate limits are keyed on.
+ *
+ * By default the header is honoured only behind a reverse proxy (https APP_URL)
+ * and only when the direct peer is on a private network, as Coolify, Caddy or
+ * Traefik in front of a container are. A client connecting from a public address
+ * cannot choose its own IP.
+ */
+export function trustedProxies(): false | string {
+  const value = getConfig().TRUST_PROXY;
+  if (value === 'off' || value === 'false') return false;
+  if (value) return value;
+  return isHttps() ? 'loopback, linklocal, uniquelocal' : false;
 }
 
 export function dbPath(): string {

@@ -143,6 +143,8 @@ export interface Me {
 export interface LoginCode {
   code: string;
   expiresAt: number;
+  /** Proves to the server that the poll comes from the browser that got the code. */
+  secret: string;
   botUsername: string | null;
 }
 
@@ -207,7 +209,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     ...init,
     // Сессия живёт в куке, её нужно слать вместе с запросом.
     credentials: 'include',
-    headers: init?.body ? { 'Content-Type': 'application/json' } : undefined,
+    headers: { ...(init?.body ? { 'Content-Type': 'application/json' } : {}), ...init?.headers },
   });
 
   if (response.status === 401) throw new UnauthorizedError('Требуется вход');
@@ -227,8 +229,10 @@ const json = (body: unknown): RequestInit => ({ body: JSON.stringify(body) });
 export const api = {
   me: () => request<Me>('/api/auth/me'),
   requestLoginCode: () => request<LoginCode>('/api/auth/login-code', { method: 'POST' }),
-  pollLogin: (code: string) =>
-    request<{ status: 'pending' | 'ok'; user?: Me }>(`/api/auth/poll?code=${code}`),
+  pollLogin: ({ code, secret }: LoginCode) =>
+    request<{ status: 'pending' | 'ok'; user?: Me }>(`/api/auth/poll?code=${code}`, {
+      headers: { 'X-Login-Secret': secret },
+    }),
   logout: () => request<void>('/api/auth/logout', { method: 'POST' }),
 
   invites: () => request<{ invites: Invite[]; users: Me[] }>('/api/invites'),

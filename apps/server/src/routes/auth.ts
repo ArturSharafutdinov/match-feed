@@ -1,9 +1,10 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { getConfig } from '../config.js';
+import { getConfig, isHttps } from '../config.js';
 import {
   createLoginCode,
   destroySession,
+  LOGIN_CODE_TTL_SEC,
   redeemLoginCode,
   SESSION_COOKIE,
   SESSION_TTL_SEC,
@@ -12,6 +13,16 @@ import { currentUser, requireAdmin } from '../auth/plugin.js';
 import { createInvite, listInvites, listUsers, revokeInvite } from '../auth/users.js';
 
 const pollQuery = z.object({ code: z.string().trim().min(4).max(10) });
+
+/**
+ * Per-IP limits on the two endpoints that need no session.
+ *
+ * The window for new codes equals the code lifetime, so one address cannot keep
+ * more than about twenty codes alive.
+ */
+export const LOGIN_CODE_LIMIT = { max: 20, timeWindow: LOGIN_CODE_TTL_SEC * 1000 };
+/** The login page polls every 2 s, 30 a minute per tab: room for five tabs. */
+export const POLL_LIMIT = { max: 150, timeWindow: 60_000 };
 
 export async function authRoutes(app: FastifyInstance): Promise<void> {
   /**
@@ -22,15 +33,17 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/health', async () => ({ ok: true }));
 
   /** Браузер запрашивает код, который пользователь подтвердит в боте. */
-  app.post('/api/auth/login-code', async () => {
-    const { code, expiresAt } = createLoginCode();
-    return { code, expiresAt, botUsername: getConfig().TG_BOT_USERNAME || null };
+  app.post('/api/auth/login-code', { config: { rateLimit: LOGIN_CODE_LIMIT } }, async () => {
+    const { code, expiresAt, secret } = createLoginCode();
+    return { code, expiresAt, secret, botUsername: getConfig().TG_BOT_USERNAME || null };
   });
 
   /** Браузер ждёт подтверждения и обменивает код на сессию. */
-  app.get('/api/auth/poll', async (request, reply) => {
+  app.get('/api/auth/poll', { config: { rateLimit: POLL_LIMIT } }, async (request, reply) => {
     const { code } = pollQuery.parse(request.query);
-    const result = redeemLoginCode(code);
+    // A header rather than the query string, which proxies write to their logs.
+    const secret = request.headers['x-login-secret'];
+    const result = typeof secret === 'string' ? redeemLoginCode(code, secret) : null;
     if (!result) return { status: 'pending' as const };
 
     reply.setCookie(SESSION_COOKIE, result.token, {
@@ -40,7 +53,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       maxAge: SESSION_TTL_SEC,
       // На HTTPS кука помечается Secure; локально по HTTP это сделало бы вход
       // невозможным, поэтому флаг зависит от адреса приложения.
-      secure: getConfig().APP_URL.startsWith('https://'),
+      secure: isHttps(),
     });
 
     return { status: 'ok' as const, user: publicUser(result.user) };

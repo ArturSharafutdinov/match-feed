@@ -5,8 +5,8 @@ import { getDb } from '../db/index.js';
 import { addMember } from '../db/members.js';
 import { getSubscription } from '../db/repo.js';
 import { nowSec } from '../db/types.js';
-import { createLoginCode } from '../auth/session.js';
-import { BOT_COMMANDS, handleEvent, registerHandlers } from './bot.js';
+import { createLoginCode, redeemLoginCode } from '../auth/session.js';
+import { BOT_COMMANDS, handleEvent, MAX_BAD_CODES, registerHandlers } from './bot.js';
 import { subscribe, type AddressedEvent } from './feed.js';
 import { setSendGap } from './outbox.js';
 import { SUBSCRIPTIONS_BUTTON } from './botSubscriptions.js';
@@ -195,12 +195,13 @@ describe('постоянная кнопка приходит вместе с п�
     expect(markup?.is_persistent).toBe(true);
   });
 
-  it('после успешного /login', async () => {
+  it('после подтверждённого входа', async () => {
     const { code } = createLoginCode();
 
     await sendText(`/login ${code}`);
+    await press(`login:yes:${code}`);
 
-    const markup = keyboardOf(callsTo('sendMessage')[0]);
+    const markup = keyboardOf(callsTo('sendMessage')[1]);
     expect(markup?.keyboard?.flat().map((button) => button.text)).toEqual([SUBSCRIPTIONS_BUTTON]);
   });
 
@@ -511,3 +512,132 @@ describe('кнопка «Просмотрено» под находкой', () =
   });
 });
 
+
+describe('login confirmation', () => {
+  const lastText = (method: string): unknown => callsTo(method).at(-1)?.payload.text;
+
+  it('/login alone grants nothing and asks to confirm with a warning', async () => {
+    const { code, secret } = createLoginCode();
+
+    await sendText(`/login ${code}`);
+
+    expect(redeemLoginCode(code, secret)).toBeNull();
+    const sent = callsTo('sendMessage');
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.payload.text).toContain(code);
+    expect(sent[0]?.payload.text).toContain('только если вы сами открыли страницу входа');
+    expect(inlineData(sent[0])).toEqual([`login:yes:${code}`, `login:no:${code}`]);
+  });
+
+  it('the confirm button grants the session and removes the buttons', async () => {
+    const { code, secret } = createLoginCode();
+    await sendText(`/login ${code}`);
+
+    await press(`login:yes:${code}`);
+
+    expect(redeemLoginCode(code, secret)?.user.id).toBe(OWNER);
+    expect(callsTo('editMessageText')).toHaveLength(1);
+    expect(inlineData(callsTo('editMessageText')[0])).toEqual([]);
+    expect(callsTo('answerCallbackQuery')).toHaveLength(1);
+  });
+
+  it('the reject button invalidates the code for good', async () => {
+    const { code, secret } = createLoginCode();
+    await sendText(`/login ${code}`);
+
+    await press(`login:no:${code}`);
+    await press(`login:yes:${code}`);
+    await sendText(`/login ${code}`);
+
+    expect(redeemLoginCode(code, secret)).toBeNull();
+    expect(lastText('sendMessage')).toContain('Код не подошёл');
+  });
+
+  it('only the user who sent the command can confirm or reject', async () => {
+    const { code, secret } = createLoginCode();
+    await sendText(`/login ${code}`);
+
+    await press(`login:yes:${code}`, telegramId(MEMBER));
+    await press(`login:no:${code}`, telegramId(MEMBER));
+    expect(redeemLoginCode(code, secret)).toBeNull();
+
+    await press(`login:yes:${code}`);
+    expect(redeemLoginCode(code, secret)?.user.id).toBe(OWNER);
+  });
+
+  it('a button cannot claim a code nobody sent /login for', async () => {
+    const { code, secret } = createLoginCode();
+
+    await press(`login:yes:${code}`);
+
+    expect(redeemLoginCode(code, secret)).toBeNull();
+  });
+
+  it('a second sender of the same code does not take it over', async () => {
+    const { code, secret } = createLoginCode();
+    await sendText(`/login ${code}`);
+
+    await sendText(`/login ${code}`, telegramId(MEMBER));
+    await press(`login:yes:${code}`, telegramId(MEMBER));
+    await press(`login:yes:${code}`);
+
+    expect(redeemLoginCode(code, secret)?.user.id).toBe(OWNER);
+  });
+
+  it('works in a private chat only', async () => {
+    const { code, secret } = createLoginCode();
+
+    await sendText(`/login ${code}`, telegramId(OWNER), 'group');
+    expect(callsTo('sendMessage')).toHaveLength(0);
+
+    await sendText(`/login ${code}`);
+    await press(`login:yes:${code}`, telegramId(OWNER), 'group');
+    expect(redeemLoginCode(code, secret)).toBeNull();
+  });
+
+  it('an unregistered user can neither ask nor confirm', async () => {
+    const { code, secret } = createLoginCode();
+
+    await sendText(`/login ${code}`, UNREGISTERED_TELEGRAM_ID);
+    await press(`login:yes:${code}`, UNREGISTERED_TELEGRAM_ID);
+
+    expect(redeemLoginCode(code, secret)).toBeNull();
+    expect(lastText('sendMessage')).toContain('по ссылке-приглашению');
+  });
+
+  it('an expired code cannot be confirmed', async () => {
+    const { code, secret } = createLoginCode();
+    await sendText(`/login ${code}`);
+    getDb().prepare('UPDATE login_codes SET expires_at = ? WHERE code = ?').run(nowSec() - 1, code);
+
+    await press(`login:yes:${code}`);
+
+    expect(redeemLoginCode(code, secret)).toBeNull();
+    expect(lastText('editMessageText')).toContain('устарел');
+  });
+
+  it('a used code cannot be confirmed again', async () => {
+    const { code, secret } = createLoginCode();
+    await sendText(`/login ${code}`);
+    await press(`login:yes:${code}`);
+    redeemLoginCode(code, secret);
+
+    await press(`login:yes:${code}`);
+    await sendText(`/login ${code}`);
+
+    expect(lastText('editMessageText')).toContain('уже использован');
+    expect(lastText('sendMessage')).toContain('Код не подошёл');
+  });
+
+  it('stops listening after too many wrong codes, even to a right one', async () => {
+    const { code, secret } = createLoginCode();
+    const wrong = code === '000000' ? '000001' : '000000';
+    for (let i = 0; i < MAX_BAD_CODES; i++) await sendText(`/login ${wrong}`);
+
+    await sendText(`/login ${code}`);
+    await press(`login:yes:${code}`);
+
+    expect(redeemLoginCode(code, secret)).toBeNull();
+    expect(callsTo('sendMessage').at(-1)?.payload.text).toContain('Слишком много неверных кодов');
+  });
+});
