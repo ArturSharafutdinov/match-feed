@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { setLocale, useText } from './i18n/locale';
+import { hasStoredLocale, setLocale, useText } from './i18n/locale';
 import { LocaleRoot } from './i18n/LocaleRoot';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -31,7 +31,12 @@ export function App(): JSX.Element {
   // The account's language wins over the browser's: it may have been chosen in the bot.
   useEffect(() => {
     // A demo account is everyone’s, so there the visitor’s own choice stays.
-    if (me?.locale && !me.readOnly) setLocale(me.locale);
+    if (me?.readOnly) {
+      // One shared account, so its setting says nothing about this visitor.
+      if (!hasStoredLocale()) setLocale('en');
+    } else if (me?.locale) {
+      setLocale(me.locale);
+    }
   }, [me?.locale, me?.readOnly]);
 
   if (isLoading) return <BootScreen />;

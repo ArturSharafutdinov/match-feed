@@ -3,7 +3,8 @@
  * functions can read it as well as components.
  *
  * Before sign-in it follows the browser; after sign-in the account's setting,
- * which the bot shares.
+ * which the bot shares. The public demo opens in English unless the visitor
+ * picks another language.
  */
 import { useSyncExternalStore } from 'react';
 
@@ -31,6 +32,9 @@ function readStored(): string | null {
     return null;
   }
 }
+
+/** Whether this browser already has a language of its own for the app. */
+export const hasStoredLocale = (): boolean => readStored() !== null;
 
 export const getLocale = (): Locale => current;
 
