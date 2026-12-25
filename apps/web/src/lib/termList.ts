@@ -1,18 +1,14 @@
 import type { KeywordKind } from '../api';
 import { MAX_TERM_LENGTH } from './selection';
+import { wordsOf } from './words';
 
 /**
- * A term the way the server compares it (`matching/normalize.ts`): case, punctuation and the two
+ * A term the way the server compares it (see `words.ts`): case, punctuation and the two
  * Russian spellings of “yo” don’t matter. Used to spot duplicates before sending: “Vue.js” and
- * “vue js” are one word. Keep it in step with the server.
+ * “vue js” are one word.
  */
 function normalizeTerm(term: string): string {
-  return term
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/ё/g, 'е')
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim();
+  return wordsOf(term.normalize('NFKC').toLowerCase().replace(/ё/g, 'е')).join(' ');
 }
 
 /** Splits pasted text into terms on newlines, commas and semicolons; empty pieces are dropped. */

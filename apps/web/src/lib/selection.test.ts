@@ -27,3 +27,14 @@ describe('snapToWords', () => {
     expect(snapToWords(' — ', 0, 3)).toBe('');
   });
 });
+
+describe('names with + and #', () => {
+  it('keeps the signs that belong to the selected name', () => {
+    expect(snapToWords('Senior C++ developer', 7, 10)).toBe('C++');
+    expect(snapToWords('Senior C++ developer', 7, 8)).toBe('C++');
+    expect(snapToWords('We need C# here', 8, 10)).toBe('C#');
+    expect(snapToWords('C++17 only', 0, 3)).toBe('C++');
+    expect(snapToWords('salary+bonus', 0, 6)).toBe('salary');
+    expect(snapToWords('500+ users', 0, 4)).toBe('500');
+  });
+});

@@ -137,3 +137,17 @@ describe('names with + and #', () => {
     expect(found('salary+bonus', 'bonus')).toBe(true);
   });
 });
+
+describe('versioned names', () => {
+  const found = (text: string, term: string) =>
+    match(text, { includes: [term], requires: [], excludes: [] }).matched;
+
+  it('are found by the name', () => {
+    expect(found('Senior C++17 developer', 'c++')).toBe(true);
+    expect(found('C++20/Qt', 'c++')).toBe(true);
+    expect(found('C#10 and .NET', 'c#')).toBe(true);
+    expect(found('C++17', 'c')).toBe(false);
+    expect(found('salary+100', 'salary')).toBe(true);
+    expect(found('task#5', 'task')).toBe(true);
+  });
+});

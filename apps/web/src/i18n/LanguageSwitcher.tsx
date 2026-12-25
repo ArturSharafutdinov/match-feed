@@ -25,13 +25,15 @@ export function LanguageSwitcher({
   const change = async (next: Locale) => {
     if (next === locale) return;
     if (signedIn) {
-      await api.saveLocale(next);
+      // The page switches even if the account could not be saved.
+      await api.saveLocale(next).catch(() => undefined);
       // The cached account must agree before the tree remounts and reads it.
       queryClient.setQueryData<Me>(['me'], (me) => me && { ...me, locale: next });
     }
     setLocale(next);
-    // Server responses carry text in the old language.
-    void queryClient.invalidateQueries();
+    // Server responses carry text in the old language. Signed out there are none,
+    // and refetching the account would take the sign-in page down with its code.
+    if (signedIn) void queryClient.invalidateQueries();
   };
 
   return (

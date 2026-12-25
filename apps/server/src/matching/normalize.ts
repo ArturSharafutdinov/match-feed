@@ -14,6 +14,9 @@ export interface Normalized {
   tokens: Set<string>;
 }
 
+/** “C++17” and “C#10”: after a one-letter name a number is a version of it. */
+const VERSIONED_NAME = /(?<![\p{L}\p{N}])\p{L}(?:\+\+|#)(?=\p{N})/gu;
+
 /**
  * `+` and `#` belong to a word only when they end a name: “C++”, “C#”. Anywhere
  * else (“#remote”, “500+”, “salary+bonus”) they are punctuation.
@@ -28,6 +31,7 @@ export function normalize(input: string): Normalized {
     .normalize('NFKC')
     .toLowerCase()
     .replace(/ё/g, 'е')
+    .replace(VERSIONED_NAME, '$& ')
     .replace(LOOSE_SIGNS, ' ')
     .replace(SEPARATORS, ' ')
     .trim()

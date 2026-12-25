@@ -1,4 +1,5 @@
 import { getLocale, type Locale } from './i18n/locale';
+import { wordsOf } from './lib/words';
 
 const ago: Record<
   Locale,
@@ -25,11 +26,6 @@ export function timeAgo(unixSeconds: number): string {
   return new Date(unixSeconds * 1000).toLocaleDateString(text.date);
 }
 
-// The same rules as in `matching/normalize.ts` on the server: `+` and `#` belong
-// to a word only when they end a name (“C++”, “C#”).
-const LOOSE_SIGNS = /(?<![\p{L}+#])[+#]+|[+#]+(?=[\p{L}\p{N}])/gu;
-const SEPARATORS = /[^\p{L}\p{N}+#]+/u;
-
 /**
  * Splits the text into pieces and marks the matched terms by the rules of the
  * matcher: case and “ё” do not count, words match whole, and the words of a
@@ -42,9 +38,12 @@ export function highlight(text: string, terms: string[]): { text: string; hit: b
   // Longest first, so that a phrase wins over a word inside it.
   alternatives.sort((a, b) => b.length - a.length);
   const pattern = new RegExp(
-    // Not inside a longer word, and “C” is not the start of “C++”.
+    // A whole word, or a name followed by its version (“C++17”); and “C” is not
+    // the start of “C++”.
     `(?<![\\p{L}\\p{N}])(${alternatives.join('|')})` +
-      `(?![\\p{L}\\p{N}])(?!(?<=\\p{L})[+#]+(?![\\p{L}\\p{N}+#]))`,
+      `(?:(?![\\p{L}\\p{N}])|(?<=${ONE_LETTER_NAME})(?=\\p{N}))` +
+      `(?!(?<=\\p{L})[+#]+(?![\\p{L}\\p{N}+#]))` +
+      `(?!(?<=(?<![\\p{L}\\p{N}])\\p{L})(?:\\+\\+|#)\\p{N})`,
     'giu',
   );
 
@@ -55,9 +54,12 @@ export function highlight(text: string, terms: string[]): { text: string; hit: b
     .filter((part) => part.text.length > 0);
 }
 
+/** “C++” or “C#” just read, as a word of its own. */
+const ONE_LETTER_NAME = '(?<![\\p{L}\\p{N}])\\p{L}(?:\\+\\+|#)';
+
 /** A term as a pattern, or null if nothing is left of it. */
 function patternOf(term: string): string | null {
-  const words = term.toLowerCase().replace(LOOSE_SIGNS, ' ').split(SEPARATORS).filter(Boolean);
+  const words = wordsOf(term.toLowerCase());
   if (words.length === 0) return null;
   return words.map((word) => anyYo(escapeRegExp(word))).join('[^\\p{L}\\p{N}]+');
 }

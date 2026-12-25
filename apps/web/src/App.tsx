@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { setLocale, useText } from './i18n/locale';
+import { LocaleRoot } from './i18n/LocaleRoot';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Layout } from './components/Layout';
@@ -39,7 +40,13 @@ export function App(): JSX.Element {
     return <LoginPage onLoggedIn={() => void queryClient.invalidateQueries()} />;
   }
 
-  return <Workspace isAdmin={me.isAdmin} />;
+  // Only the signed-in app is rebuilt on a language switch: the sign-in page
+  // would lose the code the user has just sent to the bot.
+  return (
+    <LocaleRoot>
+      <Workspace isAdmin={me.isAdmin} />
+    </LocaleRoot>
+  );
 }
 
 function Workspace({ isAdmin }: { isAdmin: boolean }): JSX.Element {

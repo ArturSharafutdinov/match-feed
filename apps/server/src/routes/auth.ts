@@ -132,9 +132,9 @@ function publicUser(user: {
     name: user.display_name,
     locale: localeFromTag(user.locale),
     isAdmin: user.is_admin === 1,
-    // Whether there is a chat to notify, which is all the web app needs to know.
     exportApi: exportEnabled(),
     readOnly: getConfig().READ_ONLY,
+    // Whether there is a chat to notify, which is all the web app needs to know.
     telegramLinked: Boolean(user.telegram_chat_id),
   };
 }

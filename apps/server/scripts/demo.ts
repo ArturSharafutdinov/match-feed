@@ -71,7 +71,9 @@ await app.listen({ port: Number(port), host });
 
 if (publicUrl) {
   // Posts are dated from the moment of seeding, so an old instance looks dead.
-  setTimeout(() => void app.close().then(() => process.exit(0)), 24 * 60 * 60 * 1000).unref();
+  // Not `app.close()`: it waits for the event streams of open tabs, and the
+  // database is thrown away at the next start anyway.
+  setTimeout(() => process.exit(0), 24 * 60 * 60 * 1000).unref();
 }
 
 const built = resolve(import.meta.dirname, '../../web/dist/index.html');

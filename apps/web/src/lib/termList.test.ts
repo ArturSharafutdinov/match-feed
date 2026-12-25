@@ -36,3 +36,19 @@ describe('findConflicts', () => {
     expect(findConflicts(none, saved)).toEqual([]);
   });
 });
+
+describe('names with + and #', () => {
+  it('are different words, as for the server', () => {
+    expect(reportTerms(['C', 'C++', 'C#'], []).fresh).toEqual(['C', 'C++', 'C#']);
+    expect(
+      findConflicts(
+        { require: [], include: ['C#'], exclude: ['C++'] },
+        {
+          require: [],
+          include: [],
+          exclude: [],
+        },
+      ),
+    ).toEqual([]);
+  });
+});

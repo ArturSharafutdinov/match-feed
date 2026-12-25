@@ -76,3 +76,17 @@ describe('highlight of names with + and #', () => {
     expect(hits('salary+bonus', 'salary')).toEqual(['salary']);
   });
 });
+
+describe('highlight of versioned names', () => {
+  const hits = (text: string, term: string) =>
+    highlight(text, [term])
+      .filter((part) => part.hit)
+      .map((part) => part.text);
+
+  it('marks the name before a version number', () => {
+    expect(hits('C++17 and C#10', 'c++')).toEqual(['C++']);
+    expect(hits('C++17 and C#10', 'c#')).toEqual(['C#']);
+    expect(hits('C++17', 'c')).toEqual([]);
+    expect(hits('salary+100', 'salary')).toEqual(['salary']);
+  });
+});
