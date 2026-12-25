@@ -244,6 +244,18 @@ describe('isolation of the feed', () => {
     expect(stats.json().unreadTotal).toBe(1);
   });
 
+  it('does not tell whether someone else’s match exists', async () => {
+    const foreign = await newSubscription(2, 'Theirs');
+    addMatch(foreign, seedSource(foreign, 'beta'), 'theirs');
+    const { id } = getDb().prepare('SELECT id FROM matches').get() as { id: number };
+
+    const theirs = await as(1)({ method: 'GET', url: `/api/matches/${id}/duplicates` });
+    const missing = await as(1)({ method: 'GET', url: `/api/matches/${id + 1}/duplicates` });
+
+    expect(theirs.statusCode).toBe(404);
+    expect(theirs.body).toBe(missing.body);
+  });
+
   it('“mark all as read” leaves other people’s matches alone', async () => {
     const mine = await newSubscription(1, 'Mine');
     const foreign = await newSubscription(2, 'Theirs');

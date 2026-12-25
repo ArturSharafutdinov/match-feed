@@ -69,6 +69,31 @@ export function userCanUseSource(userId: number, sourceId: number, db: DB = getD
   return Boolean(row);
 }
 
+/** The users whose subscriptions, own or shared with them, include the source. */
+export function sourceAudience(sourceId: number, db: DB = getDb()): number[] {
+  const rows = db
+    .prepare(
+      `SELECT sub.user_id AS id FROM subscription_sources bind
+         JOIN subscriptions sub ON sub.id = bind.subscription_id
+        WHERE bind.source_id = ?
+        UNION
+       SELECT member.user_id FROM subscription_sources bind
+         JOIN subscription_members member ON member.subscription_id = bind.subscription_id
+        WHERE bind.source_id = ?`,
+    )
+    .all(sourceId, sourceId) as { id: number }[];
+  return rows.map((row) => row.id);
+}
+
+/** A source record lives while a subscription or a source set refers to it. */
+export function deleteUnusedSources(db: DB = getDb()): void {
+  db.prepare(
+    `DELETE FROM sources
+      WHERE NOT EXISTS (SELECT 1 FROM subscription_sources b WHERE b.source_id = sources.id)
+        AND NOT EXISTS (SELECT 1 FROM source_set_items i WHERE i.source_id = sources.id)`,
+  ).run();
+}
+
 export function getSource(id: number, db: DB = getDb()): SourceRow | undefined {
   return db.prepare('SELECT * FROM sources WHERE id = ?').get(id) as SourceRow | undefined;
 }
@@ -144,8 +169,8 @@ export function linkSource(
 
 /**
  * Removes a source from a subscription together with its matches and local
- * keywords. The source itself is deleted only when nobody else uses it, so that
- * removing it from one subscription does not break the others.
+ * keywords. The source itself stays while another subscription or a source set
+ * refers to it.
  */
 export function unlinkSource(bindingId: number, db: DB = getDb()): void {
   const binding = db
@@ -160,13 +185,7 @@ export function unlinkSource(bindingId: number, db: DB = getDb()): void {
       binding.source_id,
     );
     db.prepare('DELETE FROM subscription_sources WHERE id = ?').run(bindingId);
-
-    const remaining = db
-      .prepare('SELECT COUNT(*) AS n FROM subscription_sources WHERE source_id = ?')
-      .get(binding.source_id) as { n: number };
-    if (remaining.n === 0) {
-      db.prepare('DELETE FROM sources WHERE id = ?').run(binding.source_id);
-    }
+    deleteUnusedSources(db);
   });
 
   run();

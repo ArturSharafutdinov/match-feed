@@ -6,10 +6,9 @@ import { currentUser } from '../auth/plugin.js';
  * The live feed of the web app: an open connection that receives events. The web
  * app reloads data over REST anyway, so an event is only a signal.
  */
+
 /**
- * Open SSE connections.
- *
- * They last indefinitely, so shutdown has to close them explicitly: otherwise
+ * Open SSE connections. They last indefinitely, so shutdown has to close them explicitly: otherwise
  * `app.close()` waits for them forever and Docker ends up killing the process.
  */
 const openStreams = new Set<() => void>();
@@ -45,7 +44,7 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
     const cleanup = () => {
       clearInterval(heartbeat);
       unsubscribe();
-      openStreams.delete(cleanup);
+      openStreams.delete(close);
     };
 
     const close = () => {

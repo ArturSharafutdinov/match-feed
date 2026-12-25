@@ -5,9 +5,9 @@ import {
   markAllRead,
   markRead,
   queryMatches,
+  readableMatch,
   unreadStats,
 } from '../db/matchesQuery.js';
-import { getMatch } from '../db/matches.js';
 import { currentUser } from '../auth/plugin.js';
 import { ApiError } from '../i18n/api.js';
 import { floodWaitUntil } from '../telegram/queue.js';
@@ -45,8 +45,10 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
 
   app.get<{ Params: { id: string } }>('/api/matches/:id/duplicates', async (request) => {
     const id = Number(request.params.id);
-    if (!getMatch(id)) throw new ApiError(404, (t) => t.matchNotFound);
-    return duplicatesOf(id, currentUser(request).id);
+    const userId = currentUser(request).id;
+    // Someone else’s match answers like a missing one.
+    if (!readableMatch(id, userId)) throw new ApiError(404, (t) => t.matchNotFound);
+    return duplicatesOf(id, userId);
   });
 
   app.post<{ Params: { id: string } }>('/api/matches/:id/read', async (request, reply) => {

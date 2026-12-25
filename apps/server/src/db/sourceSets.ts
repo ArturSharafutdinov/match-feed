@@ -1,6 +1,6 @@
 import { getDb } from './index.js';
 import { deleteSourceMatches } from './matches.js';
-import { DEEP_BACKFILL_SQL } from './sources.js';
+import { DEEP_BACKFILL_SQL, deleteUnusedSources } from './sources.js';
 import { nowSec } from './types.js';
 import type { SourceRow } from './types.js';
 
@@ -151,6 +151,7 @@ export function deleteSourceSet(id: number): void {
   // Links to subscriptions go by cascade; the sources themselves stay, including
   // those that reached subscriptions through this set.
   getDb().prepare('DELETE FROM source_sets WHERE id = ?').run(id);
+  deleteUnusedSources();
 }
 
 export function sourcesInSet(sourceSetId: number): SourceRow[] {
@@ -179,6 +180,7 @@ export function removeSourceFromSet(sourceSetId: number, sourceId: number): void
     .prepare('DELETE FROM source_set_items WHERE source_set_id = ? AND source_id = ?')
     .run(sourceSetId, sourceId);
   syncSet(sourceSetId);
+  deleteUnusedSources();
 }
 
 export function listSetsOfSubscription(subscriptionId: number): SourceSetRow[] {

@@ -8,6 +8,7 @@ import {
   linkSource,
   listSources,
   listUserSources,
+  sourceAudience,
   unlinkSource,
   userCanUseSource,
 } from '../db/sources.js';
@@ -96,7 +97,7 @@ export async function sourceRoutes(app: FastifyInstance): Promise<void> {
     if (!source) throw new ApiError(500, (t) => t.sourceNotCreated);
 
     const outcome = await resolveSource(source);
-    publish({ type: 'source-status', sourceId, status: outcome.status });
+    announceStatus(sourceId, outcome.status);
 
     reply.code(201);
     return getBoundSource(bindingId);
@@ -111,7 +112,7 @@ export async function sourceRoutes(app: FastifyInstance): Promise<void> {
     if (!source) throw new ApiError(404, (t) => t.sourceNotFound);
 
     const outcome = await resolveSource(source);
-    publish({ type: 'source-status', sourceId: source.id, status: outcome.status });
+    announceStatus(source.id, outcome.status);
     return getSource(source.id);
   });
 
@@ -185,6 +186,13 @@ export async function sourceRoutes(app: FastifyInstance): Promise<void> {
     reply.code(202);
     return { queued: true };
   });
+}
+
+/** Tells those who have the source, and nobody else, that its status changed. */
+function announceStatus(sourceId: number, status: string): void {
+  for (const userId of sourceAudience(sourceId)) {
+    publish({ type: 'source-status', sourceId, status }, userId);
+  }
 }
 
 /**
