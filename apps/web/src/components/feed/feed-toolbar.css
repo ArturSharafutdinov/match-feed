@@ -1,5 +1,7 @@
 .feed-toolbar {
   display: grid;
+  /* A long title or button must not widen the whole column. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s-3);
   padding: var(--s-5) var(--s-5) var(--s-3);
 }
@@ -75,8 +77,22 @@
     padding: var(--s-3) var(--s-4) var(--s-3);
   }
 
+  /* Tighter, so the title and “Mark all as read” fit a narrow phone on one line. */
+  .feed-toolbar__head {
+    gap: var(--s-2);
+  }
+
+  .feed-toolbar__head .ui-button {
+    flex-shrink: 0;
+    padding: 0 var(--s-2);
+  }
+
   .feed-toolbar__title {
+    min-width: 0;
+    overflow: hidden;
     font-size: var(--fs-18);
+    line-height: 1.3;
+    text-overflow: ellipsis;
     white-space: nowrap;
   }
 }
