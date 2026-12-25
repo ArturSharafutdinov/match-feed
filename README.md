@@ -128,51 +128,10 @@ requested the code can redeem it, and session tokens are stored as hashes.
 record reads in each viewer's language. Dictionaries are plain typed objects: a
 missing translation is a type error.
 
-## Running your own instance
+## Development
 
-> [!WARNING]
-> Reading uses a real Telegram user account over MTProto. This is subject to
-> [Telegram's API terms](https://core.telegram.org/api/terms), and Telegram can limit
-> or ban the account. A separate account on a separate number is safer than your own.
-
-You need `api_id` and `api_hash` from https://my.telegram.org, a bot token from
-[@BotFather](https://t.me/BotFather), Node and pnpm as above, and Docker for a
-permanent install.
-
-```bash
-git clone https://github.com/ArturSharafutdinov/match-feed.git
-cd match-feed
-cp .env.example .env
-pnpm install
-```
-
-Fill in `.env`: the API keys, the bot token and name, and your
-[numeric Telegram ID](docs/installation.md#your-numeric-telegram-id) in
-`OWNER_TELEGRAM_ID`. Without it, whoever writes to the bot first becomes the
-administrator. Then sign the reader account in and put the printed `TG_SESSION` into
-`.env`:
-
-```bash
-pnpm tg:login
-```
-
-Start the app. The container runs as user 1000 and has to own `data/`, which matters
-on Linux:
-
-```bash
-mkdir -p data
-```
-
-```bash
-sudo chown -R 1000:1000 data
-```
-
-```bash
-docker compose up -d --build
-```
-
-Send `/start` to your bot, then open http://localhost:3001 and sign in. For development, `pnpm dev` serves the app on http://localhost:5173;
-`pnpm test`, `pnpm lint` and `pnpm build` do what their names say.
+`pnpm dev` serves the app on http://localhost:5173; `pnpm test`, `pnpm lint` and
+`pnpm build` do what their names say.
 
 ## Documentation
 
