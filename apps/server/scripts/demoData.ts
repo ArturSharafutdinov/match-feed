@@ -4,7 +4,6 @@
  * match is what the app would find.
  */
 import { createInvite, registerWithInvite, resolveUser } from '../src/auth/users.js';
-import { advanceCursor, createConsumer, touchConsumer } from '../src/db/consumers.js';
 import { getDb } from '../src/db/index.js';
 import { findCrossPostOriginal, insertMatch } from '../src/db/matches.js';
 import { addMember } from '../src/db/members.js';
@@ -299,20 +298,6 @@ export function seed(): number {
 
   const subscription = getSubscription(consoles);
   if (subscription && friend) addMember(subscription, friend.id);
-
-  // Another service reading the job posts through the export API.
-  const { consumer } = createConsumer(jobs, 'job-radar');
-  db.prepare(
-    `UPDATE subscription_sources
-        SET catch_up_pending = 0, backfill_state = 'done', backfill_loaded = 120,
-            backfill_reached = ?
-      WHERE subscription_id = ?`,
-  ).run(now - 30 * 24 * HOUR, jobs);
-  const newest = db
-    .prepare('SELECT MAX(id) AS id FROM matches WHERE subscription_id = ?')
-    .get(jobs) as { id: number };
-  advanceCursor(consumer.id, newest.id - 1);
-  touchConsumer(consumer);
 
   return owner.id;
 }

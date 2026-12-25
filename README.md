@@ -2,10 +2,12 @@
 
 Self-hosted keyword monitoring for public Telegram channels and groups, for several
 users. You list the sources and the words you care about; matching posts appear in
-a web feed with a link to the original, a Telegram bot notifies you, and other
-services can pull them through an export API. A bot can only read chats it has been
+a web feed with a link to the original, and a Telegram bot notifies you. A bot can only read chats it has been
 added to, so Match Feed reads through a separate Telegram user account over MTProto,
 without joining the sources.
+
+**[Live demo](https://match-feed-demo.siftworks.org)**: made-up data, no sign-in,
+changes are switched off.
 
 ![The feed in the dark theme: subscriptions, new matches and the selected post](docs/images/feed-dark.jpg)
 
@@ -27,8 +29,8 @@ without joining the sources.
   Above 50 matches an hour, instant switches to digest.
 - Source sets reused across subscriptions; read-only sharing with other users.
 - A bot to mark matches as read and to pause subscriptions.
-- An export API with per-subscription tokens and an optional history backfill of up
-  to 90 days.
+- Experimental, off by default (`EXPORT_API`): an
+  [export API](docs/consumer-contract.md) for other programs.
 - English and Russian, light and dark themes.
 
 ## Try it without Telegram
@@ -38,7 +40,7 @@ pnpm install
 pnpm demo
 ```
 
-Open http://localhost:3999/demo. The data is made up, and neither the poller nor the
+Open http://localhost:3999/demo (or use the [live demo](https://match-feed-demo.siftworks.org)). The data is made up, and neither the poller nor the
 bot is started ([demo script](apps/server/scripts/demo.ts)). Requires Node 22.18 or
 newer and pnpm 10.
 
@@ -48,14 +50,13 @@ newer and pnpm 10.
 flowchart LR
   TG[Telegram] <-->|MTProto| Q[Request queue]
   subgraph server[One Node.js process]
-    Q <--> P[Poller and backfill]
+    Q <--> P[Poller]
     P --> M[Keyword matcher]
     M --> DB[(SQLite)]
     DB --> API[Fastify API]
     DB --> BOT[grammY bot]
   end
   API <-->|REST, SSE| WEB[React web app]
-  API <-->|export API| EXT[Other services]
   BOT <-->|Bot API| USER[User in Telegram]
 ```
 
@@ -70,19 +71,6 @@ between calls. A `FLOOD_WAIT` stops the whole queue, because the limit belongs t
 the account, and the pause is stored in the database so a restart does not forget
 it. A source name is [resolved once](apps/server/src/telegram/resolve.ts), since
 that call is strictly rate-limited.
-
-**History is read slowly.** The [backfill](apps/server/src/poller/backfill.ts) runs
-after live polling, within a time budget. It has
-[its own pace](apps/server/src/telegram/backfillPace.ts): at least 10 s between
-steps and at most 300 requests an hour. After a `FLOOD_WAIT` it waits the full term
-plus a cool-down that grows with repeated failures.
-
-**Export is a journal with a cursor.** Consumers
-[pull posts by increasing id](apps/server/src/routes/export.ts) and acknowledge what
-they have processed, which gives at-least-once delivery. Cleanup keeps what the
-slowest active consumer has not acknowledged; a consumer silent for 30 days stops
-holding it back. If posts past a consumer's cursor have been purged, the response
-says `gap: true` instead of skipping them silently.
 
 **Users are isolated.** [Access checks](apps/server/src/auth/access.ts) answer 404
 for someone else's subscription, so it cannot be told apart from a missing one, and

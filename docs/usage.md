@@ -114,15 +114,6 @@ If the owner pauses or deletes the subscription, or removes the member, it affec
 | `/stop` | Explains how to stop notifications (set subscriptions to silent). |
 | **✓ Mark as read** | Under each match; collapses the message. **↩️ Mark as unread** reverts it. |
 
-## Export to another service
-
-A program of your own can read a subscription's posts over HTTP. On the **Settings** tab, under **Other services**, add a service and press **Create token**. The token is shown once. It allows reading and confirming only.
-
-- Set the subscription to **Silent** if you do not want the notifications too.
-- **Load history** hands over posts from the last 7 to 90 days. It applies to sources that have not loaded history yet, is read slowly to stay within Telegram's limits, sends no notifications, and arrives in the feed already marked as read.
-
-The API is described in [consumer-contract.md](consumer-contract.md).
-
 ## If nothing is found
 
 - The source status should be **working**.

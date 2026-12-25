@@ -5,6 +5,9 @@ service that analyses job ads) fetches them over HTTP at its own pace. Match Fee
 knows nothing about what the consumer does with the posts, and the consumer knows
 nothing about Telegram. This document describes the boundary between the two.
 
+The export API is experimental and off by default: set `EXPORT_API=true` to turn it
+on.
+
 Tokens are issued in the web app: the subscription's **Settings** tab, section
 **Other services**. The API answers in English only.
 

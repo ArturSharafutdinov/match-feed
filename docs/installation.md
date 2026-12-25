@@ -91,6 +91,7 @@ Edit `.env` in the repository root. Put each value on its own line, without a co
 | `HOST` | no | `127.0.0.1` | Address the server listens on. The Docker image sets `0.0.0.0`; do not override it there. |
 | `PORT` | no | `3001` | Server port. Keep `3001` for `pnpm dev` and Docker Compose, which expect it. |
 | `DB_PATH` | no | `./data/app.db` | SQLite database, relative to the repository root. Docker Compose sets `/data/app.db`. |
+| `EXPORT_API` | no | empty | `true` turns on the experimental [export API](consumer-contract.md) and history loading. |
 | `DOMAIN` | Docker Compose with Caddy | empty | Domain for automatic HTTPS. The app itself does not read it. |
 
 ## Sign in the reader account

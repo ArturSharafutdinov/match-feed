@@ -107,6 +107,29 @@ Deploy, check `https://feed.example.com/api/health`, and sign in. With automatic
 
 The repository's GitHub Actions workflow runs tests and a build, but Coolify does not wait for it: a commit with failing tests is still deployed if the image builds.
 
+## Public demo
+
+[`docker-compose.demo.yml`](../docker-compose.demo.yml) runs a read-only demo with made-up data. It needs no Telegram account, no `.env` and no volume: any visitor is signed in, every change is refused, and the data is recreated once a day so that the posts stay recent.
+
+With Coolify, create an application from the repository:
+
+| Setting | Value |
+|---|---|
+| Build pack | **Docker Compose** |
+| Docker Compose Location | `/docker-compose.demo.yml` |
+| Domain for `match-feed-demo` | `https://demo.example.com:3001` |
+| Environment variable `DEMO_URL` | `https://demo.example.com` |
+
+The `:3001` in the domain tells Coolify which port of the container to forward to; visitors do not type it. Point the domain's A record at the server first.
+
+On a server without Coolify, run it behind your own TLS proxy:
+
+```bash
+DEMO_URL=https://demo.example.com docker compose -f docker-compose.demo.yml up -d --build
+```
+
+The demo publishes no port to the host, so the proxy has to share a Docker network with it.
+
 ## Volumes
 
 | Where | What it holds |

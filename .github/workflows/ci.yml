@@ -69,3 +69,20 @@ jobs:
           done
           docker logs match-feed
           exit 1
+
+      - name: Start the public demo and check that it refuses changes
+        run: |
+          docker run --detach --name demo --publish 3002:3001 \
+            --env DEMO_URL=http://localhost:3002 match-feed:ci \
+            node_modules/.bin/tsx apps/server/scripts/demo.ts
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://localhost:3002/api/health; then
+              status=$(curl --silent --output /dev/null --write-out '%{http_code}' \
+                --request POST http://localhost:3002/api/auth/login-code)
+              test "$status" = 403 && exit 0
+              break
+            fi
+            sleep 1
+          done
+          docker logs demo
+          exit 1

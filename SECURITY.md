@@ -19,7 +19,7 @@ Match Feed is a self-hosted app for its owner and people the owner invites.
 | Whoever runs the server | Everything: read the database and the secrets, use the reader account and the bot. Users have to trust this person. |
 | Administrator (the first account) | Create and revoke invites and see the list of users. The web app does not show them other users' private subscriptions. |
 | Invited user | Manage their own subscriptions, read those shared with them, and use the shared reader account within its limits. |
-| Export consumer | Read and acknowledge the posts of one subscription. |
+| Export consumer (only with `EXPORT_API=true`) | Read and acknowledge the posts of one subscription. |
 | Anyone else | Request a sign-in code, and write to the bot, which does not register them without an invite. |
 
 Invite only people you trust. Separation between users is enforced by the app, but they

@@ -57,11 +57,7 @@ export function Banners({ throttled }: { throttled: string[] }): JSX.Element | n
 
   return (
     <div className="app__banners">
-      {demo && (
-        <div role="status">
-          <Note>{refused ? t.refused : t.demo}</Note>
-        </div>
-      )}
+      {demo && <Note>{refused ? t.refused : t.demo}</Note>}
       {!stats.hasSession && (
         <Note tone="danger" title={t.noSessionTitle}>
           {t.noSession(<code>pnpm tg:login</code>)}

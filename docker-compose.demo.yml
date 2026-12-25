@@ -1,0 +1,27 @@
+# A public read-only demo with made-up data. It needs no Telegram account and no
+# .env; put it behind a proxy that terminates TLS and set DEMO_URL to the address
+# visitors use:
+#   DEMO_URL=https://demo.example.com docker compose -f docker-compose.demo.yml up -d --build
+services:
+  match-feed-demo:
+    build: .
+    command: ['node_modules/.bin/tsx', 'apps/server/scripts/demo.ts']
+    # The demo exits once a day on purpose, to start over with fresh data.
+    restart: always
+    environment:
+      DEMO_URL: ${DEMO_URL:?set DEMO_URL to the public address of the demo}
+    expose:
+      - '3001'
+    mem_limit: 320m
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3001/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3

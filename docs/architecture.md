@@ -2,7 +2,8 @@
 
 Match Feed reads public Telegram channels and groups with one reader account, matches
 new messages against each user's keywords, and delivers the hits to a web feed, a
-Telegram bot and an HTTP API for other services.
+Telegram bot and an HTTP API for other services. That export API and the history
+backfill that feeds it are experimental: they run only with `EXPORT_API=true`.
 
 The design is shaped by one constraint: **Telegram limits the reader account, and that
 account is the only thing that cannot be scaled or replaced easily.** The app is built
