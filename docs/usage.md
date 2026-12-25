@@ -55,7 +55,7 @@ Each source can also have its own words, which are added to the shared ones. Wit
 
 ## Feed
 
-The feed shows **New** or **All** matches, can be filtered by dates and searched. The same post from several sources within the duplicate window (24 hours by default) becomes one entry.
+The feed shows **New** or **All** matches, can be filtered by dates and searched. The search finds whole words and, like keywords, keeps `C`, `C++` and `C#` apart. The same post from several sources within the duplicate window (24 hours by default) becomes one entry.
 
 Keyboard shortcuts: `j` and `k` move, `e` marks as read, `o` opens the message in Telegram, `/` searches, `?` lists the shortcuts.
 

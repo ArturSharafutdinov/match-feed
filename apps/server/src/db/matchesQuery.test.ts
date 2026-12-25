@@ -56,3 +56,39 @@ describe('order of the feed', () => {
     expect(seen).toEqual([30, 21, 20, 10]);
   });
 });
+
+describe('search for names with + and #', () => {
+  const texts = [
+    'C++ developer',
+    'C# developer',
+    'Plan C is ready',
+    'C++17 and Qt',
+    '#remote work',
+  ];
+  const search = (query: string) =>
+    queryMatches({ userId: 1, query })
+      .items.map((item) => item.text)
+      .sort();
+
+  beforeEach(() => {
+    texts.forEach((text, index) => {
+      add(index + 1, index);
+      getDb()
+        .prepare('UPDATE matches SET text = ? WHERE tg_message_id = ?')
+        .run(text, index + 1);
+    });
+  });
+
+  it('tells C, C++ and C# apart, as keywords do', () => {
+    expect(search('C++')).toEqual(['C++ developer', 'C++17 and Qt']);
+    expect(search('c#')).toEqual(['C# developer']);
+    expect(search('C')).toEqual(['Plan C is ready']);
+    expect(search('C++ developer')).toEqual(['C++ developer']);
+    expect(search('C++17')).toEqual(['C++17 and Qt']);
+  });
+
+  it('leaves other words as they were', () => {
+    expect(search('remote')).toEqual(['#remote work']);
+    expect(search('developer')).toEqual(['C# developer', 'C++ developer']);
+  });
+});

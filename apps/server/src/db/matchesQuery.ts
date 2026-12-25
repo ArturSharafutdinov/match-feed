@@ -1,6 +1,7 @@
 import type { Match, MatchPage as ApiMatchPage, Stats } from '../../../../shared/api.js';
 import { getDb } from './index.js';
 import type { MatchRow } from './types.js';
+import { normalizeTerm } from '../matching/normalize.js';
 
 export interface MatchFilter {
   /** Required: the feed must never show other people’s matches. */
@@ -77,6 +78,10 @@ export function queryMatches(filter: MatchFilter): MatchPage {
     where.push('m.id IN (SELECT rowid FROM matches_fts WHERE matches_fts MATCH ?)');
     params.push(fts);
   }
+  for (const term of exactTerms(filter.query)) {
+    where.push('has_term(m.text, ?)');
+    params.push(term);
+  }
 
   const rows = getDb()
     .prepare(
@@ -126,6 +131,17 @@ function ftsExpression(query: string | undefined): string | null {
     .filter(Boolean);
   if (terms.length === 0) return null;
   return terms.map((term) => `"${term}"`).join(' AND ');
+}
+
+/**
+ * The words of a query that the full-text index cannot tell apart: it reads “C”,
+ * “C++” and “C#” as one. The rows it finds are checked again for these.
+ */
+function exactTerms(query: string | undefined): string[] {
+  return (query ?? '')
+    .split(/\s+/)
+    .map(normalizeTerm)
+    .filter((term) => /[+#]|^\p{L}$/u.test(term));
 }
 
 /** Read access to a subscription: one’s own, or one the user is a member of. */

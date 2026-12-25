@@ -2,6 +2,7 @@ import Database from 'better-sqlite3';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { dbPath } from '../config.js';
+import { hasTerm, normalize } from '../matching/normalize.js';
 import { migrations } from './migrations.js';
 
 export type DB = Database.Database;
@@ -15,6 +16,10 @@ export function getDb(): DB {
   db = new Database(path);
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
+  // Whole-word comparison by the rules of the keyword matcher, for queries.
+  db.function('has_term', { deterministic: true }, (text, term) =>
+    Number(hasTerm(normalize(String(text)), String(term))),
+  );
   runMigrations(db);
   return db;
 }
