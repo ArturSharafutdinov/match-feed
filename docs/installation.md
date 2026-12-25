@@ -6,7 +6,7 @@ This guide takes you from a fresh clone to a signed-in owner on your own compute
 
 - Node.js 22.18 or newer (the repository's `.nvmrc` selects 24).
 - pnpm 10.
-- Two Telegram accounts: your own, and a separate reader account (see below).
+- A Telegram account for reading channels, preferably a separate one (see below).
 
 ```bash
 node --version
@@ -34,9 +34,15 @@ pnpm demo
 
 ## The two accounts and the bot
 
-- **Reader account**: a Telegram account that the server signs in as, to read public groups and channels. Use a separate one, not your own, because:
-  - the session string the server stores gives full access to that account;
-  - automated reading can lead Telegram to limit an account, and that should not be the account you talk to people from.
+- **Reader account**: the Telegram account the server signs in as, to read public
+  groups and channels. It only reads: it sends nothing and joins nothing. A
+  separate account is recommended, because:
+  - the session string the server stores gives full access to that account, so
+    with your own account a leaked `.env` exposes your private chats;
+  - automated reading can lead Telegram to limit an account, and that is best not
+    the account you talk to people from.
+
+  Your own account works if you accept those two risks.
 - **Your account**: the one you message the bot from, to sign in and receive notifications.
 - **The bot**: confirms sign-ins and sends notifications. It does not read your sources.
 
@@ -51,6 +57,22 @@ pnpm demo
 1. In Telegram, open [@BotFather](https://t.me/BotFather) and send `/newbot`.
 2. Choose a name and a username.
 3. Copy the token and note the username.
+
+## Set up
+
+```bash
+pnpm setup:telegram
+```
+
+The command asks for `api_id`, `api_hash` and the bot token, signs in the reader
+account and writes `.env`. It finds the bot's username and your numeric Telegram
+ID by itself: with a separate reader account it asks you to send your bot a
+message. Run it again to change an answer, with the app stopped. Then go to
+[Run](#run).
+
+## Configure by hand
+
+Instead of the setup command, or to change other settings.
 
 ### Your numeric Telegram ID
 
@@ -69,7 +91,7 @@ unset BOT_TOKEN
 
 Your ID is the number in `"from":{"id":...}`.
 
-## Configure
+### The variables
 
 ```bash
 cp .env.example .env
@@ -94,7 +116,7 @@ Edit `.env` in the repository root. Put each value on its own line, without a co
 | `EXPORT_API` | no | empty | `true` turns on the experimental [export API](consumer-contract.md) and history loading. |
 | `DOMAIN` | Docker Compose with Caddy | empty | Domain for automatic HTTPS. The app itself does not read it. |
 
-## Sign in the reader account
+### Sign in the reader account
 
 ```bash
 pnpm tg:login

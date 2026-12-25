@@ -8,6 +8,7 @@
     "build": "tsc -p tsconfig.json",
     "test": "vitest run",
     "tg:login": "tsx scripts/login.ts",
+    "setup:telegram": "tsx scripts/setup.ts",
     "demo": "tsx scripts/demo.ts"
   },
   "dependencies": {

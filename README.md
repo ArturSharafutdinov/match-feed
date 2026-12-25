@@ -33,6 +33,28 @@ changes are switched off.
   [export API](docs/consumer-contract.md) for other programs.
 - English and Russian, light and dark themes.
 
+## Quick start
+
+Your own instance on a computer or a server with Docker. You need
+[API keys](https://my.telegram.org) and a bot from
+[@BotFather](https://t.me/BotFather).
+
+```bash
+git clone https://github.com/ArturSharafutdinov/match-feed.git
+cd match-feed
+cp .env.example .env && chmod 600 .env
+docker compose build
+docker compose run --rm --user "$(id -u):$(id -g)" -v "$PWD/.env:/app/.env" match-feed node_modules/.bin/tsx apps/server/scripts/setup.ts
+mkdir -p data && sudo chown -R 1000:1000 data
+docker compose up -d
+```
+
+The setup asks for the keys and the bot token, signs in the Telegram account that
+reads the channels and fills in `.env`. That account can be your own; a
+[separate one is safer](docs/installation.md#the-two-accounts-and-the-bot). Then
+open http://localhost:3001. Without Docker, or with your own domain, see
+[installation](docs/installation.md) and [deployment](docs/deployment.md).
+
 ## Try it without Telegram
 
 ```bash

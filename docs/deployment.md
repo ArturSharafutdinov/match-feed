@@ -23,26 +23,17 @@ Read [installation.md](installation.md) first for the Telegram accounts, the bot
 
 Compose publishes the app on `127.0.0.1:3001` only. The `public` profile adds Caddy on ports 80 and 443, which obtains and renews the TLS certificate.
 
-Get the code and create `.env`:
+Get the code, build the image and run the setup (no Node.js needed on the server). When asked for the address, enter `https://feed.example.com`; `DOMAIN` is filled in from it:
 
 ```bash
 git clone https://github.com/ArturSharafutdinov/match-feed.git match-feed
 cd match-feed
-cp .env.example .env
-chmod 600 .env
+cp .env.example .env && chmod 600 .env
+docker compose build
+docker compose run --rm --user "$(id -u):$(id -g)" -v "$PWD/.env:/app/.env" match-feed node_modules/.bin/tsx apps/server/scripts/setup.ts
 ```
 
-Set at least these in `.env`:
-
-```bash
-TG_API_ID=12345
-TG_API_HASH=your_api_hash
-TG_BOT_TOKEN=your_bot_token
-TG_BOT_USERNAME=your_bot_username
-OWNER_TELEGRAM_ID=your_numeric_id
-APP_URL=https://feed.example.com
-DOMAIN=feed.example.com
-```
+To fill in `.env` by hand instead, see [installation.md](installation.md#configure-by-hand).
 
 The database lives in `./data`. The container runs as user ID 1000, which must be able to write there:
 
@@ -51,14 +42,7 @@ mkdir -p data
 sudo chown -R 1000:1000 data
 ```
 
-Build the image and sign in the reader account (no Node.js needed on the server):
-
-```bash
-docker compose build
-docker compose run --rm match-feed node_modules/.bin/tsx apps/server/scripts/login.ts
-```
-
-Add the printed `TG_SESSION=...` line to `.env`, then start:
+Start:
 
 ```bash
 docker compose --profile public up -d

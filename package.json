@@ -7,6 +7,7 @@
     "build": "pnpm --filter \"./apps/*\" build",
     "test": "pnpm -r test",
     "tg:login": "pnpm --filter server run tg:login",
+    "setup:telegram": "pnpm --filter server run setup:telegram",
     "demo": "pnpm --filter web build && pnpm --filter server run demo",
     "lint": "eslint .",
     "knip": "knip",

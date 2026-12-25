@@ -1,4 +1,4 @@
-// The `input` package ships no types, and only the login script uses it.
+// The `input` package ships no types, and only the setup scripts use it.
 declare module 'input' {
   const input: {
     text(message: string): Promise<string>;

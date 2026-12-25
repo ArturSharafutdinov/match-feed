@@ -2,27 +2,15 @@ import { z } from 'zod';
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseEnv } from './envFile.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const repoRoot = resolve(here, '../../..');
 
-// A minimal .env loader: fifteen lines do not justify a dependency.
 function loadEnvFile(): void {
   const path = resolve(repoRoot, '.env');
   if (!existsSync(path)) return;
-  for (const rawLine of readFileSync(path, 'utf8').split('\n')) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith('#')) continue;
-    const eq = line.indexOf('=');
-    if (eq === -1) continue;
-    const key = line.slice(0, eq).trim();
-    let value = line.slice(eq + 1).trim();
-    if (
-      (value.startsWith('"') && value.endsWith('"')) ||
-      (value.startsWith("'") && value.endsWith("'"))
-    ) {
-      value = value.slice(1, -1);
-    }
+  for (const [key, value] of parseEnv(readFileSync(path, 'utf8'))) {
     if (process.env[key] === undefined) process.env[key] = value;
   }
 }
