@@ -133,7 +133,7 @@ missing translation is a type error.
 > [!WARNING]
 > Reading uses a real Telegram user account over MTProto. This is subject to
 > [Telegram's API terms](https://core.telegram.org/api/terms), and Telegram can limit
-> or ban the account. Use a separate account on a separate number, never your own.
+> or ban the account. A separate account on a separate number is safer than your own.
 
 You need `api_id` and `api_hash` from https://my.telegram.org, a bot token from
 [@BotFather](https://t.me/BotFather), Node and pnpm as above, and Docker for a
