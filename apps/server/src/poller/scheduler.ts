@@ -31,7 +31,8 @@ export function stopScheduler(): void {
   timer = null;
 }
 
-async function tick(): Promise<void> {
+/** One pass over the sources that are due, then a slice of the history backfill. */
+export async function tick(): Promise<void> {
   if (ticking) return;
   if (!hasSession()) return;
 
