@@ -26,6 +26,19 @@ function dayLabel(unixSeconds: number, now: Date = new Date()): string {
   return day;
 }
 
+/**
+ * The bounds of a filter by dates, in Unix seconds. The values come from date
+ * inputs, and a day is the reader’s own, as in the headings of the feed.
+ */
+export function dateRange(from: string, to: string): { from?: number; to?: number } {
+  // A date with a time and no zone is local; a bare date would be read as UTC.
+  const at = (value: string) => Math.floor(new Date(value).getTime() / 1000);
+  return {
+    from: from ? at(`${from}T00:00:00`) : undefined,
+    to: to ? at(`${to}T23:59:59`) : undefined,
+  };
+}
+
 /** Splits an already sorted list into consecutive runs by day. */
 export function groupByDay<T>(
   items: T[],

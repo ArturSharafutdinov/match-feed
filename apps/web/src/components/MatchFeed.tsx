@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
 import { useHotkeys } from '../hooks/useHotkeys';
 import { useText } from '../i18n/locale';
 import { useMediaQuery } from '../hooks/useMediaQuery';
-import { groupByDay } from '../lib/days';
+import { dateRange, groupByDay } from '../lib/days';
 import { FeedEmpty } from './feed/FeedEmpty';
 import { FeedToolbar } from './feed/FeedToolbar';
 import { KeysDialog } from './feed/KeysDialog';
 import { MatchRow } from './feed/MatchRow';
 import { ReadingSheet } from './feed/ReadingSheet';
+import { Button } from './ui/Button';
 import { ErrorState } from './ui/ErrorState';
 import { SkeletonRows } from './ui/Skeleton';
 import './feed/feed.css';
@@ -18,12 +19,14 @@ import './feed/feed.css';
 const en = {
   loadFailed: 'Couldn’t load the feed.',
   loadFailedHint: 'The server didn’t respond. Check your connection and try again.',
-  truncated: 'Showing the latest matches. Narrow your search to see older ones.',
+  older: 'Show older matches',
+  olderLoading: 'Loading…',
 };
 const ru: typeof en = {
   loadFailed: 'Не удалось загрузить ленту.',
   loadFailedHint: 'Сервер не ответил. Проверьте соединение и повторите попытку.',
-  truncated: 'Показаны последние совпадения. Уточните поиск, чтобы увидеть более старые.',
+  older: 'Показать более старые',
+  olderLoading: 'Загружаем…',
 };
 const feedText = { en, ru };
 
@@ -64,13 +67,23 @@ export function MatchFeed({ subscriptionId, title }: Props): JSX.Element {
     subscriptionId,
     q: query || undefined,
     unread: unreadOnly ? '1' : undefined,
-    from: from ? Math.floor(new Date(from).getTime() / 1000) : undefined,
-    to: to ? Math.floor(new Date(to).getTime() / 1000) + 86399 : undefined,
+    ...dateRange(from, to),
   };
 
-  const { data, isLoading, isError, isFetching, refetch } = useQuery({
+  const {
+    data,
+    isLoading,
+    isError,
+    isFetching,
+    refetch,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useInfiniteQuery({
     queryKey: ['matches', params],
-    queryFn: () => api.matches(params),
+    queryFn: ({ pageParam }) => api.matches({ ...params, cursor: pageParam }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
   });
   const { data: subscriptions } = useQuery({
     queryKey: ['subscriptions'],
@@ -90,7 +103,7 @@ export function MatchFeed({ subscriptionId, title }: Props): JSX.Element {
     onSuccess: refresh,
   });
 
-  const items = data?.items ?? [];
+  const items = data?.pages.flatMap((page) => page.items) ?? [];
 
   // A shared subscription is read-only: adding keywords from a message and the empty-feed
   // call to add sources make sense for its owner alone.
@@ -247,7 +260,13 @@ export function MatchFeed({ subscriptionId, title }: Props): JSX.Element {
             </section>
           ))}
 
-          {data?.nextCursor && <p className="feed__end">{t.truncated}</p>}
+          {hasNextPage && (
+            <div className="feed__more">
+              <Button onClick={() => void fetchNextPage()} disabled={isFetchingNextPage}>
+                {isFetchingNextPage ? t.olderLoading : t.older}
+              </Button>
+            </div>
+          )}
         </div>
       </div>
 

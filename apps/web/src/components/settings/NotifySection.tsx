@@ -9,7 +9,7 @@ import type { SettingsSave } from './useSettingsSave';
 const en = {
   deliveryHint: {
     instant: 'A notification arrives right away. Good for listings, where every match counts.',
-    digest: 'Matches pile up and arrive as one digest. Good for news channels.',
+    digest: 'Matches pile up and arrive together, one message each. Good for news channels.',
     silent:
       'Nothing arrives in Telegram, everything piles up in the feed and the archive. If you switch to another mode later, what piled up won’t be sent to Telegram: only new matches.',
   } as Record<DeliveryMode, string>,
@@ -21,7 +21,7 @@ const en = {
   digest: 'Digest',
   silent: 'Silent',
   digestInterval: 'Digest every (minutes)',
-  digestHint: 'Matches pile up for this many minutes before one digest is sent.',
+  digestHint: 'Matches pile up for this many minutes before they are sent together.',
   quietHours: 'Quiet hours',
   from: 'From',
   to: 'To',
@@ -32,7 +32,8 @@ const en = {
 const ru: typeof en = {
   deliveryHint: {
     instant: 'Уведомление приходит сразу. Подходит для объявлений, где важна каждая находка.',
-    digest: 'Совпадения копятся и приходят одной сводкой. Подходит для новостных каналов.',
+    digest:
+      'Совпадения копятся и приходят разом, по сообщению на каждое. Подходит для новостных каналов.',
     silent:
       'В Telegram ничего не приходит, всё копится в ленте и архиве. Когда вернёте другой режим, накопленное в Telegram не придёт: только новое.',
   },
@@ -44,7 +45,7 @@ const ru: typeof en = {
   digest: 'Сводкой',
   silent: 'Тихо',
   digestInterval: 'Сводка раз в, минут',
-  digestHint: 'Столько минут совпадения копятся до отправки одной сводки.',
+  digestHint: 'Столько минут совпадения копятся до общей отправки.',
   quietHours: 'Тихие часы',
   from: 'С',
   to: 'До',

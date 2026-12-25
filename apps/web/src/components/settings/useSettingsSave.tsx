@@ -61,6 +61,11 @@ export function useSettingsSave(subscription: Subscription) {
   const saveNumber =
     (field: Field, current: number, key: NumericSetting) =>
     (event: { target: HTMLInputElement }) => {
+      // An emptied field is not a zero, which would mean “never delete” or “no merging”.
+      if (event.target.value.trim() === '') {
+        event.target.value = String(current);
+        return;
+      }
       const value = Number(event.target.value);
       if (value !== current) update(field, { [key]: value });
     };

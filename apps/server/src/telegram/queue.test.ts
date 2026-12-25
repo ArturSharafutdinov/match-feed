@@ -73,5 +73,6 @@ describe('adding a source when Telegram asks to wait', () => {
     const source = getDb().prepare('SELECT * FROM sources WHERE id = ?').get(id) as SourceRow;
 
     expect(await resolveSource(source)).toEqual({ status: 'ok', error: null });
-  });
+    // Longer than usual: the queue keeps its real pauses between the two requests.
+  }, 15_000);
 });

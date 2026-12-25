@@ -41,3 +41,24 @@ describe('highlight', () => {
     ]);
   });
 });
+
+// The marks follow the matcher, or a post looks matched for no visible reason.
+describe('highlight, by the rules of the matcher', () => {
+  const hits = (text: string, term: string) =>
+    highlight(text, [term])
+      .filter((part) => part.hit)
+      .map((part) => part.text);
+
+  it('marks whole words only', () => {
+    expect(hits('A discount on a disc', 'disc')).toEqual(['disc']);
+  });
+
+  it('accepts any punctuation between the words of a phrase', () => {
+    expect(hits('Selling a PlayStation-5 today', 'playstation 5')).toEqual(['PlayStation-5']);
+  });
+
+  it('does not tell ё from е', () => {
+    expect(hits('Новая ёлка', 'елка')).toEqual(['ёлка']);
+    expect(hits('Новая елка', 'ёлка')).toEqual(['елка']);
+  });
+});
