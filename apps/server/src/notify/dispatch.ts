@@ -63,12 +63,16 @@ function applyThrottle(subscription: SubscriptionRow): SubscriptionRow {
   return { ...subscription, delivery_mode: 'digest' };
 }
 
-/** Original matches (cross-posts excluded) a subscription produced in the last hour. */
+/**
+ * New matches a subscription produced in the last hour. Cross-posts and loaded
+ * history do not count: neither would have been sent.
+ */
 function recentMatchCount(subscriptionId: number): number {
   const row = getDb()
     .prepare(
       `SELECT COUNT(*) AS n FROM matches
-        WHERE subscription_id = ? AND dup_of_match_id IS NULL AND created_at >= ?`,
+        WHERE subscription_id = ? AND dup_of_match_id IS NULL AND origin <> 'backfill'
+          AND created_at >= ?`,
     )
     .get(subscriptionId, nowSec() - 3600) as { n: number };
   return row.n;

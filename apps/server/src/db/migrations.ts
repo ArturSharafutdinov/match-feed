@@ -564,4 +564,13 @@ export const migrations: Migration[] = [
   CREATE INDEX idx_matches_date ON matches(message_date, id);
   `,
   },
+
+  // 015. Loaded history used to be left waiting for delivery, so whatever is still
+  // waiting (quiet hours, say) must not go out after the upgrade.
+  {
+    legacyRename: false,
+    sql: `
+  UPDATE matches SET notified_at = created_at WHERE origin = 'backfill' AND notified_at IS NULL;
+  `,
+  },
 ];

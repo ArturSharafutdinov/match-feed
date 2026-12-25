@@ -27,8 +27,9 @@ export function insertMatch(input: MatchInsert, db: DB = getDb()): number | null
     .prepare(
       `INSERT INTO matches
          (subscription_id, source_id, tg_message_id, text, text_hash, message_date, link,
-          matched_terms, sender_title, has_media, dup_of_match_id, origin, is_read, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          matched_terms, sender_title, has_media, dup_of_match_id, origin, is_read, notified_at,
+          created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (subscription_id, source_id, tg_message_id) DO NOTHING`,
     )
     .run(
@@ -45,6 +46,8 @@ export function insertMatch(input: MatchInsert, db: DB = getDb()): number | null
       input.dupOfMatchId,
       input.origin ?? 'live',
       input.isRead ? 1 : 0,
+      // History is for the feed only: it counts as sent, or a digest would pick it up.
+      input.origin === 'backfill' ? nowSec() : null,
       nowSec(),
     );
 
