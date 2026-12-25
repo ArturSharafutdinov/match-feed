@@ -1,3 +1,4 @@
+import type { SourceSet } from '../../../../shared/api.js';
 import { getDb } from './index.js';
 import { deleteSourceMatches } from './matches.js';
 import { DEEP_BACKFILL_SQL, deleteUnusedSources } from './sources.js';
@@ -21,15 +22,7 @@ export interface SourceSetRow {
   created_at: number;
 }
 
-export interface SourceSetView extends SourceSetRow {
-  source_count: number;
-  /** How many subscriptions of **this** user use the set. */
-  subscription_count: number;
-  is_own: number;
-  owner_name: string | null;
-  /** For one’s own published set: how many of other people’s subscriptions use it. */
-  used_by_others: number;
-}
+export interface SourceSetView extends SourceSetRow, SourceSet {}
 
 /**
  * The user’s own sets and other people’s published ones, own first.

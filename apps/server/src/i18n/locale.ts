@@ -1,6 +1,8 @@
 /** The interface languages and how one is picked. */
 
-export type Locale = 'en' | 'ru';
+import type { Locale } from '../../../../shared/api.js';
+
+export type { Locale };
 
 const DEFAULT_LOCALE: Locale = 'en';
 

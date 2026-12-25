@@ -1,3 +1,4 @@
+import type { Consumer } from '../../../../shared/api.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { getDb, type DB } from './index.js';
 import { queueBackfill } from './backfill.js';
@@ -49,12 +50,7 @@ export function findConsumerByToken(token: string, db: DB = getDb()): ConsumerRo
 }
 
 /** A consumer for the web app: without the token hash, which the client has no use for. */
-export interface ConsumerSummary extends Omit<ConsumerRow, 'token_hash'> {
-  /** Posts newer than the cursor that the consumer has not acknowledged yet. */
-  lag: number;
-  /** Not revoked and seen recently: such a consumer holds back retention. */
-  active: boolean;
-}
+export interface ConsumerSummary extends Omit<ConsumerRow, 'token_hash'>, Consumer {}
 
 export function summarize(consumer: ConsumerRow, db: DB = getDb()): ConsumerSummary {
   const { token_hash: _hash, ...rest } = consumer;

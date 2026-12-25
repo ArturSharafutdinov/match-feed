@@ -17,6 +17,7 @@ RUN printf 'minimum-release-age=0\n' > .npmrc \
     && pnpm install --filter web --frozen-lockfile \
     && rm .npmrc
 
+COPY shared shared
 COPY apps/web apps/web
 RUN pnpm --filter web build
 
@@ -47,6 +48,7 @@ ENV NODE_ENV=production HOST=0.0.0.0 PORT=3001 DB_PATH=/data/app.db
 # The dependency stage brings node_modules and manifests only, no server sources,
 # so the next COPY overwrites nothing.
 COPY --from=deps /app ./
+COPY shared shared
 COPY apps/server apps/server
 COPY --from=web /app/apps/web/dist apps/web/dist
 

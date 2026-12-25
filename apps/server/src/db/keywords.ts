@@ -1,3 +1,4 @@
+import type { BulkKeywordsResult, BulkSkipReason, KeywordKind } from '../../../../shared/api.js';
 import { getDb, type DB } from './index.js';
 import { nowSec, type KeywordRow } from './types.js';
 import { normalizeTerm } from '../matching/normalize.js';
@@ -7,8 +8,7 @@ import { normalizeTerm } from '../matching/normalize.js';
  * (“Vue.js” and “vue js” are one keyword), within the same kind and source.
  */
 
-export type BulkKind = KeywordRow['kind'];
-type SkipReason = 'duplicate' | 'too_long' | 'only_punctuation';
+export type BulkKind = KeywordKind;
 
 export const MAX_TERM_LENGTH = 100;
 const BULK_KINDS: BulkKind[] = ['require', 'include', 'exclude'];
@@ -60,14 +60,14 @@ export function addKeywordsBulk(
   subscriptionId: number,
   lists: Record<BulkKind, string[]>,
   db: DB = getDb(),
-) {
+): BulkKeywordsResult {
   const known = new Set(
     listKeywords(subscriptionId, db)
       .filter((row) => row.source_id === null)
       .map((row) => `${row.kind}\u0000${normalizeTerm(row.term)}`),
   );
   const added: KeywordRow[] = [];
-  const skipped: Array<{ kind: BulkKind; term: string; reason: SkipReason }> = [];
+  const skipped: BulkKeywordsResult['skipped'] = [];
 
   db.transaction(() => {
     for (const kind of BULK_KINDS) {
@@ -77,7 +77,7 @@ export function addKeywordsBulk(
 
         const norm = normalizeTerm(term);
         const key = `${kind}\u0000${norm}`;
-        let reason: SkipReason | null = null;
+        let reason: BulkSkipReason | null = null;
         if (term.length > MAX_TERM_LENGTH) reason = 'too_long';
         else if (!norm) reason = 'only_punctuation';
         else if (known.has(key)) reason = 'duplicate';

@@ -1,3 +1,4 @@
+import type { Match, MatchPage as ApiMatchPage, Stats } from '../../../../shared/api.js';
 import { getDb } from './index.js';
 import type { MatchRow } from './types.js';
 
@@ -17,17 +18,12 @@ export interface MatchFilter {
   limit?: number;
 }
 
-export interface MatchView extends MatchRow {
-  source_title: string | null;
-  source_username: string | null;
-  subscription_name: string;
-  duplicate_count: number;
-}
+export interface MatchView extends MatchRow, Match {}
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
 
-export interface MatchPage {
+export interface MatchPage extends ApiMatchPage {
   items: MatchView[];
   nextCursor: string | null;
 }
@@ -150,40 +146,35 @@ export function duplicatesOf(matchId: number, userId: number): MatchView[] {
     .all(matchId, userId, userId) as MatchView[];
 }
 
-export interface Stats {
-  unreadBySubscription: Record<number, number>;
-  unreadTotal: number;
-}
-
-export function unreadStats(userId: number): Stats {
+export function unreadStats(userId: number): Pick<Stats, 'unreadBySubscription' | 'unreadTotal'> {
   const db = getDb();
 
   const own = db
     .prepare(
-      `SELECT m.subscription_id AS gid, COUNT(*) AS n
+      `SELECT m.subscription_id AS subscription_id, COUNT(*) AS n
          FROM matches m
          JOIN subscriptions sub ON sub.id = m.subscription_id
         WHERE m.is_read = 0 AND m.dup_of_match_id IS NULL AND sub.user_id = ?
         GROUP BY m.subscription_id`,
     )
-    .all(userId) as { gid: number; n: number }[];
+    .all(userId) as { subscription_id: number; n: number }[];
 
   // A member’s unread count comes from their own rows, not from the owner’s flag.
   const shared = db
     .prepare(
-      `SELECT sm.subscription_id AS gid, COUNT(*) AS n
+      `SELECT sm.subscription_id AS subscription_id, COUNT(*) AS n
          FROM member_matches mm
          JOIN subscription_members sm ON sm.id = mm.member_id
          JOIN matches m ON m.id = mm.match_id
         WHERE sm.user_id = ? AND mm.is_read = 0 AND m.dup_of_match_id IS NULL
         GROUP BY sm.subscription_id`,
     )
-    .all(userId) as { gid: number; n: number }[];
+    .all(userId) as { subscription_id: number; n: number }[];
 
   const unreadBySubscription: Record<number, number> = {};
   let unreadTotal = 0;
   for (const row of [...own, ...shared]) {
-    unreadBySubscription[row.gid] = row.n;
+    unreadBySubscription[row.subscription_id] = row.n;
     unreadTotal += row.n;
   }
   return { unreadBySubscription, unreadTotal };

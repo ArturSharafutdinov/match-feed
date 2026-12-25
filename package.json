@@ -9,6 +9,7 @@
     "tg:login": "pnpm --filter server run tg:login",
     "demo": "pnpm --filter web build && pnpm --filter server run demo",
     "lint": "eslint .",
+    "knip": "knip",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

@@ -1,3 +1,4 @@
+import type { Invite, LoginCode, Me } from '../../../../shared/api.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { getConfig, isHttps } from '../config.js';
@@ -42,10 +43,14 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/health', async () => ({ ok: true }));
 
   /** The browser asks for a code, which the user confirms in the bot. */
-  app.post('/api/auth/login-code', { config: { rateLimit: LOGIN_CODE_LIMIT } }, async () => {
-    const { code, expiresAt, secret } = createLoginCode();
-    return { code, expiresAt, secret, botUsername: getConfig().TG_BOT_USERNAME || null };
-  });
+  app.post(
+    '/api/auth/login-code',
+    { config: { rateLimit: LOGIN_CODE_LIMIT } },
+    async (): Promise<LoginCode> => {
+      const { code, expiresAt, secret } = createLoginCode();
+      return { code, expiresAt, secret, botUsername: getConfig().TG_BOT_USERNAME || null };
+    },
+  );
 
   /** The browser waits for the confirmation and exchanges the code for a session. */
   app.get('/api/auth/poll', { config: { rateLimit: POLL_LIMIT } }, async (request, reply) => {
@@ -80,7 +85,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /** Invites are for the administrator only: everyone shares the reader’s limits. */
-  app.get('/api/invites', async (request) => {
+  app.get('/api/invites', async (request): Promise<{ invites: Invite[]; users: Me[] }> => {
     requireAdmin(request);
     return { invites: listInvites().map(withLink), users: listUsers().map(publicUser) };
   });
@@ -102,8 +107,6 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     setUserLocale(currentUser(request).id, localeBody.parse(request.body).locale);
     reply.code(204);
   });
-
-  app.get('/api/whoami', async (request) => publicUser(currentUser(request)));
 }
 
 /**
@@ -123,7 +126,7 @@ function publicUser(user: {
   is_admin: number;
   telegram_chat_id: string | null;
   locale: string | null;
-}) {
+}): Me {
   return {
     id: user.id,
     name: user.display_name,

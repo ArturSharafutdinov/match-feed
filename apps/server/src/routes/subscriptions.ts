@@ -1,3 +1,4 @@
+import type { ListedSubscription, Subscription } from '../../../../shared/api.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { hasLiveConsumer } from '../db/consumers.js';
@@ -59,7 +60,11 @@ const MEMBER_FIELDS = new Set(['enabled', 'delivery_mode', 'digest_interval_min'
  * so the web app treats it like any other. `paused_by_owner` says separately
  * that it was not the member who stopped it.
  */
-function sharedView(subscription: SubscriptionRow, member: MemberRow, ownerName: string | null) {
+function sharedView(
+  subscription: SubscriptionRow,
+  member: MemberRow,
+  ownerName: string | null,
+): Subscription {
   return {
     ...subscription,
     enabled: member.enabled,
@@ -73,7 +78,7 @@ function sharedView(subscription: SubscriptionRow, member: MemberRow, ownerName:
   };
 }
 
-function ownView(subscription: SubscriptionRow, members: number) {
+function ownView(subscription: SubscriptionRow, members: number): Subscription {
   return {
     ...subscription,
     is_own: 1,
@@ -84,7 +89,7 @@ function ownView(subscription: SubscriptionRow, members: number) {
 }
 
 export async function subscriptionRoutes(app: FastifyInstance): Promise<void> {
-  app.get('/api/subscriptions', async (request) => {
+  app.get('/api/subscriptions', async (request): Promise<ListedSubscription[]> => {
     const user = currentUser(request);
     const stats = unreadStats(user.id);
     const counts = memberCounts(user.id);

@@ -25,9 +25,9 @@ export function getDb(): DB {
  * by the real code, not a copy of it.
  */
 export function runMigrations(target: DB, upTo: number = migrations.length): void {
-  const target_ = Math.min(upTo, migrations.length);
+  const latest = Math.min(upTo, migrations.length);
   const current = target.pragma('user_version', { simple: true }) as number;
-  if (current >= target_) return;
+  if (current >= latest) return;
 
   // Migrations rebuild tables by “create new → copy → rename”. Foreign key checks
   // are off meanwhile: when on, they forbid dropping a table others refer to, and
@@ -36,7 +36,7 @@ export function runMigrations(target: DB, upTo: number = migrations.length): voi
   target.pragma('foreign_keys = OFF');
 
   try {
-    applyMigrations(target, current, target_);
+    applyMigrations(target, current, latest);
   } finally {
     target.pragma('legacy_alter_table = OFF');
     if (foreignKeysWereOn) target.pragma('foreign_keys = ON');

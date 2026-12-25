@@ -1,3 +1,4 @@
+import type { BackfillProgress } from '../../../../shared/api.js';
 import { getDb, type DB } from './index.js';
 import { getSubscription } from './subscriptions.js';
 
@@ -91,7 +92,7 @@ export function failBackfill(bindingId: number, message: string, db: DB = getDb(
 }
 
 /** Backfill summary of a subscription, for the web app. */
-export function backfillProgress(subscriptionId: number, db: DB = getDb()) {
+export function backfillProgress(subscriptionId: number, db: DB = getDb()): BackfillProgress {
   const rows = db
     .prepare(
       `SELECT backfill_state AS state, COUNT(*) AS n
@@ -103,7 +104,6 @@ export function backfillProgress(subscriptionId: number, db: DB = getDb()) {
 
   const by = (state: string) => rows.find((row) => row.state === state)?.n ?? 0;
   return {
-    /** Links for which a backfill was requested at all. */
     total: rows.reduce((sum, row) => sum + row.n, 0),
     done: by('done'),
     active: by('pending') + by('running'),

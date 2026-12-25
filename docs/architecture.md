@@ -39,6 +39,8 @@ flowchart LR
 The repository is a pnpm monorepo: [`apps/server`](../apps/server/src) (Fastify,
 better-sqlite3, the `telegram` MTProto client, grammY for the bot) and
 [`apps/web`](../apps/web/src) (React, Vite, TanStack Query).
+The shapes of the web API are declared once in [`shared/api.ts`](../shared/api.ts) and
+used by both, so the two cannot drift apart unnoticed.
 
 | Server module | What it does |
 |---|---|

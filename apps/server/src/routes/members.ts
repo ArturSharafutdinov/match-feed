@@ -1,3 +1,4 @@
+import type { DirectoryUser, Member } from '../../../../shared/api.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { currentUser } from '../auth/plugin.js';
@@ -20,16 +21,23 @@ const addBody = z.object({ user_id: z.number().int().positive() });
  */
 export async function memberRoutes(app: FastifyInstance): Promise<void> {
   /** People who can be invited: the names of everyone who signed in, not their data. */
-  app.get('/api/users', async (request) => listDirectory(currentUser(request).id));
+  app.get('/api/users', async (request): Promise<DirectoryUser[]> =>
+    listDirectory(currentUser(request).id),
+  );
 
-  app.get<{ Params: { id: string } }>('/api/subscriptions/:id/members', async (request) => {
-    const subscription = ownedSubscription(Number(request.params.id), currentUser(request).id);
-    return listMembers(subscription.id).map(({ user_id: userId, name, created_at: joinedAt }) => ({
-      user_id: userId,
-      name,
-      joined_at: joinedAt,
-    }));
-  });
+  app.get<{ Params: { id: string } }>(
+    '/api/subscriptions/:id/members',
+    async (request): Promise<Member[]> => {
+      const subscription = ownedSubscription(Number(request.params.id), currentUser(request).id);
+      return listMembers(subscription.id).map(
+        ({ user_id: userId, name, created_at: joinedAt }) => ({
+          user_id: userId,
+          name,
+          joined_at: joinedAt,
+        }),
+      );
+    },
+  );
 
   app.post<{ Params: { id: string } }>('/api/subscriptions/:id/members', async (request, reply) => {
     const owner = currentUser(request);

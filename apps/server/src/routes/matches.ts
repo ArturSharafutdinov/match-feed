@@ -1,3 +1,4 @@
+import type { Stats } from '../../../../shared/api.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
@@ -66,7 +67,7 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  app.get('/api/stats', async (request) => ({
+  app.get('/api/stats', async (request): Promise<Stats> => ({
     ...unreadStats(currentUser(request).id),
     floodWaitUntil: floodWaitUntil(),
     hasSession: hasSession(),

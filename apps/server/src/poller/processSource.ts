@@ -1,3 +1,4 @@
+import type { TestHit } from '../../../../shared/api.js';
 import { activeBindings, clearBackfill } from '../db/sources.js';
 import { advanceLastSeen, markSourceError } from '../db/polling.js';
 import { findCrossPostOriginal, getMatch, insertMatch } from '../db/matches.js';
@@ -132,13 +133,6 @@ export function applyToSubscription(
   }
 
   return { matched, duplicates };
-}
-
-export interface TestHit {
-  messageId: number;
-  text: string;
-  link: string;
-  terms: string[];
 }
 
 /**

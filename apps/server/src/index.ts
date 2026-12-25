@@ -28,12 +28,19 @@ async function main(): Promise<void> {
     // The bot only delivers notifications; without a token the app works without it.
     startBot();
   } else {
-    // The app is usable without a session (subscriptions can be set up);
-    // polling starts after `pnpm tg:login` and a restart.
+    // The server still starts, so that it can be deployed and checked first. The
+    // bot, and with it signing in, needs the session: run `pnpm tg:login`, restart.
     console.warn('[poller] no Telegram session, polling is off: run `pnpm tg:login`');
   }
 
   installShutdown(app);
+}
+
+/** How long to wait for connections to close before exiting anyway. */
+const SHUTDOWN_TIMEOUT_MS = 5000;
+
+function withTimeout(work: Promise<unknown>, ms: number): Promise<unknown> {
+  return Promise.race([work, new Promise((resolve) => setTimeout(resolve, ms).unref())]);
 }
 
 /**
@@ -43,13 +50,6 @@ async function main(): Promise<void> {
  * it. Otherwise better-sqlite3 tears its objects down after the Node environment
  * is gone and the process dies on a native assertion.
  */
-/** How long to wait for connections to close before exiting anyway. */
-const SHUTDOWN_TIMEOUT_MS = 5000;
-
-function withTimeout(work: Promise<unknown>, ms: number): Promise<unknown> {
-  return Promise.race([work, new Promise((resolve) => setTimeout(resolve, ms).unref())]);
-}
-
 function installShutdown(app: Awaited<ReturnType<typeof buildApp>>): void {
   let stopping = false;
 

@@ -1,7 +1,11 @@
-export type DeliveryMode = 'instant' | 'digest' | 'silent';
-export type SourceStatus = 'pending' | 'ok' | 'needs_join' | 'error';
-export type SourceKind = 'channel' | 'supergroup';
-type KeywordKind = 'include' | 'require' | 'exclude';
+import type {
+  DeliveryMode,
+  KeywordKind,
+  SourceKind,
+  SourceStatus,
+} from '../../../../shared/api.js';
+
+export type { DeliveryMode, SourceKind, SourceStatus };
 /** Progress of the history backfill for a subscription’s link to a source. */
 type BackfillState = 'none' | 'pending' | 'running' | 'done' | 'failed';
 /** Where a post came from: regular polling or the history backfill. */

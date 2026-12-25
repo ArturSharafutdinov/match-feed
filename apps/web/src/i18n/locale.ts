@@ -7,7 +7,9 @@
  */
 import { useSyncExternalStore } from 'react';
 
-export type Locale = 'en' | 'ru';
+import type { Locale } from '../../../../shared/api';
+
+export type { Locale };
 
 const STORAGE_KEY = 'mf_locale';
 

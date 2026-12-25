@@ -1,3 +1,4 @@
+import type { KnownSource, Source } from '../../../../shared/api.js';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import {
@@ -39,17 +40,22 @@ const updateBody = z.object({
 });
 
 export async function sourceRoutes(app: FastifyInstance): Promise<void> {
-  app.get<{ Params: { id: string } }>('/api/subscriptions/:id/sources', async (request) => {
-    const subscriptionId = Number(request.params.id);
-    readableSubscription(subscriptionId, currentUser(request).id);
-    return listSources(subscriptionId);
-  });
+  app.get<{ Params: { id: string } }>(
+    '/api/subscriptions/:id/sources',
+    async (request): Promise<Source[]> => {
+      const subscriptionId = Number(request.params.id);
+      readableSubscription(subscriptionId, currentUser(request).id);
+      return listSources(subscriptionId);
+    },
+  );
 
   /**
    * Sources the user has added to any of their subscriptions. Other people’s are
    * left out: the list would reveal what they follow.
    */
-  app.get('/api/sources', async (request) => listUserSources(currentUser(request).id));
+  app.get('/api/sources', async (request): Promise<KnownSource[]> =>
+    listUserSources(currentUser(request).id),
+  );
 
   app.post<{ Params: { id: string } }>('/api/subscriptions/:id/sources', async (request, reply) => {
     const subscriptionId = Number(request.params.id);

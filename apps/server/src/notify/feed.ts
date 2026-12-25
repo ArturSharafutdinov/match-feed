@@ -1,3 +1,4 @@
+import type { FeedEvent } from '../../../../shared/api.js';
 import type { MatchRow } from '../db/types.js';
 
 /**
@@ -6,17 +7,7 @@ import type { MatchRow } from '../db/types.js';
  * source of truth, and an event is only a reason to query it again.
  */
 
-export type FeedEvent =
-  /** `notify` tells “just refresh the feed” from “show a notification”. */
-  | { type: 'new-match'; subscriptionId: number; matchId: number; notify: boolean }
-  | { type: 'digest'; subscriptionId: number; count: number; matchIds: number[] }
-  | { type: 'source-status'; sourceId: number; status: string }
-  | { type: 'flood-wait'; until: number | null }
-  | { type: 'throttled'; subscriptionId: number }
-  /** The viewer marked a match as read (or unread) outside the web app. */
-  | { type: 'read-changed'; subscriptionId: number }
-  /** A subscription was turned on or off outside the web app, e.g. in the bot. */
-  | { type: 'subscription-changed'; subscriptionId: number };
+export type { FeedEvent };
 
 /**
  * Whom an event is addressed to. A consumer serving one user must not pass on

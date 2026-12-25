@@ -43,6 +43,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - run: pnpm lint
+      - run: pnpm knip
       - run: pnpm format:check
       # The build type-checks both apps.
       - run: pnpm build

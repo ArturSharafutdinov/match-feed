@@ -1,14 +1,8 @@
 import { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import type { FeedEvent } from '../../../shared/api';
 
-export type FeedEvent =
-  | { type: 'new-match'; subscriptionId: number; matchId: number; notify: boolean }
-  | { type: 'digest'; subscriptionId: number; count: number }
-  | { type: 'source-status'; sourceId: number; status: string }
-  | { type: 'flood-wait'; until: number | null }
-  | { type: 'throttled'; subscriptionId: number }
-  | { type: 'read-changed'; subscriptionId: number }
-  | { type: 'subscription-changed'; subscriptionId: number };
+export type { FeedEvent };
 
 /**
  * Live updates: the server sends an event and the client only invalidates the cache.
