@@ -1,7 +1,7 @@
 import type { Invite, LoginCode, Me } from '../../../../shared/api.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { getConfig, isHttps } from '../config.js';
+import { getConfig, isHttps, exportEnabled } from '../config.js';
 import {
   createLoginCode,
   destroySession,
@@ -133,6 +133,8 @@ function publicUser(user: {
     locale: localeFromTag(user.locale),
     isAdmin: user.is_admin === 1,
     // Whether there is a chat to notify, which is all the web app needs to know.
+    exportApi: exportEnabled(),
+    readOnly: getConfig().READ_ONLY,
     telegramLinked: Boolean(user.telegram_chat_id),
   };
 }

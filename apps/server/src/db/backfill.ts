@@ -1,3 +1,4 @@
+import { exportEnabled } from '../config.js';
 import type { BackfillProgress } from '../../../../shared/api.js';
 import { getDb, type DB } from './index.js';
 import { getSubscription } from './subscriptions.js';
@@ -15,12 +16,12 @@ import { getSubscription } from './subscriptions.js';
  */
 export function queueBackfill(subscriptionId: number, db: DB = getDb()): number {
   const subscription = getSubscription(subscriptionId, db);
-  if (!subscription || subscription.backfill_days <= 0) return 0;
+  if (!exportEnabled() || !subscription || subscription.backfill_days <= 0) return 0;
 
   return db
     .prepare(
       `UPDATE subscription_sources
-          SET backfill_state = 'pending', backfill_pending = 0, backfill_error = NULL,
+          SET backfill_state = 'pending', catch_up_pending = 0, backfill_error = NULL,
               backfill_min_id = 0, backfill_upper_id = 0, backfill_loaded = 0,
               backfill_reached = NULL
         WHERE subscription_id = ? AND backfill_state IN ('none', 'failed')`,

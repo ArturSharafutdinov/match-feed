@@ -573,4 +573,13 @@ export const migrations: Migration[] = [
   UPDATE matches SET notified_at = created_at WHERE origin = 'backfill' AND notified_at IS NULL;
   `,
   },
+
+  // 016. “Catch-up” (the one-time read of recent posts) gets a name of its own,
+  // apart from the history backfill.
+  {
+    legacyRename: false,
+    sql: `
+  ALTER TABLE subscription_sources RENAME COLUMN backfill_pending TO catch_up_pending;
+  `,
+  },
 ];

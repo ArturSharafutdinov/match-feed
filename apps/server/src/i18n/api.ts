@@ -13,6 +13,7 @@ const en = {
   invalidData: 'Invalid data',
   internalError: 'Internal server error',
   notFound: 'Not found',
+  demoReadOnly: 'This is a demo: changes are switched off',
   tooManyRequests: (seconds: number) => `Too many requests. Try again in ${seconds} s`,
   tooManyPendingLogins: 'Too many unfinished sign-ins. Try again in a few minutes',
 
@@ -44,6 +45,7 @@ const ru: typeof en = {
   invalidData: 'Некорректные данные',
   internalError: 'Внутренняя ошибка сервера',
   notFound: 'Не найдено',
+  demoReadOnly: 'Это демо: изменения отключены',
   tooManyRequests: (seconds) => `Слишком много запросов, повторите через ${seconds} с`,
   tooManyPendingLogins: 'Слишком много незавершённых входов, попробуйте через несколько минут',
 

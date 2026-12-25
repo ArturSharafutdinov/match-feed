@@ -567,7 +567,7 @@ describe('history backfill: queueing', () => {
     (
       getDb()
         .prepare(
-          'SELECT backfill_state s, backfill_pending p FROM subscription_sources WHERE subscription_id = ?',
+          'SELECT backfill_state s, catch_up_pending p FROM subscription_sources WHERE subscription_id = ?',
         )
         .all(subscriptionId) as { s: string; p: number }[]
     ).map((row) => `${row.s}/${row.p}`);

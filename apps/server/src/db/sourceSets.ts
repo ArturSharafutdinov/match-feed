@@ -1,7 +1,7 @@
 import type { SourceSet } from '../../../../shared/api.js';
 import { getDb } from './index.js';
 import { deleteSourceMatches } from './matches.js';
-import { DEEP_BACKFILL_SQL, deleteUnusedSources } from './sources.js';
+import { historySql, deleteUnusedSources } from './sources.js';
 import { nowSec } from './types.js';
 import type { SourceRow } from './types.js';
 
@@ -236,10 +236,10 @@ function syncSubscription(subscriptionId: number): void {
       // together with its matches and keywords.
       db.prepare(
         `INSERT INTO subscription_sources (subscription_id, source_id, from_source_set_id,
-                                    backfill_pending, backfill_state, created_at)
+                                    catch_up_pending, backfill_state, created_at)
          VALUES (?, ?, ?,
-                 CASE WHEN ${DEEP_BACKFILL_SQL} THEN 0 ELSE 1 END,
-                 CASE WHEN ${DEEP_BACKFILL_SQL} THEN 'pending' ELSE 'none' END,
+                 CASE WHEN ${historySql()} THEN 0 ELSE 1 END,
+                 CASE WHEN ${historySql()} THEN 'pending' ELSE 'none' END,
                  ?)
          ON CONFLICT (subscription_id, source_id) DO NOTHING`,
       ).run(subscriptionId, row.source_id, row.set_id, subscriptionId, subscriptionId, nowSec());

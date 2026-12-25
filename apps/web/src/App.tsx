@@ -29,8 +29,9 @@ export function App(): JSX.Element {
 
   // The account's language wins over the browser's: it may have been chosen in the bot.
   useEffect(() => {
-    if (me?.locale) setLocale(me.locale);
-  }, [me?.locale]);
+    // A demo account is everyone’s, so there the visitor’s own choice stays.
+    if (me?.locale && !me.readOnly) setLocale(me.locale);
+  }, [me?.locale, me?.readOnly]);
 
   if (isLoading) return <BootScreen />;
 

@@ -242,7 +242,7 @@ export function seed(): number {
       );
       sourceIds.set(source.username, sourceId);
 
-      const bindingId = linkSource(subscriptionId, sourceId, { backfill: false });
+      const bindingId = linkSource(subscriptionId, sourceId, { catchUp: false });
       const binding = getBoundSource(bindingId);
       if (!binding) throw new Error('The demo source was not linked');
       const rules = buildRuleset(binding, listKeywords(subscriptionId));
@@ -304,7 +304,7 @@ export function seed(): number {
   const { consumer } = createConsumer(jobs, 'job-radar');
   db.prepare(
     `UPDATE subscription_sources
-        SET backfill_pending = 0, backfill_state = 'done', backfill_loaded = 120,
+        SET catch_up_pending = 0, backfill_state = 'done', backfill_loaded = 120,
             backfill_reached = ?
       WHERE subscription_id = ?`,
   ).run(now - 30 * 24 * HOUR, jobs);

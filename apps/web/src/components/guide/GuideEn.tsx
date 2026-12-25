@@ -8,7 +8,6 @@ const sections = {
   pause: 'Pause instead of deleting',
   sets: 'Shared source sets',
   share: 'Sharing a subscription',
-  services: 'Feeding data to a service',
   dups: 'Duplicates',
   nothing: 'If nothing is found',
   account: 'Signing in and language',
@@ -315,40 +314,6 @@ function Body(): JSX.Element {
         The owner’s pause stops the subscription for everyone. So does deleting it or removing
         access: it disappears from the member’s list. A member can leave someone else’s subscription
         themselves, at the bottom of “Settings”.
-      </p>
-
-      <h2 id="guide-services">{sections.services}</h2>
-      <p>
-        Found posts can be picked up not only by a person but also by a program: say, your service
-        that sorts through job postings. In the <b>Settings</b> tab, “Other services” section,
-        create a token and give it to the service. The token is shown once: if you lose it, revoke
-        it and create a new one.
-      </p>
-      <ul>
-        <li>
-          <b>The service reads and acknowledges.</b> It takes posts in batches at its own pace and
-          reports what it has processed. It cannot change the subscription, sources or words.
-        </li>
-        <li>
-          <b>History can be loaded.</b> “Load history” sets how far back the attached sources hand
-          over posts right away, a month for instance. After that only new ones follow. This history
-          sends no notifications and counts as read in the feed. It is read slowly so that Telegram
-          doesn’t restrict the account: a month of 30 channels takes about an hour, and if Telegram
-          asks to wait, the loading waits.
-        </li>
-        <li>
-          <b>Keywords are optional.</b> Without them everything from the sources is taken, and the
-          service can filter by itself. Stop words like “resume” remove noise up front.
-        </li>
-        <li>
-          <b>The service sees no duplicates.</b> It gets only the first of repeating posts.
-        </li>
-      </ul>
-      <p className="guide__note">
-        Set such a subscription to “Silent”, or Telegram will send you every post. While a
-        subscription is paused no new posts are collected, and after you turn it on the service
-        won’t get what was posted during the pause. If a service stays away for more than a month,
-        the archive stops waiting for it, and old posts are deleted by the usual retention period.
       </p>
 
       <h2 id="guide-dups">{sections.dups}</h2>

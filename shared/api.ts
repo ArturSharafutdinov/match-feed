@@ -19,6 +19,10 @@ export interface Me {
   isAdmin: boolean;
   telegramLinked: boolean;
   locale: Locale;
+  /** The experimental export API and history loading are switched on. */
+  exportApi: boolean;
+  /** A public demo: the server refuses every change. */
+  readOnly: boolean;
 }
 
 export interface LoginCode {
@@ -87,7 +91,7 @@ export interface Source {
   last_error: string | null;
   last_checked_at: number | null;
   use_own_keywords_only: number;
-  backfill_pending: number;
+  catch_up_pending: number;
 }
 
 /** A known source and the subscriptions that already use it. */

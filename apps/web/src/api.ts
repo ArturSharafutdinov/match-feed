@@ -50,6 +50,9 @@ export type {
   Subscription,
 };
 
+/** Fired on a refusal, so that a demo can say why a button did nothing. */
+export const REFUSED_EVENT = 'mf:refused';
+
 const apiText = {
   en: {
     signInRequired: 'Sign in to continue',
@@ -95,6 +98,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   if (response.status === 401) throw new UnauthorizedError(apiText[getLocale()].signInRequired);
 
   if (!response.ok) {
+    if (response.status === 403) window.dispatchEvent(new Event(REFUSED_EVENT));
     // The server replies with a readable, localized error: show it as is.
     const body = (await response.json().catch(() => null)) as { error?: string } | null;
     throw new ApiError(body?.error ?? apiText[getLocale()].requestFailed(response.status));

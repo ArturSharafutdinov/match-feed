@@ -1,3 +1,4 @@
+import { exportEnabled } from '../config.js';
 import { getDb, type DB } from './index.js';
 import { deleteSourceMatches } from './matches.js';
 import { nowSec, type BoundSource, type SourceRow } from './types.js';
@@ -11,7 +12,7 @@ const BOUND_SOURCE_COLUMNS = `
   bind.source_id AS source_id,
   bind.enabled AS enabled,
   bind.use_own_keywords_only AS use_own_keywords_only,
-  bind.backfill_pending AS backfill_pending,
+  bind.catch_up_pending AS catch_up_pending,
   bind.backfill_state AS backfill_state,
   bind.backfill_min_id AS backfill_min_id,
   bind.backfill_upper_id AS backfill_upper_id,
@@ -170,24 +171,27 @@ export function findSourceByUsername(username: string, db: DB = getDb()): Source
 }
 
 /**
- * SQL condition “the subscription has history backfill on”; the parameter is the
- * subscription id. A link to such a subscription gets a backfill of
- * `backfill_days` instead of a one-off catch-up on the last 50 messages.
+ * SQL condition “links of this subscription load history”; the parameter is the
+ * subscription id. Such a link gets a backfill of `backfill_days` instead of a
+ * catch-up on the last 50 messages.
  */
-export const DEEP_BACKFILL_SQL = '(SELECT backfill_days FROM subscriptions WHERE id = ?) > 0';
+export function historySql(): string {
+  const enabled = Number(exportEnabled());
+  return `(SELECT backfill_days FROM subscriptions WHERE id = ?) > 0 AND ${enabled} = 1`;
+}
 
 export function linkSource(
   subscriptionId: number,
   sourceId: number,
-  options: { backfill: boolean },
+  options: { catchUp: boolean },
   db: DB = getDb(),
 ): number {
   const info = db
     .prepare(
-      `INSERT INTO subscription_sources (subscription_id, source_id, backfill_pending, backfill_state, created_at)
+      `INSERT INTO subscription_sources (subscription_id, source_id, catch_up_pending, backfill_state, created_at)
        VALUES (?, ?,
-               CASE WHEN ${DEEP_BACKFILL_SQL} THEN 0 ELSE ? END,
-               CASE WHEN ${DEEP_BACKFILL_SQL} THEN 'pending' ELSE 'none' END,
+               CASE WHEN ${historySql()} THEN 0 ELSE ? END,
+               CASE WHEN ${historySql()} THEN 'pending' ELSE 'none' END,
                ?)
        ON CONFLICT (subscription_id, source_id) DO NOTHING`,
     )
@@ -195,7 +199,7 @@ export function linkSource(
       subscriptionId,
       sourceId,
       subscriptionId,
-      options.backfill ? 1 : 0,
+      options.catchUp ? 1 : 0,
       subscriptionId,
       nowSec(),
     );
@@ -229,6 +233,6 @@ export function unlinkSource(bindingId: number, db: DB = getDb()): void {
   run();
 }
 
-export function clearBackfill(bindingId: number, db: DB = getDb()): void {
-  db.prepare('UPDATE subscription_sources SET backfill_pending = 0 WHERE id = ?').run(bindingId);
+export function clearCatchUp(bindingId: number, db: DB = getDb()): void {
+  db.prepare('UPDATE subscription_sources SET catch_up_pending = 0 WHERE id = ?').run(bindingId);
 }

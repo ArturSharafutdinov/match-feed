@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { api } from '../api';
+import { api, REFUSED_EVENT } from '../api';
 import { useText } from '../i18n/locale';
 import { Note } from './ui/Note';
 
@@ -13,6 +13,8 @@ const en = {
     `Telegram has temporarily limited requests. Checking will resume in about ${minutes} min.`,
   throttledTitle: (name: string) => `“${name}” is producing too many matches.`,
   throttled: 'It has been switched to digests. Consider narrowing keywords or adding stop words.',
+  demo: 'This is a demo with made-up data. Look around; changes are switched off.',
+  refused: 'Nothing was changed: this is switched off in the demo.',
 };
 const ru: typeof en = {
   noSessionTitle: 'Нет сессии Telegram.',
@@ -23,6 +25,8 @@ const ru: typeof en = {
     `Telegram временно ограничил запросы. Опрос возобновится примерно через ${minutes} мин.`,
   throttledTitle: (name) => `Подписка «${name}» даёт слишком много совпадений.`,
   throttled: 'Она переведена на сводки. Стоит сузить ключевые слова или добавить стоп-слова.',
+  demo: 'Это демо с выдуманными данными. Смотрите свободно, изменения отключены.',
+  refused: 'Ничего не изменилось: в демо это отключено.',
 };
 const bannersText = { en, ru };
 
@@ -38,6 +42,10 @@ export function Banners({ throttled }: { throttled: string[] }): JSX.Element | n
   });
   const t = useText(bannersText);
 
+  const { data: me } = useQuery({ queryKey: ['me'], queryFn: api.me });
+  const demo = me?.readOnly === true;
+  const refused = useRefused();
+
   if (!stats) return null;
 
   const floodMinutes =
@@ -45,10 +53,15 @@ export function Banners({ throttled }: { throttled: string[] }): JSX.Element | n
       ? Math.max(1, Math.ceil((stats.floodWaitUntil - Date.now() / 1000) / 60))
       : null;
 
-  if (stats.hasSession && floodMinutes === null && throttled.length === 0) return null;
+  if (!demo && stats.hasSession && floodMinutes === null && throttled.length === 0) return null;
 
   return (
     <div className="app__banners">
+      {demo && (
+        <div role="status">
+          <Note>{refused ? t.refused : t.demo}</Note>
+        </div>
+      )}
       {!stats.hasSession && (
         <Note tone="danger" title={t.noSessionTitle}>
           {t.noSession(<code>pnpm tg:login</code>)}
@@ -62,4 +75,25 @@ export function Banners({ throttled }: { throttled: string[] }): JSX.Element | n
       ))}
     </div>
   );
+}
+
+/** True for a few seconds after the server refused a change. */
+function useRefused(): boolean {
+  const [refused, setRefused] = useState(false);
+
+  useEffect(() => {
+    let timer: number | undefined;
+    const show = () => {
+      setRefused(true);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setRefused(false), 4000);
+    };
+    window.addEventListener(REFUSED_EVENT, show);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener(REFUSED_EVENT, show);
+    };
+  }, []);
+
+  return refused;
 }

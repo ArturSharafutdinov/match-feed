@@ -95,7 +95,7 @@ export async function sourceRoutes(app: FastifyInstance): Promise<void> {
 
     const sourceId = createSource(body.input, username);
     // The first poll of a new source reads recent history; no backfill is needed.
-    const bindingId = linkSource(subscriptionId, sourceId, { backfill: false });
+    const bindingId = linkSource(subscriptionId, sourceId, { catchUp: false });
 
     const source = getSource(sourceId);
     if (!source) throw new ApiError(500, (t) => t.sourceNotCreated);
@@ -197,7 +197,7 @@ function announceStatus(sourceId: number, status: string): void {
 function link(reply: FastifyReply, subscriptionId: number, sourceId: number) {
   const already = findBinding(subscriptionId, sourceId) !== undefined;
 
-  const bindingId = linkSource(subscriptionId, sourceId, { backfill: true });
+  const bindingId = linkSource(subscriptionId, sourceId, { catchUp: true });
   reply.code(already ? 200 : 201);
   return getBoundSource(bindingId);
 }

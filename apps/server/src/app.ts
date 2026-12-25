@@ -1,3 +1,4 @@
+import { refuseChanges } from './readOnly.js';
 import Fastify, { type FastifyInstance } from 'fastify';
 import rateLimit from '@fastify/rate-limit';
 import cookie from '@fastify/cookie';
@@ -5,7 +6,7 @@ import fastifyStatic from '@fastify/static';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ZodError } from 'zod';
-import { repoRoot, trustedProxies } from './config.js';
+import { repoRoot, trustedProxies, exportEnabled, getConfig } from './config.js';
 import { registerSecurityHeaders } from './securityHeaders.js';
 import { registerRequestLocale } from './i18n/request.js';
 import { ApiError, apiText } from './i18n/api.js';
@@ -21,7 +22,9 @@ import { exportRoutes } from './routes/export.js';
 import { matchRoutes } from './routes/matches.js';
 import { eventRoutes } from './routes/events.js';
 
-export async function buildApp(): Promise<FastifyInstance> {
+export async function buildApp(
+  beforeRoutes?: (app: FastifyInstance) => void,
+): Promise<FastifyInstance> {
   const app = Fastify({ logger: false, trustProxy: trustedProxies() });
   // No CORS on purpose: the web app is same-origin both in production and in
   // development (Vite proxies /api), and export consumers are server-side.
@@ -36,6 +39,8 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(cookie);
   registerAuth(app);
   registerRequestLocale(app);
+  if (getConfig().READ_ONLY) refuseChanges(app);
+  beforeRoutes?.(app);
 
   app.setErrorHandler((error: unknown, request, reply) => {
     const text = apiText[request.locale];
@@ -60,8 +65,10 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(sourceSetRoutes);
   await app.register(keywordRoutes);
   await app.register(memberRoutes);
-  await app.register(consumerRoutes);
-  await app.register(exportRoutes);
+  if (exportEnabled()) {
+    await app.register(consumerRoutes);
+    await app.register(exportRoutes);
+  }
   await app.register(matchRoutes);
   await app.register(eventRoutes);
 

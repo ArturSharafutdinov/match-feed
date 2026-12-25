@@ -123,7 +123,7 @@ describe('cutoff after resuming', () => {
     const { id, source } = await seed();
     getDb().prepare('UPDATE subscriptions SET resumed_at = 5000 WHERE id = ?').run(id);
     getDb()
-      .prepare('UPDATE subscription_sources SET backfill_pending = 1 WHERE subscription_id = ?')
+      .prepare('UPDATE subscription_sources SET catch_up_pending = 1 WHERE subscription_id = ?')
       .run(id);
 
     posts.list = [post(1, 'старое ps5', 100)];

@@ -1,3 +1,4 @@
+import { exportEnabled } from '../config.js';
 import { getDb } from '../db/index.js';
 import { listAllSubscriptions } from '../db/subscriptions.js';
 import { slowestActiveCursor } from '../db/consumers.js';
@@ -33,7 +34,7 @@ export function runRetention(): number {
     if (subscription.retention_days <= 0) continue;
     const cutoff = nowSec() - subscription.retention_days * 24 * 3600;
 
-    const floor = slowestActiveCursor(subscription.id);
+    const floor = exportEnabled() ? slowestActiveCursor(subscription.id) : null;
     const consumed = floor === null ? 'is_read = 1' : 'id <= ?';
     const params = floor === null ? [subscription.id, cutoff] : [subscription.id, cutoff, floor];
 

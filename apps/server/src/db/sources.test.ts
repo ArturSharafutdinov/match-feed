@@ -16,7 +16,7 @@ function seed(): void {
 describe('who hears about a source', () => {
   it('is the owners and members of the subscriptions that have it', () => {
     seed();
-    linkSource(1, 1, { backfill: false });
+    linkSource(1, 1, { catchUp: false });
 
     expect(sourceAudience(1).sort()).toEqual([10, 9].sort());
   });
@@ -25,7 +25,7 @@ describe('who hears about a source', () => {
 describe('removing a source from its last subscription', () => {
   it('keeps it in the source sets that list it', () => {
     seed();
-    const binding = linkSource(1, 1, { backfill: false });
+    const binding = linkSource(1, 1, { catchUp: false });
     const set = createSourceSet(9, 'Boards');
     addSourceToSet(set.id, 1);
 
@@ -36,7 +36,7 @@ describe('removing a source from its last subscription', () => {
 
   it('deletes a source that nothing refers to', () => {
     seed();
-    unlinkSource(linkSource(1, 1, { backfill: false }));
+    unlinkSource(linkSource(1, 1, { catchUp: false }));
 
     expect(getSource(1)).toBeUndefined();
   });

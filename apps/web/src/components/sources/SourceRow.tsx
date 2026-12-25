@@ -112,8 +112,8 @@ export function SourceRow({
       {source.last_error && (
         <p className="source-row__line source-row__line--error">{source.last_error}</p>
       )}
-      {source.backfill_pending === 1 && (
-        <p className="source-row__line source-row__line--quiet">{t.backfillPending}</p>
+      {source.catch_up_pending === 1 && (
+        <p className="source-row__line source-row__line--quiet">{t.catchUpPending}</p>
       )}
 
       {readOnly ? (

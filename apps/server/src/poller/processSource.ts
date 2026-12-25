@@ -1,5 +1,5 @@
 import type { TestHit } from '../../../../shared/api.js';
-import { activeBindings, clearBackfill } from '../db/sources.js';
+import { activeBindings, clearCatchUp } from '../db/sources.js';
 import { advanceLastSeen, markSourceError } from '../db/polling.js';
 import { findCrossPostOriginal, getMatch, insertMatch } from '../db/matches.js';
 import { listKeywords } from '../db/keywords.js';
@@ -44,17 +44,17 @@ export async function processSource(source: SourceRow): Promise<ProcessResult> {
   for (const binding of bindings) {
     // A source just added to a subscription must not stay silent until the next
     // post: the cursor is far ahead, so recent history is run for this link.
-    const forBinding = binding.backfill_pending
+    const forBinding = binding.catch_up_pending
       ? await fetchRecentPosts(source, INITIAL_SCAN)
       : posts;
 
     // The resume cutoff does not apply to a newly added source: the user wants to
     // see its history right now.
-    const result = applyToSubscription(binding, forBinding, !binding.backfill_pending);
+    const result = applyToSubscription(binding, forBinding, !binding.catch_up_pending);
     matched += result.matched;
     duplicates += result.duplicates;
 
-    if (binding.backfill_pending) clearBackfill(binding.binding_id);
+    if (binding.catch_up_pending) clearCatchUp(binding.binding_id);
   }
 
   // Move the cursor past everything read, matched or not, or the same messages

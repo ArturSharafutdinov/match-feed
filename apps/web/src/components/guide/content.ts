@@ -1,14 +1,5 @@
 type GuideSectionId =
-  | 'start'
-  | 'keywords'
-  | 'notify'
-  | 'pause'
-  | 'sets'
-  | 'share'
-  | 'services'
-  | 'dups'
-  | 'nothing'
-  | 'account';
+  'start' | 'keywords' | 'notify' | 'pause' | 'sets' | 'share' | 'dups' | 'nothing' | 'account';
 
 /** The guide in one language. Each language has its own component: the text is prose with markup. */
 export interface GuideContent {

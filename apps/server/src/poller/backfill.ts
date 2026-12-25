@@ -1,3 +1,4 @@
+import { exportEnabled } from '../config.js';
 import { getBoundSource, getSource } from '../db/sources.js';
 import { getSubscription } from '../db/subscriptions.js';
 import {
@@ -45,6 +46,8 @@ const DAY_SEC = 24 * 60 * 60;
 const BUDGET_MS = 20_000;
 
 export async function runBackfill(budgetMs: number = BUDGET_MS): Promise<void> {
+  if (!exportEnabled()) return;
+
   const deadline = Date.now() + budgetMs;
 
   while (Date.now() < deadline) {

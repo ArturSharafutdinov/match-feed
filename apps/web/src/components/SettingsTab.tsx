@@ -1,4 +1,5 @@
-import type { Subscription } from '../api';
+import { useQuery } from '@tanstack/react-query';
+import { api, type Subscription } from '../api';
 import { useText } from '../i18n/locale';
 import { ConsumersPanel } from './consumers/ConsumersPanel';
 import { MembersPanel } from './members/MembersPanel';
@@ -13,6 +14,7 @@ export function SettingsTab({ subscription }: { subscription: Subscription }): J
   const settings = useSettingsSave(subscription);
   const own = subscription.is_own === 1;
   const t = useText(savedText);
+  const { data: me } = useQuery({ queryKey: ['me'], queryFn: api.me });
 
   return (
     <div className="settings">
@@ -28,7 +30,7 @@ export function SettingsTab({ subscription }: { subscription: Subscription }): J
         <MembersPanel subscriptionId={subscription.id} subscriptionName={subscription.name} />
       )}
 
-      {own && <ConsumersPanel subscription={subscription} />}
+      {own && me?.exportApi && <ConsumersPanel subscription={subscription} />}
 
       <DeleteSection subscription={subscription} />
     </div>

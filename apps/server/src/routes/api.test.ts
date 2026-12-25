@@ -483,7 +483,7 @@ describe('reusing sources', () => {
 
     // The source’s shared cursor has moved on, so without a catch-up the new
     // subscription would stay empty until the next post.
-    expect(linked.json().backfill_pending).toBe(1);
+    expect(linked.json().catch_up_pending).toBe(1);
   });
 
   it('keeps the settings of links independent', async () => {

@@ -93,7 +93,7 @@ interface SubscriptionSourceRow {
   enabled: number;
   use_own_keywords_only: number;
   /** Just added to the subscription: run its recent history through the rules. */
-  backfill_pending: number;
+  catch_up_pending: number;
   backfill_state: BackfillState;
   /** Last id read: the next page starts after it. */
   backfill_min_id: number;

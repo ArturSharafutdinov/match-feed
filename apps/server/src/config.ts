@@ -53,6 +53,19 @@ const schema = z.object({
         .replace(/^@/, ''),
     ),
   DB_PATH: z.string().default('./data/app.db'),
+  /** A public demo: every change through the web API is refused. */
+  READ_ONLY: z
+    .string()
+    .default('')
+    .transform((value) => value === 'true'),
+  /**
+   * The export API for consumer services and the history backfill that feeds it.
+   * Experimental, so off unless asked for.
+   */
+  EXPORT_API: z
+    .string()
+    .default('')
+    .transform((value) => ['1', 'true', 'on'].includes(value.trim().toLowerCase())),
   /**
    * Numeric Telegram user ID of the only account allowed to claim ownership of a
    * fresh install. Empty means the first person to message the bot becomes owner.
@@ -102,6 +115,10 @@ export function trustedProxies(): false | string {
   if (value === 'off' || value === 'false') return false;
   if (value) return value;
   return isHttps() ? 'loopback, linklocal, uniquelocal' : false;
+}
+
+export function exportEnabled(): boolean {
+  return getConfig().EXPORT_API;
 }
 
 export function dbPath(): string {
