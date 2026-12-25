@@ -80,7 +80,7 @@ The switch at the top of a subscription pauses it: sources are no longer checked
 
 ## Keeping old matches
 
-On the **Settings** tab, **Keep read matches (days)** is 90 by default; 0 keeps everything. Unread matches are not deleted. The exception: when a service is connected to the subscription (see below), cleanup follows what the service has confirmed instead of your read marks.
+On the **Settings** tab, **Keep read matches (days)** is 90 by default; 0 keeps everything. Unread matches are not deleted. With the experimental [export API](consumer-contract.md) on and a service connected to the subscription, cleanup follows what the service has confirmed instead of your read marks.
 
 ## Source sets
 
