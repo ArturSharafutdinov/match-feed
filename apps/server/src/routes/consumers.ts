@@ -3,8 +3,7 @@ import { z } from 'zod';
 import { currentUser } from '../auth/plugin.js';
 import { ownedSubscription } from '../auth/access.js';
 import { ApiError } from '../i18n/api.js';
-import { getDb } from '../db/index.js';
-import { queueBackfill } from '../db/backfill.js';
+import { backfillProgress, queueBackfill } from '../db/backfill.js';
 import {
   createConsumer,
   deleteConsumer,
@@ -13,6 +12,7 @@ import {
   revokeConsumer,
   summarize,
 } from '../db/consumers.js';
+import { getSubscription } from '../db/subscriptions.js';
 
 const createBody = z.object({ name: z.string().trim().min(1).max(60) });
 
@@ -77,36 +77,6 @@ function ownedConsumer(rawId: string, userId: number) {
   const consumer = getConsumer(Number(rawId));
   if (!consumer) return null;
 
-  const owner = getDb()
-    .prepare('SELECT user_id FROM subscriptions WHERE id = ?')
-    .get(consumer.subscription_id) as { user_id: number } | undefined;
+  const owner = getSubscription(consumer.subscription_id);
   return owner?.user_id === userId ? consumer : null;
-}
-
-interface BackfillProgress {
-  /** Links for which a backfill was requested at all. */
-  total: number;
-  done: number;
-  active: number;
-  failed: number;
-}
-
-/** Backfill summary of a subscription, for the web app. */
-function backfillProgress(subscriptionId: number): BackfillProgress {
-  const rows = getDb()
-    .prepare(
-      `SELECT backfill_state AS state, COUNT(*) AS n
-         FROM subscription_sources
-        WHERE subscription_id = ? AND backfill_state != 'none'
-        GROUP BY backfill_state`,
-    )
-    .all(subscriptionId) as Array<{ state: string; n: number }>;
-
-  const by = (state: string) => rows.find((row) => row.state === state)?.n ?? 0;
-  return {
-    total: rows.reduce((sum, row) => sum + row.n, 0),
-    done: by('done'),
-    active: by('pending') + by('running'),
-    failed: by('failed'),
-  };
 }

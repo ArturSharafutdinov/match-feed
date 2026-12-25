@@ -1,7 +1,14 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { getDb } from '../db/index.js';
-import { getSubscription, listSubscriptions } from '../db/subscriptions.js';
+import { hasLiveConsumer } from '../db/consumers.js';
+import { getUser } from '../auth/users.js';
+import {
+  createSubscription,
+  deleteSubscription,
+  getSubscription,
+  listSubscriptions,
+  updateSubscription,
+} from '../db/subscriptions.js';
 import { queueBackfill } from '../db/backfill.js';
 import {
   getAccess,
@@ -14,7 +21,7 @@ import {
 } from '../db/members.js';
 import { currentUser } from '../auth/plugin.js';
 import { ApiError } from '../i18n/api.js';
-import { nowSec, type SubscriptionRow } from '../db/types.js';
+import { type SubscriptionRow } from '../db/types.js';
 import { unreadStats } from '../db/matchesQuery.js';
 import { skipPending, skipPendingForMember } from '../notify/dispatch.js';
 import { resumedAtOnEnable } from '../subscriptions/state.js';
@@ -97,11 +104,8 @@ export async function subscriptionRoutes(app: FastifyInstance): Promise<void> {
 
   app.post('/api/subscriptions', async (request, reply) => {
     const body = createBody.parse(request.body);
-    const info = getDb()
-      .prepare('INSERT INTO subscriptions (user_id, name, created_at) VALUES (?, ?, ?)')
-      .run(currentUser(request).id, body.name, nowSec());
     reply.code(201);
-    return getSubscription(Number(info.lastInsertRowid));
+    return createSubscription(currentUser(request).id, body.name);
   });
 
   app.patch<{ Params: { id: string } }>('/api/subscriptions/:id', async (request) => {
@@ -119,30 +123,22 @@ export async function subscriptionRoutes(app: FastifyInstance): Promise<void> {
     }
 
     const existing = access.subscription;
-    const fields: string[] = [];
-    const values: unknown[] = [];
+    const columns: Record<string, unknown> = {};
 
     // Turning on after a pause means “catch what is new”, not “work through the
     // backlog”: messages older than this cutoff are not matches.
     const resumedAt = resumedAtOnEnable(existing.enabled, body.enabled === true);
-    if (resumedAt !== null) {
-      fields.push('resumed_at = ?');
-      values.push(resumedAt);
-    }
+    if (resumedAt !== null) columns.resumed_at = resumedAt;
 
+    // The keys are those of the schema: zod strips anything else.
     for (const [key, value] of Object.entries(body)) {
       if (value === undefined) continue;
-      fields.push(`${key} = ?`);
-      if (key === 'quiet_hours') values.push(value === null ? null : JSON.stringify(value));
-      else if (typeof value === 'boolean') values.push(value ? 1 : 0);
-      else values.push(value);
+      if (key === 'quiet_hours') columns[key] = value === null ? null : JSON.stringify(value);
+      else if (typeof value === 'boolean') columns[key] = value ? 1 : 0;
+      else columns[key] = value;
     }
 
-    if (fields.length > 0) {
-      getDb()
-        .prepare(`UPDATE subscriptions SET ${fields.join(', ')} WHERE id = ?`)
-        .run(...values, id);
-    }
+    updateSubscription(id, columns);
 
     // Backfill depth set after the sources were added: queue the ones not loaded
     // yet, but only if there is a consumer to take the posts.
@@ -176,18 +172,10 @@ export async function subscriptionRoutes(app: FastifyInstance): Promise<void> {
     // Anyone else gets a “success” that does nothing: the response does not tell
     // whether the subscription exists.
     if (access) {
-      getDb().prepare('DELETE FROM subscriptions WHERE id = ? AND user_id = ?').run(id, user.id);
+      deleteSubscription(id, user.id);
     }
     reply.code(204);
   });
-}
-
-function hasLiveConsumer(subscriptionId: number): boolean {
-  return (
-    getDb()
-      .prepare('SELECT 1 FROM consumers WHERE subscription_id = ? AND revoked_at IS NULL LIMIT 1')
-      .get(subscriptionId) !== undefined
-  );
 }
 
 /**
@@ -224,8 +212,6 @@ function patchAsMember(
   }
 
   const fresh = getMember(member.id) ?? member;
-  const owner = getDb()
-    .prepare('SELECT display_name FROM users WHERE id = ?')
-    .get(subscription.user_id) as { display_name: string | null } | undefined;
+  const owner = getUser(subscription.user_id);
   return sharedView(subscription, fresh, owner?.display_name ?? null);
 }

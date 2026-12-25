@@ -89,3 +89,24 @@ export function failBackfill(bindingId: number, message: string, db: DB = getDb(
     "UPDATE subscription_sources SET backfill_state = 'failed', backfill_error = ? WHERE id = ?",
   ).run(message, bindingId);
 }
+
+/** Backfill summary of a subscription, for the web app. */
+export function backfillProgress(subscriptionId: number, db: DB = getDb()) {
+  const rows = db
+    .prepare(
+      `SELECT backfill_state AS state, COUNT(*) AS n
+         FROM subscription_sources
+        WHERE subscription_id = ? AND backfill_state != 'none'
+        GROUP BY backfill_state`,
+    )
+    .all(subscriptionId) as Array<{ state: string; n: number }>;
+
+  const by = (state: string) => rows.find((row) => row.state === state)?.n ?? 0;
+  return {
+    /** Links for which a backfill was requested at all. */
+    total: rows.reduce((sum, row) => sum + row.n, 0),
+    done: by('done'),
+    active: by('pending') + by('running'),
+    failed: by('failed'),
+  };
+}

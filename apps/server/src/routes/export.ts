@@ -1,15 +1,18 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
-import { getDb } from '../db/index.js';
 import { getSubscription } from '../db/subscriptions.js';
 import {
   advanceCursor,
   findConsumerByToken,
+  getConsumer,
+  journalRows,
+  journalSources,
+  type JournalRow,
   lagOf,
   latestMatchId,
   touchConsumer,
 } from '../db/consumers.js';
-import { nowSec, type ConsumerRow, type MatchRow } from '../db/types.js';
+import { nowSec, type ConsumerRow } from '../db/types.js';
 import { renderError } from '../i18n/errors.js';
 
 /**
@@ -59,13 +62,7 @@ function iso(seconds: number | null): string | null {
   return new Date(seconds * 1000).toISOString().replace('.000Z', 'Z');
 }
 
-interface ExportRow extends MatchRow {
-  source_username: string | null;
-  source_title: string | null;
-  source_kind: string | null;
-}
-
-function toItem(row: ExportRow) {
+function toItem(row: JournalRow) {
   return {
     id: row.id,
     origin: row.origin,
@@ -131,16 +128,7 @@ export async function exportRoutes(app: FastifyInstance): Promise<void> {
       const size = limit ?? DEFAULT_LIMIT;
 
       // Fetch one extra row to learn whether there is more without counting everything.
-      const rows = getDb()
-        .prepare(
-          `SELECT m.*, s.username AS source_username, s.title AS source_title, s.kind AS source_kind
-             FROM matches m
-             JOIN sources s ON s.id = m.source_id
-            WHERE m.subscription_id = ? AND m.id > ? AND m.dup_of_match_id IS NULL
-            ORDER BY m.id
-            LIMIT ?`,
-        )
-        .all(consumer.subscription_id, from, size + 1) as ExportRow[];
+      const rows = journalRows(consumer.subscription_id, from, size + 1);
 
       const page = rows.slice(0, size);
       const subscription = getSubscription(consumer.subscription_id);
@@ -182,33 +170,10 @@ export async function exportRoutes(app: FastifyInstance): Promise<void> {
 
   app.get(`${BASE}/status`, async (request) => {
     const consumer = request.consumer as ConsumerRow;
-    const db = getDb();
     const subscription = getSubscription(consumer.subscription_id);
     // The cursor may have moved since the hook read the record.
-    const fresh = db
-      .prepare('SELECT * FROM consumers WHERE id = ?')
-      .get(consumer.id) as ConsumerRow;
-
-    const sources = db
-      .prepare(
-        `SELECT s.id, s.username, s.title, s.status, s.last_checked_at,
-                bind.backfill_state, bind.backfill_loaded, bind.backfill_reached, bind.backfill_error
-           FROM subscription_sources bind
-           JOIN sources s ON s.id = bind.source_id
-          WHERE bind.subscription_id = ? AND bind.enabled = 1
-          ORDER BY bind.id`,
-      )
-      .all(consumer.subscription_id) as Array<{
-      id: number;
-      username: string | null;
-      title: string | null;
-      status: string;
-      last_checked_at: number | null;
-      backfill_state: string;
-      backfill_loaded: number;
-      backfill_reached: number | null;
-      backfill_error: string | null;
-    }>;
+    const fresh = getConsumer(consumer.id) as ConsumerRow;
+    const sources = journalSources(consumer.subscription_id);
 
     // A closed or failing source yields nothing until someone fixes it, so there
     // is no point in waiting for its backfill to finish.

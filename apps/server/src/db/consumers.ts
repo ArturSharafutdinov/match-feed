@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { getDb, type DB } from './index.js';
 import { queueBackfill } from './backfill.js';
-import { nowSec, type ConsumerRow } from './types.js';
+import { nowSec, type ConsumerRow, type MatchRow } from './types.js';
 
 /**
  * Data consumers: external services that fetch a subscription’s posts over HTTP.
@@ -135,4 +135,63 @@ export function slowestActiveCursor(subscriptionId: number, db: DB = getDb()): n
     )
     .get(subscriptionId, threshold) as { cursor: number | null };
   return row.cursor;
+}
+
+export function hasLiveConsumer(subscriptionId: number, db: DB = getDb()): boolean {
+  return (
+    db
+      .prepare('SELECT 1 FROM consumers WHERE subscription_id = ? AND revoked_at IS NULL LIMIT 1')
+      .get(subscriptionId) !== undefined
+  );
+}
+
+export interface JournalRow extends MatchRow {
+  source_username: string | null;
+  source_title: string | null;
+  source_kind: string | null;
+}
+
+/** Posts of a subscription after the given id, oldest first, without cross-posts. */
+export function journalRows(
+  subscriptionId: number,
+  after: number,
+  limit: number,
+  db: DB = getDb(),
+): JournalRow[] {
+  return db
+    .prepare(
+      `SELECT m.*, s.username AS source_username, s.title AS source_title, s.kind AS source_kind
+         FROM matches m
+         JOIN sources s ON s.id = m.source_id
+        WHERE m.subscription_id = ? AND m.id > ? AND m.dup_of_match_id IS NULL
+        ORDER BY m.id
+        LIMIT ?`,
+    )
+    .all(subscriptionId, after, limit) as JournalRow[];
+}
+
+export interface JournalSource {
+  id: number;
+  username: string | null;
+  title: string | null;
+  status: string;
+  last_checked_at: number | null;
+  backfill_state: string;
+  backfill_loaded: number;
+  backfill_reached: number | null;
+  backfill_error: string | null;
+}
+
+/** The sources a consumer reads from: those switched on in the subscription. */
+export function journalSources(subscriptionId: number, db: DB = getDb()): JournalSource[] {
+  return db
+    .prepare(
+      `SELECT s.id, s.username, s.title, s.status, s.last_checked_at,
+              bind.backfill_state, bind.backfill_loaded, bind.backfill_reached, bind.backfill_error
+         FROM subscription_sources bind
+         JOIN sources s ON s.id = bind.source_id
+        WHERE bind.subscription_id = ? AND bind.enabled = 1
+        ORDER BY bind.id`,
+    )
+    .all(subscriptionId) as JournalSource[];
 }

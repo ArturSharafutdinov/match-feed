@@ -5,7 +5,8 @@ import { getMatch, insertMatch } from '../db/matches.js';
 import { getSubscription } from '../db/subscriptions.js';
 import { nowSec } from '../db/types.js';
 import { textHash } from '../matching/rules.js';
-import { dispatchMatch, pendingForMember } from '../notify/dispatch.js';
+import { dispatchMatch } from '../notify/dispatch.js';
+import { pendingForMember } from '../db/delivery.js';
 import { subscribe, type AddressedEvent } from '../notify/feed.js';
 import { listStatuses, resumedAtOnEnable, setActive } from './state.js';
 

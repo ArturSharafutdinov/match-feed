@@ -5,7 +5,8 @@ import { getDb } from '../db/index.js';
 import { createSession, SESSION_COOKIE } from '../auth/session.js';
 import { getSubscription } from '../db/subscriptions.js';
 import { insertMatch } from '../db/matches.js';
-import { dispatchMatch, pendingMatches } from '../notify/dispatch.js';
+import { dispatchMatch } from '../notify/dispatch.js';
+import { pendingMatches } from '../db/delivery.js';
 import { runDigestTick } from '../notify/digest.js';
 import { subscribe, type FeedEvent } from '../notify/feed.js';
 

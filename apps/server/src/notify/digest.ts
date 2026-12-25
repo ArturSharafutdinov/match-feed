@@ -2,7 +2,12 @@ import { listAllSubscriptions } from '../db/subscriptions.js';
 import { listAllMembers, type MemberRow } from '../db/members.js';
 import { nowSec, type SubscriptionRow } from '../db/types.js';
 import { getState, setState } from '../db/index.js';
-import { markMemberNotified, markNotified, pendingForMember, pendingMatches } from './dispatch.js';
+import {
+  markMemberNotified,
+  markNotified,
+  pendingForMember,
+  pendingMatches,
+} from '../db/delivery.js';
 import { publish } from './feed.js';
 import { isQuietNow, parseQuietHours } from './quietHours.js';
 

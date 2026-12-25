@@ -1,7 +1,8 @@
 import { activeBindings, clearBackfill } from '../db/sources.js';
 import { advanceLastSeen, markSourceError } from '../db/polling.js';
 import { findCrossPostOriginal, getMatch, insertMatch } from '../db/matches.js';
-import { getSubscription, listKeywords } from '../db/subscriptions.js';
+import { listKeywords } from '../db/keywords.js';
+import { getSubscription } from '../db/subscriptions.js';
 import type { BoundSource, MatchOrigin, SourceRow } from '../db/types.js';
 import { buildRuleset, textHash } from '../matching/rules.js';
 import { matchCompiled } from '../matching/matcher.js';

@@ -1,7 +1,8 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
-import { getDb } from '../db/index.js';
 import {
+  createSource,
+  findBinding,
   findSourceByUsername,
   getBoundSource,
   getSource,
@@ -9,13 +10,14 @@ import {
   listSources,
   listUserSources,
   sourceAudience,
+  requestCheck,
   unlinkSource,
+  updateBinding,
   userCanUseSource,
 } from '../db/sources.js';
 import { currentUser } from '../auth/plugin.js';
 import { ownedBinding, ownedSubscription, readableSubscription } from '../auth/access.js';
 import { ApiError } from '../i18n/api.js';
-import { nowSec } from '../db/types.js';
 import { parseSourceInput, UnsupportedSourceError } from '../telegram/link.js';
 import { resolveSource } from '../telegram/resolve.js';
 import { storedError } from '../telegram/errors.js';
@@ -85,11 +87,7 @@ export async function sourceRoutes(app: FastifyInstance): Promise<void> {
     const known = findSourceByUsername(username);
     if (known) return link(reply, subscriptionId, known.id);
 
-    const info = getDb()
-      .prepare('INSERT INTO sources (input, username, created_at) VALUES (?, ?, ?)')
-      .run(body.input, username, nowSec());
-
-    const sourceId = Number(info.lastInsertRowid);
+    const sourceId = createSource(body.input, username);
     // The first poll of a new source reads recent history; no backfill is needed.
     const bindingId = linkSource(subscriptionId, sourceId, { backfill: false });
 
@@ -122,18 +120,7 @@ export async function sourceRoutes(app: FastifyInstance): Promise<void> {
     ownedBinding(bindingId, currentUser(request).id);
 
     const body = updateBody.parse(request.body);
-    const fields: string[] = [];
-    const values: unknown[] = [];
-    for (const [key, value] of Object.entries(body)) {
-      if (value === undefined) continue;
-      fields.push(`${key} = ?`);
-      values.push(value ? 1 : 0);
-    }
-    if (fields.length > 0) {
-      getDb()
-        .prepare(`UPDATE subscription_sources SET ${fields.join(', ')} WHERE id = ?`)
-        .run(...values, bindingId);
-    }
+    updateBinding(bindingId, body);
     return getBoundSource(bindingId);
   });
 
@@ -182,7 +169,7 @@ export async function sourceRoutes(app: FastifyInstance): Promise<void> {
     }
     const source = getSource(sourceId);
     if (!source) throw new ApiError(404, (t) => t.sourceNotFound);
-    getDb().prepare('UPDATE sources SET next_check_at = 0 WHERE id = ?').run(source.id);
+    requestCheck(source.id);
     reply.code(202);
     return { queued: true };
   });
@@ -202,9 +189,7 @@ function announceStatus(sourceId: number, status: string): void {
  * on, so without a one-off catch-up it would stay empty until the next post.
  */
 function link(reply: FastifyReply, subscriptionId: number, sourceId: number) {
-  const already = getDb()
-    .prepare('SELECT id FROM subscription_sources WHERE subscription_id = ? AND source_id = ?')
-    .get(subscriptionId, sourceId);
+  const already = findBinding(subscriptionId, sourceId) !== undefined;
 
   const bindingId = linkSource(subscriptionId, sourceId, { backfill: true });
   reply.code(already ? 200 : 201);

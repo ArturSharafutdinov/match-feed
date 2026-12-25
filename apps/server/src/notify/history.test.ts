@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { getDb } from '../db/index.js';
 import { insertMatch } from '../db/matches.js';
-import { pendingMatches } from './dispatch.js';
+import { pendingMatches } from '../db/delivery.js';
 
 beforeEach(() => {
   getDb().exec(`

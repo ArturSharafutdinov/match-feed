@@ -1,6 +1,15 @@
-import { getDb } from '../db/index.js';
+import {
+  markMemberNotified,
+  markNotified,
+  pendingForMember,
+  pendingMatches,
+  recentMatchCount,
+  recordForMember,
+  switchMemberToDigest,
+  switchToDigest,
+} from '../db/delivery.js';
 import { listMemberRows, type MemberRow } from '../db/members.js';
-import { nowSec, type MatchRow, type SubscriptionRow } from '../db/types.js';
+import { type MatchRow, type SubscriptionRow } from '../db/types.js';
 import { publish, publishMatch } from './feed.js';
 import { isQuietNow, parseQuietHours } from './quietHours.js';
 
@@ -55,35 +64,10 @@ function applyThrottle(subscription: SubscriptionRow): SubscriptionRow {
   if (subscription.delivery_mode !== 'instant') return subscription;
   if (recentMatchCount(subscription.id) <= THROTTLE_PER_HOUR) return subscription;
 
-  getDb()
-    .prepare("UPDATE subscriptions SET delivery_mode = 'digest' WHERE id = ?")
-    .run(subscription.id);
+  switchToDigest(subscription.id);
   publish({ type: 'throttled', subscriptionId: subscription.id }, subscription.user_id);
 
   return { ...subscription, delivery_mode: 'digest' };
-}
-
-/**
- * New matches a subscription produced in the last hour. Cross-posts and loaded
- * history do not count: neither would have been sent.
- */
-function recentMatchCount(subscriptionId: number): number {
-  const row = getDb()
-    .prepare(
-      `SELECT COUNT(*) AS n FROM matches
-        WHERE subscription_id = ? AND dup_of_match_id IS NULL AND origin <> 'backfill'
-          AND created_at >= ?`,
-    )
-    .get(subscriptionId, nowSec() - 3600) as { n: number };
-  return row.n;
-}
-
-export function markNotified(matchIds: number[]): void {
-  if (matchIds.length === 0) return;
-  const placeholders = matchIds.map(() => '?').join(',');
-  getDb()
-    .prepare(`UPDATE matches SET notified_at = ? WHERE id IN (${placeholders})`)
-    .run(nowSec(), ...matchIds);
 }
 
 /**
@@ -95,17 +79,6 @@ export function skipPending(subscriptionId: number): number {
   const ids = pendingMatches(subscriptionId).map((match) => match.id);
   markNotified(ids);
   return ids.length;
-}
-
-/** Matches the owner has not been notified about. */
-export function pendingMatches(subscriptionId: number): MatchRow[] {
-  return getDb()
-    .prepare(
-      `SELECT * FROM matches
-        WHERE subscription_id = ? AND notified_at IS NULL AND dup_of_match_id IS NULL
-        ORDER BY created_at`,
-    )
-    .all(subscriptionId) as MatchRow[];
 }
 
 /**
@@ -152,49 +125,10 @@ function applyMemberThrottle(member: MemberRow, subscription: SubscriptionRow): 
   if (member.delivery_mode !== 'instant') return member;
   if (recentMatchCount(subscription.id) <= THROTTLE_PER_HOUR) return member;
 
-  getDb()
-    .prepare("UPDATE subscription_members SET delivery_mode = 'digest' WHERE id = ?")
-    .run(member.id);
+  switchMemberToDigest(member.id);
   publish({ type: 'throttled', subscriptionId: subscription.id }, member.user_id);
 
   return { ...member, delivery_mode: 'digest' };
-}
-
-function recordForMember(
-  memberId: number,
-  matchId: number,
-  state: { read: boolean; notified: boolean },
-): void {
-  getDb()
-    .prepare(
-      `INSERT INTO member_matches (member_id, match_id, is_read, notified_at)
-       VALUES (?, ?, ?, ?)
-       ON CONFLICT (member_id, match_id) DO NOTHING`,
-    )
-    .run(memberId, matchId, state.read ? 1 : 0, state.notified ? nowSec() : null);
-}
-
-export function markMemberNotified(memberId: number, matchIds: number[]): void {
-  if (matchIds.length === 0) return;
-  const placeholders = matchIds.map(() => '?').join(',');
-  getDb()
-    .prepare(
-      `UPDATE member_matches SET notified_at = ?
-        WHERE member_id = ? AND match_id IN (${placeholders})`,
-    )
-    .run(nowSec(), memberId, ...matchIds);
-}
-
-/** Matches the member has not been notified about. */
-export function pendingForMember(memberId: number): MatchRow[] {
-  return getDb()
-    .prepare(
-      `SELECT m.* FROM member_matches mm
-         JOIN matches m ON m.id = mm.match_id
-        WHERE mm.member_id = ? AND mm.notified_at IS NULL AND m.dup_of_match_id IS NULL
-        ORDER BY m.created_at`,
-    )
-    .all(memberId) as MatchRow[];
 }
 
 /** `skipPending` for a member: the backlog stays in the feed but is not sent to Telegram. */

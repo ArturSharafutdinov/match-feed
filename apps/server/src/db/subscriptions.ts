@@ -1,7 +1,7 @@
 import { getDb, type DB } from './index.js';
-import type { KeywordRow, SubscriptionRow } from './types.js';
+import { nowSec, type SubscriptionRow } from './types.js';
 
-/** Reading subscriptions and their keywords. */
+/** Reading and writing subscriptions. */
 
 /** Every subscription of every user, for the poller and maintenance only. */
 export function listAllSubscriptions(db: DB = getDb()): SubscriptionRow[] {
@@ -19,8 +19,30 @@ export function getSubscription(id: number, db: DB = getDb()): SubscriptionRow |
     SubscriptionRow | undefined;
 }
 
-export function listKeywords(subscriptionId: number, db: DB = getDb()): KeywordRow[] {
-  return db
-    .prepare('SELECT * FROM keywords WHERE subscription_id = ? ORDER BY created_at')
-    .all(subscriptionId) as KeywordRow[];
+export function createSubscription(
+  userId: number,
+  name: string,
+  db: DB = getDb(),
+): SubscriptionRow {
+  const info = db
+    .prepare('INSERT INTO subscriptions (user_id, name, created_at) VALUES (?, ?, ?)')
+    .run(userId, name, nowSec());
+  return getSubscription(Number(info.lastInsertRowid), db) as SubscriptionRow;
+}
+
+/** Writes the given columns. Their names must come from code, never from a request. */
+export function updateSubscription(
+  id: number,
+  columns: Record<string, unknown>,
+  db: DB = getDb(),
+): void {
+  const names = Object.keys(columns);
+  if (names.length === 0) return;
+  db.prepare(
+    `UPDATE subscriptions SET ${names.map((name) => `${name} = ?`).join(', ')} WHERE id = ?`,
+  ).run(...Object.values(columns), id);
+}
+
+export function deleteSubscription(id: number, userId: number, db: DB = getDb()): void {
+  db.prepare('DELETE FROM subscriptions WHERE id = ? AND user_id = ?').run(id, userId);
 }

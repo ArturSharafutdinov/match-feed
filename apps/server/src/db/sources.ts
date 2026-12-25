@@ -69,6 +69,47 @@ export function userCanUseSource(userId: number, sourceId: number, db: DB = getD
   return Boolean(row);
 }
 
+export function createSource(input: string, username: string, db: DB = getDb()): number {
+  const info = db
+    .prepare('INSERT INTO sources (input, username, created_at) VALUES (?, ?, ?)')
+    .run(input, username, nowSec());
+  return Number(info.lastInsertRowid);
+}
+
+/** Puts the source at the head of the polling queue. */
+export function requestCheck(sourceId: number, db: DB = getDb()): void {
+  db.prepare('UPDATE sources SET next_check_at = 0 WHERE id = ?').run(sourceId);
+}
+
+export function findBinding(
+  subscriptionId: number,
+  sourceId: number,
+  db: DB = getDb(),
+): number | undefined {
+  const row = db
+    .prepare('SELECT id FROM subscription_sources WHERE subscription_id = ? AND source_id = ?')
+    .get(subscriptionId, sourceId) as { id: number } | undefined;
+  return row?.id;
+}
+
+export function updateBinding(
+  bindingId: number,
+  settings: { enabled?: boolean; use_own_keywords_only?: boolean },
+  db: DB = getDb(),
+): void {
+  const set = (column: 'enabled' | 'use_own_keywords_only', value: boolean | undefined) => {
+    if (value === undefined) return;
+    db.prepare(`UPDATE subscription_sources SET ${column} = ? WHERE id = ?`).run(
+      value ? 1 : 0,
+      bindingId,
+    );
+  };
+  db.transaction(() => {
+    set('enabled', settings.enabled);
+    set('use_own_keywords_only', settings.use_own_keywords_only);
+  })();
+}
+
 /** The users whose subscriptions, own or shared with them, include the source. */
 export function sourceAudience(sourceId: number, db: DB = getDb()): number[] {
   const rows = db
@@ -161,10 +202,7 @@ export function linkSource(
 
   if (info.changes > 0) return Number(info.lastInsertRowid);
 
-  const existing = db
-    .prepare('SELECT id FROM subscription_sources WHERE subscription_id = ? AND source_id = ?')
-    .get(subscriptionId, sourceId) as { id: number };
-  return existing.id;
+  return findBinding(subscriptionId, sourceId, db) as number;
 }
 
 /**
