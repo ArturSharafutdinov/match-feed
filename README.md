@@ -3,7 +3,7 @@
 Self-hosted keyword monitoring for public Telegram channels and groups, for several
 users. You list the sources and the words you care about; matching posts appear in
 a web feed with a link to the original, and a Telegram bot notifies you. A bot can only read chats it has been
-added to, so Match Feed reads through a separate Telegram user account over MTProto,
+added to, so Match Feed reads through a Telegram user account over MTProto,
 without joining the sources.
 
 **[Live demo](https://match-feed-demo.siftworks.org)**: made-up data, no sign-in,
@@ -32,6 +32,23 @@ changes are switched off.
 - Experimental, off by default (`EXPORT_API`): an
   [export API](docs/consumer-contract.md) for other programs.
 - English and Russian, light and dark themes.
+
+## Before you use it
+
+Match Feed is an unofficial app. It works through the Telegram API and is part of
+the Telegram ecosystem, but it is not made or endorsed by Telegram. By running it
+you accept [Telegram's API terms](https://core.telegram.org/api/terms) with your
+own API keys.
+
+- **Your account is at some risk.** Telegram
+  [watches accounts](https://core.telegram.org/api/obtaining_api_id) that sign in
+  through unofficial clients and may limit or ban them. A separate reader account
+  is safer than your own.
+- **The saved session is a key to that account.** Keep `.env` and the server private.
+- **No AI or machine learning on the collected posts.** Telegram's
+  [content terms](https://telegram.org/tos/content-licensing) forbid it, and limit
+  other use of what people publish. That applies to whatever you connect to the
+  export API too.
 
 ## Quick start
 
