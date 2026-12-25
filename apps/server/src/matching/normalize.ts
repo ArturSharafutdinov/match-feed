@@ -14,14 +14,21 @@ export interface Normalized {
   tokens: Set<string>;
 }
 
-/** Anything that is not a letter or a digit separates words. */
-const SEPARATORS = /[^\p{L}\p{N}]+/gu;
+/**
+ * `+` and `#` belong to a word only when they end a name: “C++”, “C#”. Anywhere
+ * else (“#remote”, “500+”, “salary+bonus”) they are punctuation.
+ */
+const LOOSE_SIGNS = /(?<![\p{L}+#])[+#]+|[+#]+(?=[\p{L}\p{N}])/gu;
+
+/** Anything else that is not a letter or a digit separates words. */
+const SEPARATORS = /[^\p{L}\p{N}+#]+/gu;
 
 export function normalize(input: string): Normalized {
   const text = input
     .normalize('NFKC')
     .toLowerCase()
     .replace(/ё/g, 'е')
+    .replace(LOOSE_SIGNS, ' ')
     .replace(SEPARATORS, ' ')
     .trim()
     .replace(/\s+/g, ' ');

@@ -25,8 +25,10 @@ export function timeAgo(unixSeconds: number): string {
   return new Date(unixSeconds * 1000).toLocaleDateString(text.date);
 }
 
-/** What separates words for the matcher: anything but letters and digits. */
-const SEPARATORS = /[^\p{L}\p{N}]+/u;
+// The same rules as in `matching/normalize.ts` on the server: `+` and `#` belong
+// to a word only when they end a name (“C++”, “C#”).
+const LOOSE_SIGNS = /(?<![\p{L}+#])[+#]+|[+#]+(?=[\p{L}\p{N}])/gu;
+const SEPARATORS = /[^\p{L}\p{N}+#]+/u;
 
 /**
  * Splits the text into pieces and marks the matched terms by the rules of the
@@ -34,13 +36,15 @@ const SEPARATORS = /[^\p{L}\p{N}]+/u;
  * phrase may be separated by any punctuation.
  */
 export function highlight(text: string, terms: string[]): { text: string; hit: boolean }[] {
-  const alternatives = terms.flatMap(patternsOf);
+  const alternatives = terms.map(patternOf).filter((pattern) => pattern !== null);
   if (alternatives.length === 0) return [{ text, hit: false }];
 
   // Longest first, so that a phrase wins over a word inside it.
   alternatives.sort((a, b) => b.length - a.length);
   const pattern = new RegExp(
-    `(?<![\\p{L}\\p{N}])(${alternatives.join('|')})(?![\\p{L}\\p{N}])`,
+    // Not inside a longer word, and “C” is not the start of “C++”.
+    `(?<![\\p{L}\\p{N}])(${alternatives.join('|')})` +
+      `(?![\\p{L}\\p{N}])(?!(?<=\\p{L})[+#]+(?![\\p{L}\\p{N}+#]))`,
     'giu',
   );
 
@@ -51,14 +55,11 @@ export function highlight(text: string, terms: string[]): { text: string; hit: b
     .filter((part) => part.text.length > 0);
 }
 
-/** A term as written (“c++”) and as the matcher reads it (“c”). */
-function patternsOf(term: string): string[] {
-  const written = term.trim().toLowerCase();
-  const words = written.split(SEPARATORS).filter(Boolean);
-  if (words.length === 0) return [];
-
-  const asRead = words.map(anyYo).join('[^\\p{L}\\p{N}]+');
-  return [anyYo(escapeRegExp(written)), asRead];
+/** A term as a pattern, or null if nothing is left of it. */
+function patternOf(term: string): string | null {
+  const words = term.toLowerCase().replace(LOOSE_SIGNS, ' ').split(SEPARATORS).filter(Boolean);
+  if (words.length === 0) return null;
+  return words.map((word) => anyYo(escapeRegExp(word))).join('[^\\p{L}\\p{N}]+');
 }
 
 function anyYo(pattern: string): string {

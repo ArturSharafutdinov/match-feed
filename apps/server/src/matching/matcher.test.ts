@@ -117,3 +117,23 @@ describe('textHash', () => {
     expect(textHash('ставка поднята')).not.toBe(textHash('ставка снижена'));
   });
 });
+
+describe('names with + and #', () => {
+  const found = (text: string, term: string) =>
+    match(text, { includes: [term], requires: [], excludes: [] }).matched;
+
+  it('tells C, C++ and C# apart', () => {
+    expect(found('Senior C++ developer', 'c++')).toBe(true);
+    expect(found('Senior C# developer', 'c++')).toBe(false);
+    expect(found('Senior C# developer', 'c')).toBe(false);
+    expect(found('C#/.NET, remote', 'c#')).toBe(true);
+    expect(found('Plan C is ready', 'c++')).toBe(false);
+  });
+
+  it('keeps them as punctuation anywhere else', () => {
+    expect(found('#remote position', 'remote')).toBe(true);
+    expect(found('500+ users', '500')).toBe(true);
+    expect(found('PS5+games for sale', 'ps5')).toBe(true);
+    expect(found('salary+bonus', 'bonus')).toBe(true);
+  });
+});

@@ -62,3 +62,17 @@ describe('highlight, by the rules of the matcher', () => {
     expect(hits('Новая елка', 'ёлка')).toEqual(['елка']);
   });
 });
+
+describe('highlight of names with + and #', () => {
+  const hits = (text: string, term: string) =>
+    highlight(text, [term])
+      .filter((part) => part.hit)
+      .map((part) => part.text);
+
+  it('tells C, C++ and C# apart, as the matcher does', () => {
+    expect(hits('C, C++ and C#', 'c')).toEqual(['C']);
+    expect(hits('C, C++ and C#', 'c#')).toEqual(['C#']);
+    expect(hits('500+ users', '500')).toEqual(['500']);
+    expect(hits('salary+bonus', 'salary')).toEqual(['salary']);
+  });
+});

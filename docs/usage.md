@@ -38,7 +38,7 @@ Sources are checked one after another with pauses between requests, so a message
 How words are compared:
 
 - Case does not matter, and `ё` equals `е`.
-- Punctuation, hyphens and emoji count as spaces: `playstation 5` finds `PlayStation-5`. For the same reason `C++` and `C#` are read as just `c`.
+- Punctuation, hyphens and emoji count as spaces: `playstation 5` finds `PlayStation-5`. A `+` or `#` at the end of a name is part of it, so `C++`, `C#` and `C` are three different words.
 - Only whole words match: `disc` does not find `discount`.
 - Word forms are not guessed: `console` does not find `consoles`. Add each form you need.
 - Several words form an exact phrase, in that order.
